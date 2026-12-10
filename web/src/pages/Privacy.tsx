@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 
-// Contact shown at the bottom of the policy. Fill in before the page goes live.
-const CONTACT_EMAIL = ''
+// Contact shown at the bottom of the policy.
+const CONTACT_EMAIL = 'nb14.rwa@gmail.com'
 
 export default function Privacy() {
   return (
