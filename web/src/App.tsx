@@ -6,21 +6,35 @@ import ClaimHouse from './pages/ClaimHouse'
 import Home from './pages/Home'
 import Directory from './pages/Directory'
 import Admin from './pages/Admin'
+import Privacy from './pages/Privacy'
 
 export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Public: must load without signing in (Google's OAuth review needs to reach it). */}
+        <Route path="/privacy" element={<main><Privacy /></main>} />
+        <Route path="*" element={<Signed />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function Signed() {
   const me = useMe()
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <main><SignIn /></main>
 
   const verified = me.houses.length > 0
   return (
-    <BrowserRouter>
+    <>
       <header>
         <strong>NB 14th Block RWA</strong>
         <nav>
           {verified && <NavLink to="/">Home</NavLink>}
           {(verified || me.isAdmin) && <NavLink to="/directory">Directory</NavLink>}
           {me.isAdmin && <NavLink to="/admin">Admin</NavLink>}
+          <NavLink to="/privacy">Privacy</NavLink>
           <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>
         </nav>
       </header>
@@ -32,6 +46,6 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
-    </BrowserRouter>
+    </>
   )
 }

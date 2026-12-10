@@ -1,0 +1,106 @@
+import { Link } from 'react-router-dom'
+
+// Contact shown at the bottom of the policy. Fill in before the page goes live.
+const CONTACT_EMAIL = ''
+
+export default function Privacy() {
+  return (
+    <>
+      <section className="card">
+        <h1>Privacy policy</h1>
+        <p className="muted">NB 14th Block RWA community app · Nagarabhavi 2nd Stage, 14th Block, Bengaluru</p>
+        <p>
+          This app is run by volunteers of the Nagarabhavi 2nd Stage 14th Block Residents' Welfare Association
+          (RWA) for the residents of the block. It is open source. This page explains what the app stores about you
+          and who can see it.
+        </p>
+      </section>
+
+      <section className="card">
+        <h2>What we store</h2>
+        <ul>
+          <li>
+            <strong>From Google sign-in:</strong> your name, email address and Google account identifier. We use Google
+            only to confirm who you are. We do not read your email, contacts, files or anything else in your Google account.
+          </li>
+          <li>
+            <strong>What you tell us:</strong> your name, your house number, whether you are an owner, tenant or family
+            member, and a phone number if you give one.
+          </li>
+          <li>
+            <strong>Electoral roll details:</strong> the RWA has imported name, age, gender, relative's name and house
+            number from the electoral roll for the area, so it can match residents to houses.
+          </li>
+          <li>
+            <strong>RWA membership and fees:</strong> your membership type, whether your fees are paid, and payment
+            references and dates. For cash payments, a photo of the receipt.
+          </li>
+          <li>
+            <strong>Activity log:</strong> a record of important actions, such as house claims being approved or
+            rejected, so the committee can be held to account.
+          </li>
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>Who can see what</h2>
+        <ul>
+          <li>
+            <strong>Resident directory:</strong> verified residents see only name and house number. Your phone number
+            is not shown unless you choose to share it.
+          </li>
+          <li>
+            <strong>Age, gender and relatives' names:</strong> visible only to you, the people in your household and
+            RWA administrators.
+          </li>
+          <li>
+            <strong>Fees:</strong> residents see only whether their own house is paid or unpaid, never amounts. Unpaid
+            status is not shown in the directory.
+          </li>
+          <li>
+            <strong>Administrators:</strong> the elected committee members, whose roles are for a fixed term and need a
+            second administrator's approval. An auditor can see fee and payment records, but not personal details.
+          </li>
+          <li>
+            <strong>Everyone else:</strong> people who are not signed in, or who have not been verified as residents,
+            cannot see resident details.
+          </li>
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>What we do not do</h2>
+        <ul>
+          <li>We do not sell or share your data with advertisers or other third parties.</li>
+          <li>We do not show ads or use analytics or tracking services.</li>
+          <li>We do not track visitors. This is not a gate or visitor-management app.</li>
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>Where it is kept</h2>
+        <p>
+          Data is stored in a Supabase database in India (Mumbai region). The website is served by Cloudflare. Your
+          sign-in session is kept in your browser's local storage so you stay signed in; clear it by signing out.
+        </p>
+      </section>
+
+      <section className="card">
+        <h2>Your data</h2>
+        <p>
+          To correct or remove your details, ask the committee. Records of fees and payments may be kept as part of the
+          RWA's accounts. When a plot is sold, the previous owner's life membership ends and the new owner registers again.
+        </p>
+        {CONTACT_EMAIL && (
+          <p>
+            Contact: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          </p>
+        )}
+      </section>
+
+      <p className="muted">
+        <Link to="/">Back to the app</Link>
+      </p>
+    </>
+  )
+}
