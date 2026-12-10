@@ -7,11 +7,10 @@
 -- and psql exits non-zero. A clean run ends with "ALL ADMIN-PATH CHECKS PASSED".
 \set ON_ERROR_STOP 1
 
--- Mimic Supabase: anon and authenticated hold table-wide grants, so RLS is what must stop them.
+-- Table privileges deliberately come from the migrations, not from this file: the deployed Supabase
+-- project gives anon/authenticated no table access by default, so the migrations must grant it.
+-- anon does get schema usage on public, as it does on Supabase.
 grant usage on schema public to anon;
-grant select, insert, update, delete on all tables in schema public to authenticated, anon;
-revoke update on people from authenticated;
-grant update (full_name, age, gender, relative_type, relative_name, phone, show_phone, hidden_from_directory) on people to authenticated;
 
 -- ------------------------------------------------------------------ assertion helpers
 create schema t;
@@ -77,6 +76,23 @@ insert into people (house_no, full_name, age, gender, source, seed_id) values
   ('T2', 'Seed Two',   45, 'F', 'voter_roll_342', 'T-S2'),
   ('T3', 'Seed Three', 50, 'M', 'voter_roll_342', 'T-S3');
 
+-- ------------------------------------------------------------------ 0. table grants
+-- Catches a table added without a grant (the app would get "permission denied" however good the RLS is).
+\echo == 0. table grants
+do $$
+declare missing text; leaked text;
+begin
+  select string_agg(c.relname, ', ') into missing
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and not has_table_privilege('authenticated', c.oid, 'select');
+  if missing is not null then raise exception 'FAIL authenticated has no SELECT on: %', missing; end if;
+  select string_agg(c.relname, ', ') into leaked
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('anon', c.oid, 'select,insert,update,delete');
+  if leaked is not null then raise exception 'FAIL anon has table privileges on: %', leaked; end if;
+  raise notice 'ok   authenticated can reach every public table; anon has no table privileges';
+end $$;
+
 set role authenticated;
 
 -- ------------------------------------------------------------------ 1. who counts as admin
@@ -92,6 +108,14 @@ set request.jwt.claim.sub = :E0;
 select t.ok('expired-term role is not admin', not is_admin());
 set request.jwt.claim.sub = :D0;
 select t.ok('plain user is neither admin nor auditor', not is_admin() and not is_auditor());
+do $$
+declare r record; n bigint;
+begin
+  for r in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('select count(*) from public.%I', r.tablename) into n;  -- must not raise permission denied
+  end loop;
+  raise notice 'ok   a signed-in user can query every public table (RLS decides the rows)';
+end $$;
 
 -- ------------------------------------------------------------------ 2. maker-checker
 \echo == 2. committee maker-checker
@@ -299,10 +323,13 @@ do $$
 declare r record; n bigint;
 begin
   for r in select tablename from pg_tables where schemaname = 'public' loop
-    execute format('select count(*) from public.%I', r.tablename) into n;
-    if n <> 0 then raise exception 'FAIL anon can read % rows of %', n, r.tablename; end if;
+    begin
+      execute format('select count(*) from public.%I', r.tablename) into n;
+      if n <> 0 then raise exception 'FAIL anon can read % rows of %', n, r.tablename; end if;
+    exception when insufficient_privilege then null;  -- denied outright is fine
+    end;
   end loop;
-  raise notice 'ok   anon sees 0 rows in every public table';
+  raise notice 'ok   anon reads nothing from any public table';
 end $$;
 select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'anon cannot insert notices');
 select t.denied($$insert into houses (house_no) values ('HACK')$$, '42501', 'anon cannot insert houses');

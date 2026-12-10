@@ -17,6 +17,8 @@ This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay i
 ## Rules
 - Never commit resident data, CSV/XLSX files, `seed-data/`, `.env*` or the Supabase service_role key.
 - Any new table gets RLS in the same migration, plus a line in `supabase/tests/rls-smoke.sql`.
+- Any new table also needs an explicit `grant ... to authenticated` in the same migration. This Supabase project gives `anon` and `authenticated` no table privileges by default, so without it the app gets "permission denied" whatever the RLS says. Never grant table privileges to `anon`. `rls-admin.sql` fails if a public table lacks the grant.
+- Apply every migration in `supabase/migrations/` in filename order, and name the file with the version Supabase records when it is applied.
 
 ## Commands
 - Web: `cd web && npm install && npm run dev` (needs `web/.env.local`, see `.env.example`). `npm run build`, `npm run lint`.

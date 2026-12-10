@@ -1,9 +1,6 @@
 -- RLS smoke test. Run on a scratch database after auth-stub.sql and the migrations (see supabase/tests/README.md).
 \set ON_ERROR_STOP 1
-grant select, insert, update, delete on all tables in schema public to authenticated;
--- re-apply column restriction after the blanket grant above (Supabase grants table-wide by default too)
-revoke update on people from authenticated;
-grant update (full_name, age, gender, relative_type, relative_name, phone, show_phone, hidden_from_directory) on people to authenticated;
+-- No grants here on purpose: table privileges come from the migrations, so this tests what is deployed.
 insert into auth.users values ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b'),
  ('00000000-0000-0000-0000-0000000000c1'),('00000000-0000-0000-0000-0000000000c2'),('00000000-0000-0000-0000-0000000000e1');
 insert into houses (house_no, plot_no) values ('91A', 91), ('92', 92), ('13-5C', 13);
