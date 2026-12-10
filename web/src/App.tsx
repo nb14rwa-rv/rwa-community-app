@@ -41,7 +41,7 @@ function Signed() {
       <main>
         <Routes>
           <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/admin" /> : <ClaimHouse me={me} />} />
-          <Route path="/directory" element={verified || me.isAdmin ? <Directory /> : <Navigate to="/" />} />
+          <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
