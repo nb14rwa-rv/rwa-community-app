@@ -212,7 +212,7 @@ $$;
 -- ---------------------------------------------------------------- RPCs
 -- Claim a house with the invite code the committee sent privately.
 create or replace function claim_house(p_house_no text, p_code text, p_role household_role, p_full_name text, p_phone text default null)
-returns uuid language plpgsql security definer set search_path = public as $$
+returns uuid language plpgsql security definer set search_path = public, extensions as $$  -- extensions: Supabase installs pgcrypto there
 declare v_id uuid;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
