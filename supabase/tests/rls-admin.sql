@@ -1,0 +1,311 @@
+-- RLS admin-path test. Covers what rls-smoke.sql does not: maker-checker on committee roles,
+-- claim moderation (reject / dispute / approve), admin and auditor table access, fees and
+-- payments, audit-log integrity, and the anon role.
+--
+-- Run on a FRESH scratch database after auth-stub.sql and both migrations (see README.md).
+-- Unlike rls-smoke.sql it asserts: any failed check raises an exception, ON_ERROR_STOP aborts,
+-- and psql exits non-zero. A clean run ends with "ALL ADMIN-PATH CHECKS PASSED".
+\set ON_ERROR_STOP 1
+
+-- Mimic Supabase: anon and authenticated hold table-wide grants, so RLS is what must stop them.
+grant usage on schema public to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated, anon;
+revoke update on people from authenticated;
+grant update (full_name, age, gender, relative_type, relative_name, phone, show_phone, hidden_from_directory) on people to authenticated;
+
+-- ------------------------------------------------------------------ assertion helpers
+create schema t;
+grant usage on schema t to authenticated, anon;
+
+create function t.ok(label text, cond boolean) returns void language plpgsql as $$
+begin
+  if cond is true then raise notice 'ok   %', label;
+  else raise exception 'FAIL %', label; end if;
+end $$;
+
+-- Run q as the current role and require it to fail with the given SQLSTATE
+-- (and, if given, a message containing msg).
+create function t.denied(q text, expected text, label text, msg text default null) returns void
+language plpgsql as $$
+declare ok boolean := false;
+begin
+  begin
+    execute q;
+  exception when others then
+    if sqlstate <> expected then
+      raise exception 'FAIL %: expected SQLSTATE % but got % (%)', label, expected, sqlstate, sqlerrm;
+    elsif msg is not null and sqlerrm not ilike '%' || msg || '%' then
+      raise exception 'FAIL %: expected message like "%" but got "%"', label, msg, sqlerrm;
+    end if;
+    ok := true;
+  end;
+  if not ok then raise exception 'FAIL %: expected an error but it succeeded', label; end if;
+  raise notice 'ok   %', label;
+end $$;
+
+create function t.rows_affected(q text) returns int language plpgsql as $$
+declare n int;
+begin execute q; get diagnostics n = row_count; return n; end $$;
+
+-- ------------------------------------------------------------------ fixtures
+\set A1 '''00000000-0000-0000-0000-0000000000a1'''
+\set A2 '''00000000-0000-0000-0000-0000000000a2'''
+\set A3 '''00000000-0000-0000-0000-0000000000a3'''
+\set E0 '''00000000-0000-0000-0000-0000000000e0'''
+\set B1 '''00000000-0000-0000-0000-0000000000b1'''
+\set C1 '''00000000-0000-0000-0000-0000000000c1'''
+\set C2 '''00000000-0000-0000-0000-0000000000c2'''
+\set D0 '''00000000-0000-0000-0000-0000000000d0'''
+
+insert into auth.users values (:A1), (:A2), (:A3), (:E0), (:B1), (:C1), (:C2), (:D0);
+
+-- A1 secretary and A2 treasurer approve each other (direct insert = the one-off bootstrap).
+-- A3 is an auditor. E0 is an approved secretary whose term ended in 2021.
+insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at) values
+  (:A1, 'secretary', '2026-01-01', '2027-12-31', null, :A2, now()),
+  (:A2, 'treasurer', '2026-01-01', '2027-12-31', null, :A1, now()),
+  (:A3, 'auditor',   '2026-01-01', '2027-12-31', :A1,  :A2, now()),
+  (:E0, 'secretary', '2020-01-01', '2021-12-31', :A1,  :A2, now());
+
+insert into houses (house_no, plot_no) values ('T1', 1), ('T2', 2), ('T3', 3);
+insert into house_invites values
+  ('T1', encode(digest('AAAA1111', 'sha256'), 'hex')),
+  ('T2', encode(digest('BBBB2222', 'sha256'), 'hex')),
+  ('T3', encode(digest('CCCC3333', 'sha256'), 'hex'));
+insert into people (house_no, full_name, age, gender, source, seed_id) values
+  ('T1', 'Seed One',   61, 'M', 'voter_roll_342', 'T-S1'),
+  ('T2', 'Seed Two',   45, 'F', 'voter_roll_342', 'T-S2'),
+  ('T3', 'Seed Three', 50, 'M', 'voter_roll_342', 'T-S3');
+
+set role authenticated;
+
+-- ------------------------------------------------------------------ 1. who counts as admin
+\echo == 1. admin / auditor status
+set request.jwt.claim.sub = :A1;
+select t.ok('approved, in-term secretary is admin', is_admin());
+set request.jwt.claim.sub = :A2;
+select t.ok('approved, in-term treasurer is admin', is_admin());
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor is not admin', not is_admin());
+select t.ok('auditor is auditor', is_auditor());
+set request.jwt.claim.sub = :E0;
+select t.ok('expired-term role is not admin', not is_admin());
+set request.jwt.claim.sub = :D0;
+select t.ok('plain user is neither admin nor auditor', not is_admin() and not is_auditor());
+
+-- ------------------------------------------------------------------ 2. maker-checker
+\echo == 2. committee maker-checker
+set request.jwt.claim.sub = :A1;
+insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
+  values (:B1, 'committee_member', '2026-01-01', '2027-12-31', :A1);
+select t.ok('admin can propose a role', exists (select 1 from committee_roles where user_id = :B1 and approved_by is null));
+select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
+  'P0001', 'proposer cannot approve their own proposal', 'you proposed it');
+select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
+  values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000a2')$$,
+  '42501', 'cannot propose in someone else''s name');
+select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at)
+  values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2', now())$$,
+  '42501', 'cannot insert a pre-approved role');
+select t.ok('admin cannot update committee_roles directly (0 rows)',
+  t.rows_affected($$update committee_roles set approved_by = '00000000-0000-0000-0000-0000000000a2'$$) = 0);
+select t.ok('admin cannot delete committee_roles directly (0 rows)', t.rows_affected('delete from committee_roles') = 0);
+select t.ok('proposal still unapproved after those attempts',
+  (select approved_by from committee_roles where user_id = :B1) is null);
+
+set request.jwt.claim.sub = :B1;
+select t.ok('nominee is not admin until approved', not is_admin());
+select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
+  'P0001', 'nominee cannot approve themselves', 'admins only');
+set request.jwt.claim.sub = :E0;
+select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
+  'P0001', 'expired admin cannot approve', 'admins only');
+set request.jwt.claim.sub = :D0;
+select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
+  values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000d0')$$,
+  '42501', 'non-admin cannot propose');
+select t.ok('everyone can see the committee', (select count(*) from committee_roles) = 5);
+
+set request.jwt.claim.sub = :A2;
+select approve_committee_role((select id from committee_roles where user_id = :B1));
+select t.ok('second admin approval is recorded',
+  exists (select 1 from committee_roles where user_id = :B1 and approved_by = :A2 and approved_at is not null));
+select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
+  'P0001', 'cannot approve twice', 'already approved');
+set request.jwt.claim.sub = :B1;
+select t.ok('nominee is admin once approved', is_admin());
+
+-- ------------------------------------------------------------------ 3. claim moderation
+\echo == 3. claim moderation
+set request.jwt.claim.sub = :C1;
+select claim_house('T2', 'bbbb2222', 'owner', 'Cee One', '9111');
+set request.jwt.claim.sub = :C2;
+select claim_house('T3', 'cccc3333', 'tenant', 'Cee Two');
+set request.jwt.claim.sub = :D0;
+select claim_house('T1', 'aaaa1111', 'owner', 'Dee Zero');
+
+set request.jwt.claim.sub = :A1;
+select t.ok('admin sees all claims', (select count(*) from house_claims) = 3);
+select id as c1_claim from house_claims where full_name = 'Cee One' \gset
+select id as c2_claim from house_claims where full_name = 'Cee Two' \gset
+select id as d0_claim from house_claims where full_name = 'Dee Zero' \gset
+select id as s1 from people where seed_id = 'T-S1' \gset
+select id as s2 from people where seed_id = 'T-S2' \gset
+
+set request.jwt.claim.sub = :C1;
+select t.denied($$select claim_house('T3', 'CCCC3333', 'tenant', 'Cee One again')$$, '23505', 'only one open claim per user');
+select t.denied(format('select approve_claim(%L)', :'c2_claim'), 'P0001', 'unverified resident cannot approve a claim', 'not allowed');
+select t.denied(format('select reject_claim(%L, ''no'')', :'c2_claim'), 'P0001', 'resident cannot reject a claim', 'admins only');
+select t.ok('resident cannot see another house''s claim', (select count(*) from house_claims where house_no = 'T3') = 0);
+select t.denied($$insert into house_claims (user_id, house_no, claimed_role, full_name)
+  values ('00000000-0000-0000-0000-0000000000c1', 'T3', 'owner', 'sneaky')$$,
+  '42501', 'claims can only be created through claim_house()');
+
+set request.jwt.claim.sub = :A1;
+select reject_claim(:'d0_claim', 'two families say they own it', true);
+select t.ok('disputed claim: status, note and reviewer recorded',
+  exists (select 1 from house_claims where id = :'d0_claim' and status = 'disputed'
+          and review_note = 'two families say they own it' and reviewed_by = :A1 and reviewed_at is not null));
+select t.ok('disputed claim marks the house disputed', (select status from houses where house_no = 'T1') = 'disputed');
+select t.denied(format('select reject_claim(%L, ''again'')', :'d0_claim'), 'P0001', 'cannot reject an already handled claim', 'already handled');
+select t.denied(format('select approve_claim(%L)', :'d0_claim'), 'P0001', 'cannot approve a disputed claim', 'already handled');
+
+select reject_claim(:'c2_claim', 'not a resident');
+select t.ok('plain rejection sets status', (select status from house_claims where id = :'c2_claim') = 'rejected');
+select t.ok('plain rejection leaves the house status alone', (select status from houses where house_no = 'T3') = 'unknown');
+
+select t.denied(format('select approve_claim(%L, %L)', :'c1_claim', :'s1'), 'P0001',
+  'cannot attach a person row from another house', 'does not belong');
+select approve_claim(:'c1_claim', :'s2');
+select t.ok('approved claim links the seed person and confirms them',
+  exists (select 1 from people where id = :'s2' and user_id = :C1 and confirmed));
+select t.ok('first approved member becomes primary contact',
+  exists (select 1 from household_memberships where person_id = :'s2' and role = 'owner' and is_primary_contact and verified_at is not null));
+select t.ok('approval marks the house occupied', (select status from houses where house_no = 'T2') = 'occupied');
+select t.ok('claim is approved with reviewer', exists (select 1 from house_claims where id = :'c1_claim' and status = 'approved' and reviewed_by = :A1));
+
+-- tenant D0 and owner C2 both claim T2
+set request.jwt.claim.sub = :D0;
+select claim_house('T2', 'BBBB2222', 'tenant', 'Dee Zero');
+set request.jwt.claim.sub = :C2;
+select claim_house('T2', 'BBBB2222', 'owner', 'Cee Two');
+set request.jwt.claim.sub = :A1;
+select id as d0b_claim from house_claims where full_name = 'Dee Zero' and status = 'pending' \gset
+select id as c2b_claim from house_claims where full_name = 'Cee Two' and status = 'pending' \gset
+select t.denied(format('select approve_claim(%L, %L)', :'d0b_claim', :'s2'), 'P0001',
+  'cannot attach an already-linked person', 'already linked');
+
+set request.jwt.claim.sub = :C1;
+select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'primary contact cannot approve an owner claim', 'not allowed');
+select approve_claim(:'d0b_claim');
+select t.ok('primary contact can approve a tenant claim',
+  exists (select 1 from household_memberships hm join people p on p.id = hm.person_id
+          where p.full_name = 'Dee Zero' and hm.role = 'tenant' and not hm.is_primary_contact and hm.verified_at is not null));
+select t.ok('a house has exactly one primary contact',
+  (select count(*) from household_memberships where house_no = 'T2' and is_primary_contact and valid_to is null) = 1);
+set request.jwt.claim.sub = :D0;
+select t.ok('approved tenant now sees their household', (select count(*) from people where house_no = 'T2') = 2);
+
+-- ------------------------------------------------------------------ 4. admin access, fees, payments
+\echo == 4. admin tables, fees and payments
+set request.jwt.claim.sub = :A1;
+select t.ok('admin reads invite hashes', (select count(*) from house_invites) = 3);
+select t.ok('admin reads age and gender', (select count(*) from people where age is not null) = 3);
+select t.ok('admin can edit houses', t.rows_affected($$update houses set needs_review = true where house_no = 'T3'$$) = 1);
+select t.ok('admin sees the directory without living in a house', (select count(*) from directory()) = 2);
+
+insert into fee_charges (person_id, house_no, fee_type, year, amount)
+  select id, 'T2', 'subscription', 2026, 1000 from people where house_no = 'T2';
+select t.denied($$insert into payments (charge_id, amount, method, paid_on)
+  select id, 500, 'cash', current_date from fee_charges limit 1$$, '23514', 'cash payment needs a receipt photo');
+select t.denied($$insert into payments (charge_id, amount, method, reference, paid_on)
+  select id, 0, 'upi', 'x', current_date from fee_charges limit 1$$, '23514', 'payment amount must be positive');
+insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
+  select fc.id, 1000, 'upi', 'RWA-T2-O-2026', current_date, auth.uid()
+  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Seed Two';
+insert into payments (charge_id, amount, method, receipt_photo_path, paid_on, recorded_by)
+  select fc.id, 500, 'cash', 'receipts/t2-dee.jpg', current_date, auth.uid()
+  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Dee Zero';
+select t.ok('admin updates a fee rate', t.rows_affected($$update fee_rates set amount = 1200 where fee_type = 'subscription' and year = 2027$$) = 1);
+insert into notices (title, body, created_by) values ('AGM', 'Sunday 10am', auth.uid());
+
+set request.jwt.claim.sub = :C1;
+select t.ok('resident cannot read fee charges', (select count(*) from fee_charges) = 0);
+select t.ok('resident cannot read payments', (select count(*) from payments) = 0);
+select t.ok('resident cannot read fee rates', (select count(*) from fee_rates) = 0);
+select t.ok('my_fee_status: fully paid shows paid', (select paid from my_fee_status() where full_name = 'Seed Two'));
+select t.ok('my_fee_status: part payment shows unpaid', not (select paid from my_fee_status() where full_name = 'Dee Zero'));
+select t.ok('my_fee_status returns no amount column', pg_get_function_result('my_fee_status'::regproc) !~* 'amount');
+select t.ok('resident cannot update fee rates (0 rows)', t.rows_affected($$update fee_rates set amount = 1$$) = 0);
+select t.denied($$insert into fee_rates values ('membership', 2031, 1)$$, '42501', 'resident cannot insert fee rates');
+select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'resident cannot post notices');
+select t.ok('resident can read notices', (select count(*) from notices) = 1);
+select t.denied($$insert into houses (house_no) values ('HACK')$$, '42501', 'resident cannot add houses');
+select t.denied($$insert into people (full_name) values ('Ghost')$$, '42501', 'resident cannot add people');
+select t.denied($$insert into household_memberships (house_no, person_id, role)
+  select 'T3', id, 'owner' from people limit 1$$, '42501', 'resident cannot create memberships');
+select t.ok('resident cannot update houses (0 rows)', t.rows_affected($$update houses set status = 'vacant'$$) = 0);
+select t.denied($$update people set confirmed = false where user_id = auth.uid()$$, '42501', 'resident cannot change own confirmed flag');
+select t.denied($$update people set user_id = null where user_id = auth.uid()$$, '42501', 'resident cannot unlink own account');
+select t.denied($$update people set source = 'self' where user_id = auth.uid()$$, '42501', 'resident cannot change own source');
+
+set request.jwt.claim.sub = :A1;
+insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
+  select fc.id, 500, 'upi', 'RWA-T2-T-2026', current_date, auth.uid()
+  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Dee Zero';
+set request.jwt.claim.sub = :C1;
+select t.ok('my_fee_status: part payments add up to paid', (select paid from my_fee_status() where full_name = 'Dee Zero'));
+
+-- ------------------------------------------------------------------ 5. auditor
+\echo == 5. auditor
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor reads fee charges', (select count(*) from fee_charges) = 2);
+select t.ok('auditor reads payments', (select count(*) from payments) = 3);
+select t.ok('auditor reads fee rates', (select count(*) from fee_rates) > 0);
+select t.ok('auditor reads the audit log', (select count(*) from audit_log) > 0);
+select t.ok('auditor cannot read people (age data stays private)', (select count(*) from people) = 0);
+select t.ok('auditor cannot read invite hashes', (select count(*) from house_invites) = 0);
+select t.ok('auditor cannot read claims', (select count(*) from house_claims) = 0);
+select t.ok('auditor gets an empty directory', (select count(*) from directory()) = 0);
+select t.denied($$insert into payments (amount, method, reference, paid_on) values (100, 'upi', 'x', current_date)$$, '42501', 'auditor cannot record payments');
+select t.denied(format('insert into fee_charges (person_id, house_no, fee_type, year, amount) values (%L, ''T2'', ''membership'', 2026, 1000)', :'s2'),
+  '42501', 'auditor cannot create charges');
+select t.ok('auditor cannot update fee rates (0 rows)', t.rows_affected('update fee_rates set amount = 1') = 0);
+select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'auditor cannot approve claims', 'not allowed');
+select t.denied(format('select reject_claim(%L, ''no'')', :'c2b_claim'), 'P0001', 'auditor cannot reject claims', 'admins only');
+
+-- ------------------------------------------------------------------ 6. audit log integrity
+\echo == 6. audit log
+set request.jwt.claim.sub = :A1;
+select t.ok('admin reads the audit log', (select count(*) from audit_log) > 0);
+select t.ok('audit log recorded the dispute', exists (select 1 from audit_log where action = 'claim_disputed' and actor = :A1));
+select t.denied($$insert into audit_log (action) values ('forged')$$, '42501', 'admin cannot insert audit rows directly');
+select t.ok('admin cannot update audit rows (0 rows)', t.rows_affected($$update audit_log set action = 'x'$$) = 0);
+select t.ok('admin cannot delete audit rows (0 rows)', t.rows_affected('delete from audit_log') = 0);
+select t.denied($$select log_action('forged', 'x', 'y')$$, '42501', 'log_action is not callable by signed-in users');
+set request.jwt.claim.sub = :C1;
+select t.ok('resident cannot read the audit log', (select count(*) from audit_log) = 0);
+
+-- ------------------------------------------------------------------ 7. anon
+\echo == 7. anon role
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+declare r record; n bigint;
+begin
+  for r in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('select count(*) from public.%I', r.tablename) into n;
+    if n <> 0 then raise exception 'FAIL anon can read % rows of %', n, r.tablename; end if;
+  end loop;
+  raise notice 'ok   anon sees 0 rows in every public table';
+end $$;
+select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'anon cannot insert notices');
+select t.denied($$insert into houses (house_no) values ('HACK')$$, '42501', 'anon cannot insert houses');
+select t.denied($$select claim_house('T1', 'AAAA1111', 'owner', 'anon')$$, '42501', 'anon cannot call claim_house');
+select t.denied($$select directory()$$, '42501', 'anon cannot call directory');
+select t.denied($$select is_admin()$$, '42501', 'anon cannot call is_admin');
+select t.denied($$select log_action('forged', 'x', 'y')$$, '42501', 'anon cannot call log_action');
+
+reset role;
+\echo ALL ADMIN-PATH CHECKS PASSED
