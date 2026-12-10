@@ -1,6 +1,7 @@
 # People data and account linking: design
 
-Status: draft for the maintainer's approval. Date: 2026-12-10.
+Status: revised 2026-12-10 after review (four fixes and a three-part split accepted by the maintainer); awaiting
+final approval. Date: 2026-12-10.
 
 ## Intent and why
 
@@ -17,6 +18,22 @@ too heavy and no longer required.
 This design covers the people data (household, members, phones, voter ID), how a Google account becomes linked
 to a person, and who may edit what. It is the first of several pieces. Events and activities, fee amounts, and the
 committee's payment, notice and role screens are separate specs.
+
+## Delivery split
+
+This design is built as three separate plans, in this order. Each ships and is tested on its own, and each gets its
+own `superpowers:writing-plans` pass.
+
+1. **Foundation and seed.** Schema for `houses.household_no`, `main_road`, `cross_road`, `person_identifiers`,
+   `person_phones` (empty), the regenerated seed, and loading it. The DB stops being empty. The voter-ID import
+   happens here, with the capability rule below.
+2. **Linking.** The link screen, `link_by_voter_id`, the fallback request and approval, unlink, audit rows,
+   rate limits.
+3. **Phones and editing.** Phone numbers and their rules, resident edits, the "newly added members" list, the
+   privacy page update.
+
+The sections below describe the whole design. Each is tagged by the plan that builds it only where that is not
+obvious from the order above.
 
 ## Goals
 
@@ -47,6 +64,8 @@ committee's payment, notice and role screens are separate specs.
 - A voter ID leaks to residents, to the directory, or to an API caller who is not an admin.
 - A resident is locked out because their record can't be matched, with no way to ask the committee.
 - A resident edits another household's data.
+- A stranger who links first as someone else, locks that person out, or becomes the approver for their house.
+- Anyone, by failing guesses, switching off linking for everyone else.
 
 ## Constraints
 
@@ -60,8 +79,10 @@ committee's payment, notice and role screens are separate specs.
   that number is opted in. Age, gender and relatives are visible to the person, their household and admins.
 - The roll is not complete: registered adults only, 538 voters across 196 of 562 houses. Children, non-voters and
   newcomers are missing and must be addable.
-- Voter IDs are not in the current data. They must come from the maintainer's OCR output or another file. Nothing
-  in this design is blocked on having them except the voter-ID link path.
+- Voter IDs now exist for all 539 voters in the roll workbook: 535 from the roll PDF (OCR, each checked against the
+  workbook, and all disputed or unclear cards checked by eye against the PDF) and 4 typed in by the maintainer
+  because their cards were not found in the PDF. They live only in a local, gitignored file and are never committed
+  or pasted into chat. The 4 typed-in IDs are not checked against the roll and are flagged as such on import.
 
 ## Approaches considered
 
@@ -77,7 +98,8 @@ How a signed-in Google account becomes a person:
 4. **Voter ID, auto-matched, with request-and-approve as fallback.** Chosen by the maintainer. One field for
    people on the roll, approval only for the exceptions. Weakness: EPIC numbers are not secret (the ECI site
    looks them up by name), so this is friction, not a lock; and tenants and non-voters have no ID on the roll.
-   Mitigated by rate limits, a full audit trail, and the fallback path.
+   Mitigated by a per-account rate limit, a full audit trail, the fallback path, a committee alert on unusual
+   failure volume, and the rule that a voter-ID link never makes someone the approver for their house (see Linking).
 
 ## The design
 
@@ -114,16 +136,24 @@ How a signed-in Google account becomes a person:
 2. **Voter-ID path:** `link_by_voter_id(voter_id)` normalises the value, matches `person_identifiers`, and if the
    person has no account yet, sets `people.user_id`, creates the verified household membership, and writes an
    audit row. No approval. Failed attempts are logged. After 5 in an hour from one account, that account is
-   refused until an admin resets it. A global ceiling (100 failures an hour across all accounts) pauses the
-   voter-ID path, shows everyone the fallback screen instead, and tells the committee. This covers someone using
-   several Google accounts. A person who already has an account cannot be linked a second time.
+   refused until an admin resets it. There is no global ceiling that pauses the path, because anyone could trip it
+   on purpose and push every resident into the manual queue. Instead, 100 failures in an hour across all accounts
+   raises an alert on the Admin screen (no automated action), so someone using many Google accounts is noticed
+   and handled by hand. A person who already has an account cannot be linked a second time.
+   **A voter-ID link never sets `is_primary_contact`.** A house gets a primary contact only when the committee sets
+   one or approves a fallback request. This stops a stranger who links first from also approving everyone else's
+   requests.
+   **Squatter recovery:** if a real resident finds their record already linked to another account, the link screen
+   offers "This is me, but it's linked to someone else". It creates a request for the committee, which can unlink
+   the other account and relink. Every link and unlink is audited.
 3. **Fallback path:** the resident gives house number, name and role (owner, tenant, family member). This creates
    a pending request using the existing claim table and approval function.
    - Owner claims need an admin.
    - Tenant and family-member claims can be approved by the house's primary contact or by an admin. The primary
      contact already exists in the data model: `household_memberships.is_primary_contact`, set on the first
-     verified member of a house (a voter-ID link sets it too when the house has none). A house with no verified
-     member has no primary contact, so the committee approves. Most houses start this way.
+     verified member of a house who is approved through the fallback path or set by the committee. A voter-ID link
+     does not set it. A house with no primary contact has its requests approved by the committee. Most houses
+     start this way.
    - The approver attaches the request either to an existing unlinked person at that house (picked from a list)
      or creates a new person. There is no automatic name matching. Duplicates are merged by the committee.
 4. Committee can unlink any account. Every link and unlink is in `audit_log`.
@@ -132,8 +162,12 @@ How a signed-in Google account becomes a person:
 
 ### Who can edit what
 
-- **A linked resident** can edit their own household: add a family member, and change the name, age, gender and
-  relation of people in it. Phone numbers follow the rules below.
+- **A linked resident** can add a family member to their household and edit their own record. They can also edit
+  the name, age, gender and relation of people in the household who have no account of their own (children,
+  elderly parents, anyone not linked). They cannot edit another linked person's record. This is the same rule as
+  for phone numbers, so an owner and a tenant who share one house number cannot rewrite each other. Reading is
+  unchanged: the person, their household and admins see age, gender and relatives. Phone numbers follow the rules
+  below.
 - **Phone numbers belong to the person.**
   - A linked person's numbers are visible to that person and to admins only, unless they switch on
     `share_with_household` for a number. The directory shows a number only if `show_in_directory` is on.
@@ -145,12 +179,16 @@ How a signed-in Google account becomes a person:
 - **A member added by a resident** starts unconfirmed. The household sees them straight away. They stay out of the
   directory until the committee confirms them, from a "newly added members" list on the Admin screen. This limits
   what a wrong or malicious account can publish.
-- **Voter IDs** are entered and corrected only by admins: a per-person field on the Admin screen, plus a one-off
-  bulk import (SQL generated locally from the maintainer's OCR output, never committed). Until the IDs are
-  supplied, the voter-ID path matches nothing and everyone uses the fallback.
+- **Voter IDs** are read, entered and corrected only by admins who hold the `can_manage_voter_ids` capability: a
+  per-person field on the Admin screen, plus a one-off bulk import (SQL generated locally from
+  `seed-data/ocr/voter_id_final.csv`, never committed). The capability is held by named admins, initially the two
+  current admins (the joint treasurer and the committee-member account), granted and revoked through the same
+  second-admin-approval route as roles. Other admins and the auditor cannot read or write voter IDs, and the
+  grant, the RLS policy and the functions all check the capability, not just `is_admin()`. The voter-ID link path
+  itself does not need the capability: it compares inside a security-definer function and never returns an ID.
 - **"Admin" means any approved, in-term committee role except auditor**, the treasurer and joint treasurer
-  included, as `is_admin()` already works. Only admins read voter IDs, unlink accounts, confirm added members, or
-  edit another household. An auditor cannot read `people`, phones or voter IDs.
+  included, as `is_admin()` already works. Admins unlink accounts, confirm added members and edit other
+  households. An auditor cannot read `people`, phones or voter IDs.
 - **Committee** can edit any household and can correct a person's house, merge duplicates, and clear links.
 - All edits go through `SECURITY DEFINER` functions that check the caller's household or admin role, and write the
   old and new values to `audit_log`. A resident cannot change `house_no`, `confirmed`, `source`, `user_id`, or a
@@ -173,8 +211,12 @@ How a signed-in Google account becomes a person:
 ### Testing
 
 Extend `rls-admin.sql` and `rls-smoke.sql`: voter-ID link succeeds once and only for an unlinked person; a wrong
-ID is rejected and logged; the sixth failed attempt in an hour from one account is refused; a global ceiling on
-failed attempts pauses the voter-ID path; an added member is hidden from the directory until confirmed; a resident cannot read
+ID is rejected and logged; the sixth failed attempt in an hour from one account is refused; 100 failures in an hour across accounts raises a
+committee alert and does NOT block a valid voter-ID link by a different account; a voter-ID link does not set
+`is_primary_contact`, so the linked person cannot approve a tenant request; a resident can raise a "linked to
+someone else" request and an admin can unlink and relink; a non-capability admin cannot read `person_identifiers`
+or run the voter-ID import functions; a resident cannot edit another linked person's name, age, gender or relation
+but can edit those of an unlinked housemate; an added member is hidden from the directory until confirmed; a resident cannot read
 `person_identifiers`, another household's phones, or write outside their household; an admin can; and the grant
 guard covers the new tables. Resident edits produce audit rows. Phone rules: a linked person's number is hidden from housemates until shared,
 and from a different household entirely; an unlinked person's number is visible to the household and editable by
@@ -196,13 +238,15 @@ the merge restores the separation; a merge does not create a second fee charge.
 
 - `person_identifiers` as a separate admin-only table, not a column on `people`.
 - Per-number directory opt-in on `person_phones`, not a per-person flag.
-- 5 failed attempts per hour limit.
-- Residents may edit roll-imported fields, marked as edited.
+- 5 failed attempts per hour limit per account. No global pause; an alert at 100 an hour instead.
+- Residents may edit roll-imported fields, marked as edited, for their own record and for unlinked housemates only.
 - Voter ID stored in plain text in an admin-only table, not hashed. Hashing is optional hardening.
-- Houses with no verified member (most of them at the start) have their requests approved by the committee.
+- A `can_manage_voter_ids` capability, held initially by the two current admins, gates reading and writing voter IDs.
+- Houses with no primary contact (most of them at the start) have their requests approved by the committee. A
+  voter-ID link never makes someone the primary contact.
+- A "linked to someone else" request is the recovery path from squatting.
 - Approvers attach a request to a listed existing person or create a new one; no automatic name matching.
 - Resident-added members stay out of the directory until the committee confirms them.
-- A global failed-attempt ceiling (100 an hour) pauses the voter-ID path, besides the 5 per account.
 - Admin-entered voter IDs: a per-person field plus a one-off bulk import.
 - Fee status shown per person per fee type per year, as it is today.
 - Merged sites modelled as `houses.household_no`, not a separate groups table.
@@ -221,7 +265,12 @@ not mark tenants, so how many rentals share a number is not known. No separate o
 ## Sources of data (as found, 2026-12-10)
 
 - **Voter roll workbook** (`Residents_by_House_clean.xlsx`): 562 door numbers, 688 people after dropping one
-  duplicate, member types, flags, 79 logged issues. No roads, no voter IDs.
+  duplicate, member types, flags, 79 logged issues. No roads, no voter IDs. 539 of the people have a roll serial
+  (the earlier "538 voters" figure was off by one); the other 149 are non-voters or additions.
+  **House numbers are stored as printed in the roll** (for example `91/1`, `13/1A`, `227/228`), and the workbook's
+  `House No` column is the site key. The roll often prints free text instead (`No 103 Inchara`, `Flat No-512`,
+  `C/O ...`, or the number run into a floor or cross-road). The seed keeps the printed text in `address as
+  printed` and keys on the workbook's `House No`. It never rewrites either.
 - **RWA site list with address** (`site_wise_list_with_address_07112025.xlsx`): 515 house numbers (511 also in the
   roll workbook, 4 only here, 51 in the workbook only). The `Address` is three columns:
   - main road for 138 sites (for example "4th main"), cross road for 245 sites (for example "2nd A cross"), and
@@ -231,8 +280,9 @@ not mark tenants, so how many rentals share a number is not known. No separate o
     holds "Paid" or a receipt like `363/100223` (receipt number / date); 2025-26 has 12 entries and 2026-27 none.
   - A blank cell means "no record", not "unpaid": many sites are vacant or non-members. Unpaid must not be derived
     from blanks.
-- **Voter IDs and a list of family heads' IDs:** not in any file found. The roll PDF is image-only. This stays the
-  maintainer's to supply.
+- **Voter IDs:** obtained by OCR of the image-only roll PDF, checked against the workbook, plus 4 typed in by the
+  maintainer (see Constraints). A list of family heads' IDs is not in any file found, so family heads are still set
+  as described under Data.
 - **Not in any file:** phone numbers, and a second road for sites that only list one.
 
 ## Open and left to the builder
@@ -242,8 +292,8 @@ not mark tenants, so how many rentals share a number is not known. No separate o
   that appear only in the site list, and the 51 that appear only in the roll workbook, need a decision before
   loading.
 
-- Source of the voter IDs. Until supplied, the voter-ID path ships but matches nothing, and everyone uses the
-  fallback.
+- Importing the voter IDs: the committee decides whether the 4 typed-in IDs go in as they are or after being
+  checked against the roll.
 - 76 people marked "Yes (member)" with no LM/AM type, and 5 ambiguous AM/LM memberships, need a human decision
   before fee charging.
 - Exact table and function names, UI layout, rate-limit storage, reset mechanism for a locked account.
