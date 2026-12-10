@@ -16,7 +16,7 @@ Licence: MIT
 
 ### 1. Supabase
 1. Create a project under the RWA's Google account, in the Mumbai region (ap-south-1).
-2. In the SQL editor, run the files in `supabase/migrations/` in order: `20261210084119_initial_schema.sql`, then `20261210084137_lock_function_grants.sql`.
+2. In the SQL editor, run every file in `supabase/migrations/` in filename order. Later files change earlier ones (grants, roles, policies), so don't skip any.
 3. Under Authentication > Providers, enable Google. Create the OAuth client in Google Cloud under the RWA account and add your site URL as a redirect.
 4. Bootstrap the first admin. Sign in once through the app, then run this in the SQL editor:
    ```sql

@@ -239,7 +239,10 @@ select t.ok('my_fee_status returns no amount column', pg_get_function_result('my
 select t.ok('resident cannot update fee rates (0 rows)', t.rows_affected($$update fee_rates set amount = 1$$) = 0);
 select t.denied($$insert into fee_rates values ('membership', 2031, 1)$$, '42501', 'resident cannot insert fee rates');
 select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'resident cannot post notices');
-select t.ok('resident can read notices', (select count(*) from notices) = 1);
+select t.ok('verified resident can read notices', (select count(*) from notices) = 1);
+set request.jwt.claim.sub = :C2;
+select t.ok('signed-in user who is not a verified resident cannot read notices', (select count(*) from notices) = 0);
+set request.jwt.claim.sub = :C1;
 select t.denied($$insert into houses (house_no) values ('HACK')$$, '42501', 'resident cannot add houses');
 select t.denied($$insert into people (full_name) values ('Ghost')$$, '42501', 'resident cannot add people');
 select t.denied($$insert into household_memberships (house_no, person_id, role)
@@ -263,6 +266,7 @@ select t.ok('auditor reads fee charges', (select count(*) from fee_charges) = 2)
 select t.ok('auditor reads payments', (select count(*) from payments) = 3);
 select t.ok('auditor reads fee rates', (select count(*) from fee_rates) > 0);
 select t.ok('auditor reads the audit log', (select count(*) from audit_log) > 0);
+select t.ok('auditor reads notices', (select count(*) from notices) = 1);
 select t.ok('auditor cannot read people (age data stays private)', (select count(*) from people) = 0);
 select t.ok('auditor cannot read invite hashes', (select count(*) from house_invites) = 0);
 select t.ok('auditor cannot read claims', (select count(*) from house_claims) = 0);
