@@ -91,6 +91,13 @@ How a signed-in Google account becomes a person:
   household, so one person on 233 sees and edits the people recorded on 234 as well. The committee sets and
   clears merges from the Admin screen, each logged. Fees are per person, not per site, so a merge never doubles
   a charge.
+- `houses.main_road`, `houses.cross_road`: nullable text, as recorded in the RWA site list ("8th main",
+  "2nd A cross"). A door belongs to a site by `plot_no` (already present: 522 plots across 562 door numbers), so
+  flats such as 49A and 49/1 share their site's roads. Coverage is partial (see Sources).
+- Family head: the person flagged `is_primary_contact` on the household membership. For a house the roll already
+  matches to its registered life member, that member is the proposed head, set at seed time. Where there is no
+  match the head is set by the committee, or by the first verified member as today. A head's voter-ID link also
+  makes them the contact who approves tenant and family-member requests.
 - `person_phones`: `id`, `person_id`, `number`, `label` (mobile, home, work, other), `show_in_directory`
   (default false), `share_with_household` (default false), timestamps. Many per person. See the phone rules
   below. The old single `people.phone` is migrated into this table and then no longer written.
@@ -211,7 +218,29 @@ grouping by number is right there. Where an owner and a tenant share one plain n
 the roll and for fee rows, but phone numbers stay private to their owner (see Who can edit what). The roll does
 not mark tenants, so how many rentals share a number is not known. No separate owner/tenant household is built.
 
+## Sources of data (as found, 2026-12-10)
+
+- **Voter roll workbook** (`Residents_by_House_clean.xlsx`): 562 door numbers, 688 people after dropping one
+  duplicate, member types, flags, 79 logged issues. No roads, no voter IDs.
+- **RWA site list with address** (`site_wise_list_with_address_07112025.xlsx`): 515 house numbers (511 also in the
+  roll workbook, 4 only here, 51 in the workbook only). The `Address` is three columns:
+  - main road for 138 sites (for example "4th main"), cross road for 245 sites (for example "2nd A cross"), and
+    a constant block/stage/city string. Only 6 sites have both a main and a cross, and 148 have neither, so the
+    list records at most one road per site, not a full address.
+  - the registered member's name and member type, and one dues cell per year from 2017-18 to 2026-27. A cell
+    holds "Paid" or a receipt like `363/100223` (receipt number / date); 2025-26 has 12 entries and 2026-27 none.
+  - A blank cell means "no record", not "unpaid": many sites are vacant or non-members. Unpaid must not be derived
+    from blanks.
+- **Voter IDs and a list of family heads' IDs:** not in any file found. The roll PDF is image-only. This stays the
+  maintainer's to supply.
+- **Not in any file:** phone numbers, and a second road for sites that only list one.
+
 ## Open and left to the builder
+
+- Importing the site list: roads onto `houses`; the registered member to a roll person where the names match;
+  historical "Paid" or receipt entries as paid subscription records against that member. The four house numbers
+  that appear only in the site list, and the 51 that appear only in the roll workbook, need a decision before
+  loading.
 
 - Source of the voter IDs. Until supplied, the voter-ID path ships but matches nothing, and everyone uses the
   fallback.
