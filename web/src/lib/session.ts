@@ -1,0 +1,46 @@
+import { useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { supabase } from './supabase'
+
+export type Me = {
+  session: Session | null
+  loading: boolean
+  houses: string[]          // verified houses of the signed-in user
+  isAdmin: boolean
+  pendingClaim: { house_no: string; status: string } | null
+  refresh: () => Promise<void>
+}
+
+export function useMe(): Me {
+  const [session, setSession] = useState<Session | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [houses, setHouses] = useState<string[]>([])
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [pendingClaim, setPendingClaim] = useState<Me['pendingClaim']>(null)
+
+  async function load(s: Session | null) {
+    setSession(s)
+    if (!s) {
+      setHouses([]); setIsAdmin(false); setPendingClaim(null); setLoading(false)
+      return
+    }
+    const [h, a, c] = await Promise.all([
+      supabase.rpc('my_house_nos'),
+      supabase.rpc('is_admin'),
+      supabase.from('house_claims').select('house_no,status').eq('user_id', s.user.id)
+        .order('created_at', { ascending: false }).limit(1),
+    ])
+    setHouses(((h.data as string[] | null) ?? []))
+    setIsAdmin(Boolean(a.data))
+    setPendingClaim(c.data?.[0] ?? null)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => load(data.session))
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => { load(s) })
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  return { session, loading, houses, isAdmin, pendingClaim, refresh: () => load(session) }
+}

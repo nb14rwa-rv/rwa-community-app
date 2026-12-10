@@ -1,0 +1,37 @@
+import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { supabase } from './lib/supabase'
+import { useMe } from './lib/session'
+import SignIn from './pages/SignIn'
+import ClaimHouse from './pages/ClaimHouse'
+import Home from './pages/Home'
+import Directory from './pages/Directory'
+import Admin from './pages/Admin'
+
+export default function App() {
+  const me = useMe()
+  if (me.loading) return <main><p className="muted">Loading…</p></main>
+  if (!me.session) return <main><SignIn /></main>
+
+  const verified = me.houses.length > 0
+  return (
+    <BrowserRouter>
+      <header>
+        <strong>NB 14th Block RWA</strong>
+        <nav>
+          {verified && <NavLink to="/">Home</NavLink>}
+          {(verified || me.isAdmin) && <NavLink to="/directory">Directory</NavLink>}
+          {me.isAdmin && <NavLink to="/admin">Admin</NavLink>}
+          <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </nav>
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/admin" /> : <ClaimHouse me={me} />} />
+          <Route path="/directory" element={verified || me.isAdmin ? <Directory /> : <Navigate to="/" />} />
+          <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+    </BrowserRouter>
+  )
+}
