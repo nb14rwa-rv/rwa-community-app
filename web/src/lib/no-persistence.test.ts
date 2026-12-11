@@ -2,7 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const files = ['src/pages/Households.tsx', 'src/lib/useHouseholds.ts', 'src/lib/households.ts']
+const files = [
+  'src/pages/Households.tsx',
+  'src/pages/HouseholdDetail.tsx',
+  'src/lib/useHouseholds.ts',
+  'src/lib/useHouseholdDetail.ts',
+  'src/lib/households.ts',
+  'src/lib/memberFormat.ts',
+]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 
 for (const file of files) {
