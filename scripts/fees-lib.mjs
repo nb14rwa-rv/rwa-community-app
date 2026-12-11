@@ -60,7 +60,7 @@ export function buildImportSql(items) {
     out.push(
       `insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind) values (${pid}, ${q(it.house_no)}, 'subscription', ${y}, ` +
         `(select amount from fee_rates where fee_type = 'subscription' and year = ${y}), ${q(it.payerKind)}) ` +
-        `on conflict (person_id, fee_type, year) do nothing;`,
+        `on conflict (person_id, fee_type, year) do update set payer_kind = coalesce(fee_charges.payer_kind, excluded.payer_kind);`,
     );
     if (it.receipt) {
       out.push(

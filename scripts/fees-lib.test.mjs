@@ -55,7 +55,7 @@ test('buildImportSql', () => {
   assert.ok(sql.trimEnd().endsWith('commit;'));
   assert.ok(sql.includes("'legacy_receipt'"));
   assert.ok(sql.includes('not exists (select 1 from payments where charge_id = fc.id'));
-  assert.ok(sql.includes('on conflict (person_id, fee_type, year) do nothing'));
+  assert.ok(sql.includes('on conflict (person_id, fee_type, year) do update set payer_kind = coalesce(fee_charges.payer_kind, excluded.payer_kind)'));
   assert.equal((sql.match(/insert into payments/g) || []).length, 1);
   assert.equal((buildImportSql([none]).match(/insert into payments/g) || []).length, 0);
   assert.equal(buildImportSql([rcpt, none]), sql);
@@ -72,8 +72,8 @@ test('buildImportSql rejects bad ids and years', () => {
 
 // Hand-computed expectations for fixtures/fees-register.csv + fees-memberships.csv:
 // 8 rows read; 3 have no charge plan (14/D vacant, 15/E no entries, 18/H no type); 16/F has no membership (1 unmatched);
-// matched charges per year: 2021:2 2022:2 2023:2 2024:3 2025:3 2026:4 = 16
-// receipts 6, paid without receipt 1, unpaid 8, unknown cells 1 (13/C 2021, charged without payment)
+// matched charges per year: 2021:1 2022:2 2023:2 2024:3 2025:2 2026:4 = 14
+// receipts 6, unpaid 8; left out for review (no charge): 12/B 2025 Paid (1), 13/C 2021 unreadable (1)
 test('build-fees-import on fixtures', () => {
   const out = mkdtempSync(join(tmpdir(), 'fees-'));
   execFileSync('node', [path('build-fees-import.mjs'), path('fixtures/fees-register.csv'), path('fixtures/fees-memberships.csv'), out], { encoding: 'utf8' });
@@ -83,13 +83,19 @@ test('build-fees-import on fixtures', () => {
   const has = (l) => assert.ok(report.split('\n').includes(l), `missing "${l}" in:\n${report}`);
   has('rows read: 8');
   has('rows without charge plan: 3');
-  has('charges 2021: 2'); has('charges 2022: 2'); has('charges 2023: 2');
-  has('charges 2024: 3'); has('charges 2025: 3'); has('charges 2026: 4');
-  has('charges total: 16');
-  has('receipts: 6'); has('paid without receipt: 1'); has('unpaid: 8'); has('unknown cells: 1');
+  has('charges 2021: 1'); has('charges 2022: 2'); has('charges 2023: 2');
+  has('charges 2024: 3'); has('charges 2025: 2'); has('charges 2026: 4');
+  has('charges total: 14');
+  has('receipts: 6'); has('unpaid: 8');
+  has('years left out for review, paid without receipt: 1'); has('years left out for review, unknown cell: 1');
   has('unmatched: 1'); has('ambiguous: 0');
   assert.equal((sql.match(/insert into payments/g) || []).length, 6);
-  assert.equal((sql.match(/insert into fee_charges/g) || []).length, 16);
+  assert.equal((sql.match(/insert into fee_charges/g) || []).length, 14);
+  assert.ok(unmatched.includes('12/B,Bhavana Shetty,paid_no_receipt,2025,Paid'));
+  assert.ok(unmatched.includes('13/C,Chandru Gowda,unknown_cell,2021,434/2802224'));
+  // no charge for the left-out years
+  assert.ok(!sql.includes("'11111111-1111-4111-8111-111111111103', '12/B', 'subscription', 2025"));
+  assert.ok(!sql.includes("'11111111-1111-4111-8111-111111111104', '13/C', 'subscription', 2021"));
   assert.ok(unmatched.includes('16/F'));
   assert.ok(unmatched.includes('434/2802224'));
   assert.ok(!/Anand|Bhavana/.test(report));
@@ -138,7 +144,20 @@ test('second row matching an already used person goes to duplicate_person', () =
 test('paid_no_receipt cells are listed', () => {
   const r = runBuilder([['6/A', 'Mala Iyer', 'LM', 'O', { 2024: 'Paid', 2025: 'NP' }]], ['6/A,11111111-1111-4111-8111-111111111198,Mala Iyer']);
   assert.ok(r.unmatched.includes('6/A,Mala Iyer,paid_no_receipt,2024,Paid'));
-  assert.ok(r.report.includes('paid without receipt: 1'));
+  assert.ok(r.report.includes('years left out for review, paid without receipt: 1'));
+  assert.ok(r.report.includes('charges 2024: 0'));
+  assert.ok(r.report.includes('charges total: 2'));
+  assert.equal((r.sql.match(/insert into fee_charges/g) || []).length, 2);
+  assert.ok(!r.sql.includes(", 2024,"));
+});
+
+test('unreadable cell (receipt typo) gets no charge but is listed', () => {
+  const r = runBuilder([['7/A', 'Nita Rao', 'LM', 'O', { 2023: '12/99', 2024: 'NP' }]], ['7/A,11111111-1111-4111-8111-111111111197,Nita Rao']);
+  assert.ok(r.unmatched.includes('7/A,Nita Rao,unknown_cell,2023,12/99'));
+  assert.ok(r.report.includes('years left out for review, unknown cell: 1'));
+  assert.ok(r.report.includes('charges 2023: 0'));
+  assert.ok(r.report.includes('charges total: 3'));
+  assert.ok(!r.sql.includes(", 2023,"));
 });
 
 test('rows with entries but no valid member type are listed and counted', () => {

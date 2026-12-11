@@ -45,8 +45,16 @@ update people set show_phone = true where user_id = auth.uid();
 select 'directory after opt-in', * from directory();
 -- fees: admin charges, resident sees paid/unpaid only
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-insert into fee_charges (person_id, house_no, fee_type, year, amount)
-  select id, '91A', 'subscription', 2026, 1000 from people where full_name in ('Seed Owner','C Two');
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
+  select id, '91A', 'subscription', 2026, 1000, case full_name when 'Seed Owner' then 'O' else 'T' end
+  from people where full_name in ('Seed Owner','C Two');
+-- a charge at another door, so c1's cross-door assertion below has something to (not) see
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
+  select id, '92', 'subscription', 2026, 1000, 'O' from people where full_name = 'Neighbour';
+-- active rwa registrations for both 91A payers
+insert into rwa_memberships (person_id, house_no, type, registered_on)
+  select id, '91A', case full_name when 'Seed Owner' then 'LM' else 'AM' end::rwa_membership_type, '2026-01-01'
+  from people where full_name in ('Seed Owner','C Two');
 insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
   select fc.id, 1000, 'upi', 'RWA-91A-O-2026', current_date, auth.uid() from fee_charges fc join people p on p.id=fc.person_id where p.full_name='Seed Owner';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
@@ -62,10 +70,24 @@ do $$ begin
   assert (select count(*) from household_fees('92')) = 0, 'household_fees 92 empty for c1';
   assert fees_recorded_until() = current_date, 'c1 sees recorded-until date';
 end $$;
+-- I1: C Two's registration ends (tenant left); the next resident at the door must not see their unpaid year
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+update rwa_memberships set ended_on = current_date
+  where person_id = (select id from people where full_name = 'C Two');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select count(*) from household_fees('91A')) = 1, 'c1 sees only the active member row after tenant exit';
+  assert (select full_name from household_fees('91A')) = 'Seed Owner', 'c1 sees the active member';
+  assert (select count(*) from household_fees('92')) = 0, 'household_fees 92 still empty for c1';
+end $$;
 -- admin
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 do $$ begin
   assert can_view_house_fees('92'), 'admin can view any door fees';
+  assert (select count(*) from household_fees('91A')) = 2, 'admin sees both 91A rows even after membership ended';
+  assert (select payer_kind from household_fees('91A') where full_name = 'Seed Owner') = 'O', 'Seed Owner payer_kind O';
+  assert (select payer_kind from household_fees('91A') where full_name = 'C Two') = 'T', 'C Two payer_kind T';
+  assert (select count(*) from household_fees('92')) = 1, 'admin sees door 92 charge';
 end $$;
 -- outsider e1
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';

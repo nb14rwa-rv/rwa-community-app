@@ -69,6 +69,7 @@ export default function SubscriptionTab({ fees }: { fees: HouseholdFees }) {
                   {canPay && (
                     <button
                       className="secondary"
+                      aria-label={`Pay ${fyLabel(r.year)} for ${g.full_name}`}
                       aria-expanded={open === key}
                       onClick={() => setOpen(open === key ? null : key)}
                     >

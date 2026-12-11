@@ -17,7 +17,7 @@ const memberships = parseCsv(readFileSync(memPath, 'utf8'));
 const items = [], unmatched = [];
 const usedPersons = new Set();
 const perYear = Object.fromEntries(CHARGE_YEARS.map((y) => [y, 0]));
-const n = { noPlan: 0, receipts: 0, paidNoReceipt: 0, unpaid: 0, unknown: 0, unmatched: 0, ambiguous: 0, duplicate: 0, noType: 0 };
+const n = { noPlan: 0, receipts: 0, paidNoReceipt: 0, unpaid: 0, unknownYears: 0, unmatched: 0, ambiguous: 0, duplicate: 0, noType: 0 };
 const csvq = (v) => (/[",\n\r]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 
 for (const row of register) {
@@ -53,14 +53,14 @@ for (const row of register) {
     const c = parseCell(cells[year]);
     let receipt = null;
     if (c.kind === 'receipt') { receipt = { no: c.no, date: c.date }; n.receipts++; }
-    else if (c.kind === 'paid_no_receipt') { n.paidNoReceipt++; unmatched.push([row.house_no, row.name, 'paid_no_receipt', year, cells[year].trim()]); }
+    else if (c.kind === 'paid_no_receipt') { n.paidNoReceipt++; unmatched.push([row.house_no, row.name, 'paid_no_receipt', year, cells[year].trim()]); continue; }
+    else if (c.kind === 'unknown') { n.unknownYears++; continue; }
     else if (c.kind === 'unpaid' || c.kind === 'blank') n.unpaid++;
     perYear[year]++;
     items.push({ person_id: m.person_id, house_no: row.house_no, payerKind: plan.payerKind, year, receipt });
   }
 }
-// An unknown cell in a matched row is still charged (without payment) but is not counted as unpaid; unknown cells in unmatched rows are only listed.
-n.unknown = unmatched.filter((u) => u[2] === 'unknown_cell').length;
+// Years whose cell is 'Paid' without a receipt or unreadable get no charge at all (left out for review, listed in fees-unmatched.csv), so a resident never sees Unpaid for a year the register marks paid.
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'fees-import.sql'), buildImportSql(items));
@@ -74,9 +74,9 @@ const report = [
   ...CHARGE_YEARS.map((y) => `charges ${y}: ${perYear[y]}`),
   `charges total: ${items.length}`,
   `receipts: ${n.receipts}`,
-  `paid without receipt: ${n.paidNoReceipt}`,
+  `years left out for review, paid without receipt: ${n.paidNoReceipt}`,
+  `years left out for review, unknown cell: ${n.unknownYears}`,
   `unpaid: ${n.unpaid}`,
-  `unknown cells: ${n.unknown}`,
   `no valid member type: ${n.noType}`,
   `duplicate_person: ${n.duplicate}`,
   `unmatched: ${n.unmatched}`,

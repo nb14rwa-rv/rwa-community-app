@@ -23,7 +23,9 @@ language sql stable security definer set search_path = public as $$
   from fee_charges fc
   join people p on p.id = fc.person_id
   left join payments pay on pay.charge_id = fc.id
-  where can_view_house_fees(p_house_no) and p.house_no = p_house_no
+  where can_view_house_fees(p_house_no) and fc.house_no = p_house_no
+    and (is_admin() or exists (select 1 from rwa_memberships m
+                               where m.person_id = fc.person_id and m.house_no = p_house_no and m.ended_on is null))
   group by p.id, p.full_name, fc.id, fc.fee_type, fc.year, fc.amount, fc.payer_kind, fc.house_no
   order by p.full_name, fc.year desc;
 $$;
