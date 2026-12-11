@@ -5,7 +5,7 @@ This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay i
 ## Decisions already made (don't re-litigate)
 - Zero budget and open source (MIT). It runs on free tiers only: Supabase free, Cloudflare Pages/Netlify free subdomain, GitHub Actions.
 - Browser PWA, React + Vite. No native app.
-- Login is Google sign-in (identity) plus a per-house invite code (house claim). No SMS, no payment gateway.
+- Login is Google sign-in (identity) plus a voter-ID link to the roll entry (committee approval is the fallback), which replaces the per-house invite code. No SMS, no payment gateway.
 - Public pages need no login (decided 2026-12-11, see `docs/superpowers/specs/2026-12-11-public-lookup-and-events-design.md`): events and notices, and a door-number lookup that returns only the head of family as first name plus surname initial (one door at a time, no search, no listing, opt-out available). Everything else, and all editing, needs sign-in, or the committee edits on a resident's behalf.
 - Payments are UPI links/QR to the RWA bank account, with a note like `RWA-91A-O-2026` (O = owner, T = tenant). The treasurer matches against the bank statement CSV. Cash needs a receipt photo.
 - Fees are per member, not per plot. There is a one-time membership fee (life members) and a yearly subscription (life members and tenants), each Rs 500 before 2026 and Rs 1000 from 2026. On a rented house, both the owner and the tenant pay the subscription. Vacant sites (82) are not charged.
@@ -31,5 +31,5 @@ This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay i
 
 ## Commands
 - Web: `cd web && npm install && npm run dev` (needs `web/.env.local`, see `.env.example`). `npm run build`, `npm run lint`.
-- DB test: see `supabase/tests/README.md`.
-- Seed: `node scripts/build-seed.mjs houses.csv people.csv seed-data`.
+- DB test: `bash scripts/db-test.sh` (scratch Postgres in Docker, all migrations, both RLS tests; `--keep` leaves the migrated container up). See `supabase/tests/README.md`.
+- Seed: `python scripts/export-roll.py <roll.xlsx> seed-data`, `python scripts/export-sites.py <site_list.xlsx> seed-data`, then `node scripts/build-seed.mjs seed-data/houses.csv seed-data/people.csv seed-data/sites.csv` (writes `seed.sql` and a counts-only `seed-report.txt`; no invite codes). Tests: `node --test scripts/*.test.mjs`.
