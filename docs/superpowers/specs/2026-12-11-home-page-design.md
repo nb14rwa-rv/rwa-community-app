@@ -12,7 +12,9 @@ a record when they help someone. So the home page is a search bar over a list of
 
 ## Goals
 
-- A search bar at the top, always reachable, over a list of cards. One card per door.
+- A search bar at the top, always reachable, over a list of cards. One card per door; households are never
+  merged into one card, and no card ever lists family members (see the detail view).
+- Tapping a card opens that door's detail view, where the family is shown (rules under Detail view).
 - A card shows the door number, the head of family's name, and whichever of main road and cross road is on file.
   A missing piece is not shown at all (no "Unknown", no empty row).
 - Search filters as you type, on the device, by name, door number, and phone number. Residents match only phones
@@ -25,10 +27,11 @@ a record when they help someone. So the home page is a search bar over a list of
 
 - Sign-in redesign and gating (separate, later). Until then the page sits behind today's Google sign-in and reads
   through today's row-level security; `anon` still has no access.
-- Card detail, edit, and linking screens. Cards are not tappable yet.
+- Edit and linking screens. The read-only detail view is in scope; editing is not.
 - Events feed and notices (v2; notices stay on WhatsApp).
 - The public one-door lookup for signed-out visitors (its own spec).
-- Inferring heads of family from the voter roll (a data task for the committee, see Calls).
+- Confirming heads of family (committee task). Plan 1's seed only proposes heads, unconfirmed, from the registered
+  member, a sole resident, or the roll's relation chain.
 
 ## Anti-goals (a failure even if it works)
 
@@ -37,6 +40,8 @@ a record when they help someone. So the home page is a search bar over a list of
 - Resident data in the JS bundle, in a repo file, or in any file the build can publish. Real data comes only from
   the database, through row-level security. No local JSON copy of the roll for the page to import.
 - A card that shows a guessed or proposed head as if confirmed.
+- The detail view showing age, gender, relatives or unshared phone numbers to anyone outside that household and the
+  committee, or showing it to someone who is not signed in.
 - A text field smaller than 16 px (iOS zooms the page) or a tap target under 44 px.
 
 ## Constraints
@@ -94,6 +99,19 @@ The header and search bar stay at the top while the list scrolls. States: loadin
   matches any word; phone needs 4+ digits and matches the end or any part of a number.
 - The list lives in memory only (React state). It is dropped on sign-out.
 
+### Detail view (decided 2026-12-11)
+
+Tapping a card shows that door's family. What is shown follows the existing privacy rules:
+
+- Another signed-in resident: the confirmed members' names, plus a phone number only where that person chose to
+  share it.
+- The household's own members and the committee: full details (age, gender, relative, and every phone shared with
+  the household).
+- Not signed in: no detail view. The only public access is the one-door lookup (head's first name and surname
+  initial), per the public-lookup spec.
+- Members are ordered head first, then by age if the viewer may see it, otherwise by name.
+- The detail data is fetched when a card is opened and dropped when it is closed, not loaded with the list.
+
 ### PWA
 
 - Icons: PNG 192 and 512, plus a maskable 512, and an `apple-touch-icon` 180, generated from `favicon.svg`.
@@ -105,9 +123,11 @@ The header and search bar stay at the top while the list scrolls. States: loadin
 
 - No bottom tab bar yet. It would hold one tab. It arrives with the events feed in v2. Until then, header only.
 - A proposed head (inferred from the roll) is not shown on a card until the committee confirms it, to match the
-  "confirmed people only" directory rule. About 90 of the 196 houses with relatives on file have a single clear
-  candidate head; 11 have several; about 95 have none (rough count).
-- Cards are not tappable until there is a detail screen to open.
+  "confirmed people only" directory rule. Plan 1's real seed run proposed 243 heads (135 registered member, 56
+  sole resident, 52 roll relations); 319 houses get none (280 have nobody listed, 24 none found, 4 several
+  candidates, 11 clash between rules).
+- Every door that has a confirmed person or a registered member gets its own card (search finds any other door by
+  number). A door with no confirmed head still gets a card: door number and road, no name.
 - Natural door ordering, and matching phones by a 4-digit minimum.
 
 ## Left to the builder
