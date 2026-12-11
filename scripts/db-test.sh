@@ -21,7 +21,7 @@ for _ in $(seq 1 60); do
   fi
   sleep 1
 done
-[ "${ready:-0}" = 1 ] || { echo "Postgres did not become ready" >&2; exit 1; }
+[ "${ready:-0}" = 1 ] || { echo "Postgres did not become ready" >&2; docker logs "$NAME" >&2; exit 1; }
 
 run_sql() { # run_sql <db> <file>
   docker exec -i "$NAME" psql -q -U postgres -d "$1" -v ON_ERROR_STOP=1 < "$2"
