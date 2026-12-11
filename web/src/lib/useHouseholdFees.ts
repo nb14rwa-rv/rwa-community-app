@@ -22,7 +22,14 @@ export function useHouseholdFees(houseNo: string) {
     let cancelled = false
     const fail = (message: string) => {
       if (cancelled) return
-      setState((s) => ({ ...s, rows: [], recordedUntil: null, status: 'error', error: message }))
+      setState((s) => ({
+        ...s,
+        access: s.access === 'checking' ? 'no' : s.access,
+        rows: [],
+        recordedUntil: null,
+        status: 'error',
+        error: message || FALLBACK,
+      }))
     }
 
     const load = async () => {
@@ -38,8 +45,8 @@ export function useHouseholdFees(houseNo: string) {
         supabase.rpc('fees_recorded_until'),
       ])
       if (cancelled) return
-      if (fees.error) return fail(fees.error.message)
-      if (until.error) return fail(until.error.message)
+      if (fees.error) return fail(fees.error.message || FALLBACK)
+      if (until.error) return fail(until.error.message || FALLBACK)
       setState({
         access: 'yes',
         rows: (fees.data as FeeRow[] | null) ?? [],
@@ -54,7 +61,7 @@ export function useHouseholdFees(houseNo: string) {
   }, [houseNo, attempt])
 
   const retry = useCallback(() => {
-    setState(INITIAL)
+    setState((s) => ({ ...s, rows: [], recordedUntil: null, status: 'loading', error: null }))
     setAttempt((n) => n + 1)
   }, [])
 

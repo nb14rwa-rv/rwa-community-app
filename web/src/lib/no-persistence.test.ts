@@ -9,6 +9,10 @@ const files = [
   'src/lib/useHouseholdDetail.ts',
   'src/lib/households.ts',
   'src/lib/memberFormat.ts',
+  'src/pages/SubscriptionTab.tsx',
+  'src/pages/PayQr.tsx',
+  'src/lib/useHouseholdFees.ts',
+  'src/lib/fees.ts',
 ]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 
