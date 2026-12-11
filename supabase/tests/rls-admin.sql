@@ -339,4 +339,154 @@ select t.denied($$select is_admin()$$, '42501', 'anon cannot call is_admin');
 select t.denied($$select log_action('forged', 'x', 'y')$$, '42501', 'anon cannot call log_action');
 
 reset role;
+
+-- ------------------------------------------------------------------ 8. households, roads, import info, family head
+\echo == 8. households, import info, family head
+-- Own fixtures (U1..U4) so earlier sections' state does not matter. Set up as the postgres role.
+\set R1 '''00000000-0000-0000-0000-0000000000f1'''
+\set R3 '''00000000-0000-0000-0000-0000000000f3'''
+insert into auth.users values (:R1), (:R3);
+insert into houses (house_no, plot_no) values ('U1', 101), ('U2', 102), ('U3', 103), ('U4', 104);
+insert into people (house_no, user_id, full_name, source, confirmed, seed_id) values
+  ('U1', :R1, 'Uno One',   'self', true, 'U-P1'),
+  ('U2', null, 'Uno Two',  'self', true, 'U-P2'),
+  ('U3', :R3, 'Uno Three', 'self', true, 'U-P3'),
+  ('U4', null, 'Uno Four', 'self', true, 'U-P4');
+select id as pu1 from people where seed_id = 'U-P1' \gset
+select id as pu2 from people where seed_id = 'U-P2' \gset
+select id as pu3 from people where seed_id = 'U-P3' \gset
+select id as pu4 from people where seed_id = 'U-P4' \gset
+insert into household_memberships (house_no, person_id, role, is_primary_contact, verified_by, verified_at) values
+  ('U1', :'pu1', 'owner', false, :A1, now()),
+  ('U3', :'pu3', 'owner', false, :A1, now());
+insert into fee_charges (person_id, house_no, fee_type, year, amount) values
+  (:'pu1', 'U1', 'subscription', 2026, 1000),
+  (:'pu2', 'U2', 'subscription', 2026, 1000);
+insert into house_import_info (house_no, last_dues_year, rwa_status, rwa_members, flags) values ('U1', '2024', 'LM', 'Uno One', 'x');
+insert into person_import_info (person_id, address_as_printed, flags, hint) values (:'pu1', 'No 101, Test Road', 'f', 'h');
+
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('new house defaults household_no to its own number',
+  (select count(*) from houses where house_no in ('U1','U2','U3','U4') and household_no = house_no) = 4);
+select t.ok('roads default to null', (select count(*) from houses where house_no = 'U1' and main_road is null and cross_road is null) = 1);
+select count(*) as pc_before from household_memberships where is_primary_contact \gset
+select count(*) as fc_before from fee_charges where house_no in ('U1','U2') \gset
+
+-- household merge
+select set_household_no('U2', 'U1');
+select t.ok('set_household_no points the site at the target', (select household_no from houses where house_no = 'U2') = 'U1');
+select t.ok('fee charges stay per person across a merge',
+  (select count(*) from fee_charges where house_no in ('U1','U2')) = :fc_before);
+select t.ok('household_set is audited',
+  exists (select 1 from audit_log where action = 'household_set' and target_id = 'U2' and actor = :A1
+          and detail->>'from' = 'U2' and detail->>'to' = 'U1'));
+set request.jwt.claim.sub = :R1;
+select t.ok('verified resident of U1 sees people on U1 and U2',
+  (select count(*) from people where house_no in ('U1','U2')) = 2);
+select t.ok('resident cannot change household_no directly (0 rows)',
+  t.rows_affected($$update houses set household_no = 'U1' where house_no = 'U3'$$) = 0);
+set request.jwt.claim.sub = :R3;
+select t.ok('resident of U3 sees neither U1 nor U2 people',
+  (select count(*) from people where house_no in ('U1','U2')) = 0);
+
+set request.jwt.claim.sub = :A1;
+select set_household_no('U2', null);
+select t.ok('null resets household_no to own number', (select household_no from houses where house_no = 'U2') = 'U2');
+set request.jwt.claim.sub = :R1;
+select t.ok('after reset the resident of U1 sees only U1 people',
+  (select count(*) from people where house_no in ('U1','U2')) = 1);
+select t.denied($$select set_household_no('U2', 'U1')$$, 'P0001', 'resident cannot merge households', 'admins only');
+set request.jwt.claim.sub = :A3;
+select t.denied($$select set_household_no('U2', 'U1')$$, 'P0001', 'auditor cannot merge households', 'admins only');
+
+set request.jwt.claim.sub = :A1;
+select set_household_no('U2', 'U1');
+select t.denied($$select set_household_no('U3', 'U2')$$, 'P0001', 'cannot chain onto a site that is itself merged', 'one level');
+select t.denied($$select set_household_no('U3', 'NOPE')$$, 'P0001', 'target house must exist', 'not found');
+select t.denied($$select set_household_no('NOPE', 'U1')$$, 'P0001', 'source house must exist', 'not found');
+select t.denied($$select set_household_no('U1', 'U2')$$, 'P0001', 'cannot create a cycle', 'merged');
+
+-- admin-only import info
+set request.jwt.claim.sub = :R1;
+select t.ok('resident reads no house_import_info', (select count(*) from house_import_info) = 0);
+select t.ok('resident reads no person_import_info', (select count(*) from person_import_info) = 0);
+select t.denied($$insert into house_import_info (house_no) values ('U3')$$, '42501', 'resident cannot write house_import_info');
+select t.denied($$insert into person_import_info (person_id) values (gen_random_uuid())$$, '42501', 'resident cannot write person_import_info');
+select t.ok('resident cannot update house_import_info (0 rows)', t.rows_affected($$update house_import_info set flags = 'z'$$) = 0);
+select t.ok('resident cannot delete person_import_info (0 rows)', t.rows_affected('delete from person_import_info') = 0);
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor reads no house_import_info', (select count(*) from house_import_info) = 0);
+select t.ok('auditor reads no person_import_info', (select count(*) from person_import_info) = 0);
+select t.denied($$insert into house_import_info (house_no) values ('U3')$$, '42501', 'auditor cannot write house_import_info');
+select t.denied($$insert into person_import_info (person_id) values (gen_random_uuid())$$, '42501', 'auditor cannot write person_import_info');
+set request.jwt.claim.sub = :A1;
+select t.ok('admin reads house_import_info', (select count(*) from house_import_info) = 1);
+select t.ok('admin reads person_import_info', (select count(*) from person_import_info) = 1);
+insert into house_import_info (house_no, flags) values ('U3', 'new');
+insert into person_import_info (person_id, hint) values (:'pu3', 'new');
+select t.ok('admin updates house_import_info', t.rows_affected($$update house_import_info set flags = 'upd' where house_no = 'U3'$$) = 1);
+select t.ok('admin deletes person_import_info', t.rows_affected(format('delete from person_import_info where person_id = %L', :'pu3')) = 1);
+
+-- family head (display only)
+select t.ok('houses start with no head and unconfirmed',
+  (select count(*) from houses where house_no like 'U_' and head_person_id is null and head_source is null and not head_confirmed) = 4);
+select set_house_head('U1', :'pu1');
+select t.ok('set_house_head records person, source committee and confirmed',
+  exists (select 1 from houses where house_no = 'U1' and head_person_id = :'pu1' and head_source = 'committee' and head_confirmed));
+select t.ok('head_set is audited', exists (select 1 from audit_log where action = 'head_set' and target_id = 'U1' and actor = :A1));
+select set_house_head('U1', :'pu2');
+select t.ok('a person on a merged sibling site is accepted',
+  exists (select 1 from houses where house_no = 'U1' and head_person_id = :'pu2'));
+select t.denied(format('select set_house_head(''U1'', %L)', :'pu3'), 'P0001', 'person on a different, unmerged house is refused', 'household');
+select t.denied(format('select set_house_head(''NOPE'', %L)', :'pu1'), 'P0001', 'house must exist', 'not found');
+select set_house_head('U1', null);
+select t.ok('null clears the head',
+  exists (select 1 from houses where house_no = 'U1' and head_person_id is null and head_source is null and not head_confirmed));
+set request.jwt.claim.sub = :R1;
+select t.denied(format('select set_house_head(''U1'', %L)', :'pu1'), 'P0001', 'resident cannot set a head', 'admins only');
+select t.ok('resident cannot update houses.head_* directly (0 rows)',
+  t.rows_affected($$update houses set head_confirmed = true, head_source = 'committee' where house_no = 'U1'$$) = 0);
+set request.jwt.claim.sub = :A3;
+select t.denied(format('select set_house_head(''U1'', %L)', :'pu1'), 'P0001', 'auditor cannot set a head', 'admins only');
+select t.ok('auditor cannot update houses.head_* directly (0 rows)',
+  t.rows_affected($$update houses set head_confirmed = true, head_source = 'committee' where house_no = 'U1'$$) = 0);
+
+-- confirm_proposed_heads: seed proposals as the postgres role (as the importer would)
+reset role;
+update houses set head_person_id = :'pu1', head_source = 'registered_member' where house_no = 'U1';
+update houses set head_person_id = :'pu3', head_source = 'registered_member' where house_no = 'U3';
+update houses set head_person_id = :'pu4', head_source = 'roll_relations' where house_no = 'U4';
+set role authenticated;
+set request.jwt.claim.sub = :R1;
+select t.denied($$select confirm_proposed_heads('registered_member')$$, 'P0001', 'resident cannot confirm heads', 'admins only');
+set request.jwt.claim.sub = :A3;
+select t.denied($$select confirm_proposed_heads('registered_member')$$, 'P0001', 'auditor cannot confirm heads', 'admins only');
+set request.jwt.claim.sub = :A1;
+select t.ok('confirm_proposed_heads returns the count for that source', confirm_proposed_heads('registered_member') = 2);
+select t.ok('confirmed only the requested source',
+  (select count(*) from houses where house_no in ('U1','U3') and head_confirmed) = 2
+  and not (select head_confirmed from houses where house_no = 'U4'));
+select t.ok('confirm is idempotent (0 the second time)', confirm_proposed_heads('registered_member') = 0);
+select t.ok('heads_confirmed is audited', exists (select 1 from audit_log where action = 'heads_confirmed' and actor = :A1));
+
+-- the head never touches is_primary_contact
+select t.ok('no primary contact was created or changed by any head or household function',
+  (select count(*) from household_memberships where is_primary_contact) = :pc_before
+  and not exists (select 1 from household_memberships where house_no like 'U_' and is_primary_contact));
+select t.ok('head and household functions never reference is_primary_contact',
+  not exists (select 1 from pg_proc
+              where proname in ('set_household_no', 'set_house_head', 'confirm_proposed_heads', 'houses_default_household')
+                and prosrc ilike '%is_primary_contact%'));
+
+-- anon
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+select t.denied($$select set_household_no('U2', 'U1')$$, '42501', 'anon cannot call set_household_no');
+select t.denied($$select set_house_head('U1', null)$$, '42501', 'anon cannot call set_house_head');
+select t.denied($$select confirm_proposed_heads('registered_member')$$, '42501', 'anon cannot call confirm_proposed_heads');
+select t.denied($$select count(*) from house_import_info$$, '42501', 'anon cannot read house_import_info');
+
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

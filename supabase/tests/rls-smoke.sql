@@ -16,6 +16,8 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'houses visible', count(*) from houses;
 select 'invites visible to resident (expect 0)', count(*) from house_invites;
 select 'people visible before verify (expect 0)', count(*) from people;
+select 'house_import_info visible to resident (expect 0)', count(*) from house_import_info;
+select 'person_import_info visible to resident (expect 0)', count(*) from person_import_info;
 do $$ begin perform claim_house('91A','wrong','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'bad code rejected: %', sqlerrm; end $$;
 select claim_house('91A','abcd1234','owner','C One','9999') is not null as claimed;
 -- c1 cannot approve own owner claim
