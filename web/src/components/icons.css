@@ -7,10 +7,11 @@
 /* Line-draw: the stroke traces in (every shape has pathLength="1"). */
 .icon-draw * {
   stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: icon-draw var(--dur-med) var(--ease-spring) forwards;
+  stroke-dashoffset: 0;
+  animation: icon-draw var(--dur-med) var(--ease-spring) backwards;
 }
 @keyframes icon-draw {
+  from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
 }
 

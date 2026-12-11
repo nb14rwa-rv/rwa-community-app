@@ -40,9 +40,21 @@ test('every path has a non-empty d string', () => {
 })
 
 test('licence file exists and credits Lucide under ISC', () => {
-  const file = 'src/components/ICONS-LICENSE.txt'
+  const file = new URL('./ICONS-LICENSE.txt', import.meta.url)
   assert.ok(existsSync(file))
   const text = readFileSync(file, 'utf8')
   assert.ok(text.includes('ISC'))
   assert.ok(text.includes('Lucide'))
+  assert.ok(text.includes('MIT'))
+  assert.ok(text.includes('Feather'))
+})
+
+test('icon-draw rests fully drawn; offset 1 only appears inside keyframes', () => {
+  const css = readFileSync(new URL('./icons.css', import.meta.url), 'utf8')
+  const rule = css.match(/\.icon-draw[^{]*\{([^}]*)\}/)
+  assert.ok(rule, '.icon-draw rule missing')
+  assert.match(rule[1], /stroke-dashoffset:\s*0\s*;/)
+  assert.ok(!/stroke-dashoffset:\s*1\b/.test(rule[1]), 'resting state must not be undrawn')
+  const outside = css.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*[^}]*\}/g, '')
+  assert.ok(!/stroke-dashoffset:\s*1\b/.test(outside), 'offset 1 outside @keyframes')
 })
