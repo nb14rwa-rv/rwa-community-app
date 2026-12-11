@@ -1,6 +1,9 @@
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { useMe } from './lib/session'
+import { isActive, navItems } from './lib/nav'
+import { Icon } from './components/Icon'
+import TabBar from './components/TabBar'
 import SignIn from './pages/SignIn'
 import ClaimHouse from './pages/ClaimHouse'
 import Home from './pages/Home'
@@ -10,6 +13,14 @@ import Directory from './pages/Directory'
 import Dashboard from './pages/Dashboard'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
+
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <Link to="/privacy"><Icon name="lock" size={14} /> Privacy</Link>
+    </footer>
+  )
+}
 
 export default function App() {
   return (
@@ -25,26 +36,36 @@ export default function App() {
 
 function Signed() {
   const me = useMe()
-  const wide = useLocation().pathname === '/'
+  const { pathname } = useLocation()
+  const wide = pathname === '/'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
-  if (!me.session) return <main><SignIn /></main>
+  if (!me.session) return <><main><SignIn /></main><Footer /></>
 
   const verified = me.houses.length > 0
+  const items = navItems({ verified, isAdmin: me.isAdmin })
   return (
     <>
       <header>
-        <strong>NB 14th Block RWA</strong>
-        <nav>
-          {(verified || me.isAdmin) && <NavLink to="/" end>Households</NavLink>}
-          {verified && <NavLink to="/me">My household</NavLink>}
-          {(verified || me.isAdmin) && <NavLink to="/directory">Directory</NavLink>}
-          {me.isAdmin && <NavLink to="/dashboard">Dashboard</NavLink>}
-          {me.isAdmin && <NavLink to="/admin">Admin</NavLink>}
-          <NavLink to="/privacy">Privacy</NavLink>
-          <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>
-        </nav>
+        <strong className="brand">
+          <img src="/brand/rwa-logo-96.png" alt="" width="32" height="32" />
+          NB 14th Block RWA
+        </strong>
+        {items.length > 0 && (
+          <nav aria-label="Primary" className="top-nav">
+            {items.map((item) => (
+              <Link key={item.to} to={item.to}
+                className={isActive(item, pathname) ? 'active' : undefined}
+                aria-current={isActive(item, pathname) ? 'page' : undefined}>
+                <Icon name={item.icon} size={16} /> {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
+        <button className="link signout" onClick={() => supabase.auth.signOut()}>
+          <Icon name="log-out" size={16} /> Sign out
+        </button>
       </header>
-      <main className={wide ? 'wide' : undefined}>
+      <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
         <Routes>
           <Route path="/" element={verified || me.isAdmin ? <Households /> : <ClaimHouse me={me} />} />
           <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail /> : <Navigate to="/" />} />
@@ -55,6 +76,8 @@ function Signed() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
+      <Footer />
+      <TabBar items={items} />
     </>
   )
 }

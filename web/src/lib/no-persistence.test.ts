@@ -21,6 +21,8 @@ const files = [
   'src/lib/contrast.ts',
   'src/components/iconData.ts',
   'src/components/Icon.tsx',
+  'src/lib/nav.ts',
+  'src/components/TabBar.tsx',
 ]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 
