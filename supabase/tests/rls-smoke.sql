@@ -93,6 +93,16 @@ do $$ begin
   assert (select receipt_no is null and paid_on is null from household_fees('91A') where full_name = 'C Two'), 'admin sees no receipt on unpaid row';
   assert (select count(*) from household_fees('92')) = 1, 'admin sees door 92 charge';
 end $$;
+-- dashboard functions: admin-only aggregates, nothing for a resident, not callable by anon
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select count(*) from dashboard_overview()) = 0, 'c1 gets no dashboard_overview rows';
+  assert (select count(*) from dashboard_collections()) = 0, 'c1 gets no dashboard_collections rows';
+  assert (select count(*) from dashboard_overdue_doors()) = 0, 'c1 gets no dashboard_overdue_doors rows';
+  assert not has_function_privilege('anon', 'dashboard_overview()'::regprocedure, 'execute'), 'anon no dashboard_overview';
+  assert not has_function_privilege('anon', 'dashboard_collections()'::regprocedure, 'execute'), 'anon no dashboard_collections';
+  assert not has_function_privilege('anon', 'dashboard_overdue_doors(int,int,int)'::regprocedure, 'execute'), 'anon no dashboard_overdue_doors';
+end $$;
 -- outsider e1
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
 select 'outsider directory (expect 0)', count(*) from directory();

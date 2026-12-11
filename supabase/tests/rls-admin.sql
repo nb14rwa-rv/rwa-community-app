@@ -302,6 +302,48 @@ select t.ok('auditor cannot update fee rates (0 rows)', t.rows_affected('update 
 select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'auditor cannot approve claims', 'not allowed');
 select t.denied(format('select reject_claim(%L, ''no'')', :'c2b_claim'), 'P0001', 'auditor cannot reject claims', 'admins only');
 
+-- ------------------------------------------------------------------ 5b. committee dashboard
+\echo == 5b. committee dashboard
+set request.jwt.claim.sub = :A1;
+select t.ok('dashboard_overview: one row, doors and members match the tables',
+  (select count(*) from dashboard_overview()) = 1
+  and (select doors_total from dashboard_overview()) = (select count(*) from houses)
+  and (select members_lm + members_am from dashboard_overview()) = (select count(*) from rwa_memberships where ended_on is null));
+select t.ok('dashboard_overview: door statuses add up',
+  (select doors_occupied + doors_vacant + doors_unknown + doors_disputed from dashboard_overview()) = (select count(*) from houses));
+select t.ok('dashboard_collections totals match active-member subscription charges and payments',
+  (select coalesce(sum(charged), 0) from dashboard_collections())
+    = (select count(*) from fee_charges fc where fc.fee_type = 'subscription'
+         and exists (select 1 from rwa_memberships m where m.person_id = fc.person_id and m.house_no = fc.house_no and m.ended_on is null))
+  and (select coalesce(sum(paid), 0) from dashboard_collections())
+    = (select count(*) from fee_charges fc where fc.fee_type = 'subscription'
+         and exists (select 1 from rwa_memberships m where m.person_id = fc.person_id and m.house_no = fc.house_no and m.ended_on is null)
+         and coalesce((select sum(amount) from payments pay where pay.charge_id = fc.id), 0) >= fc.amount));
+-- an unpaid 2022 subscription charge for an active member makes the overdue list non-empty
+insert into rwa_memberships (person_id, house_no, type, registered_on)
+  select id, house_no, 'LM', '2020-01-01' from people where full_name = 'Seed One';
+insert into fee_charges (person_id, house_no, fee_type, year, amount)
+  select person_id, house_no, 'subscription', 2022, 500
+  from rwa_memberships where ended_on is null order by house_no limit 1;
+select house_no as od_house from rwa_memberships where ended_on is null order by house_no limit 1 \gset
+select t.ok('dashboard_overdue_doors lists the door with 2022 owed',
+  exists (select 1 from dashboard_overdue_doors() where house_no = :'od_house' and 2022 = any(owed_years)));
+select t.ok('dashboard_overdue_doors years stay inside 2021..2024',
+  not exists (select 1 from dashboard_overdue_doors(), unnest(owed_years) y where y not between 2021 and 2024));
+select t.ok('dashboard_overdue_doors total_doors equals the row count under the limit',
+  (select min(total_doors) = count(*) and max(total_doors) = count(*) from dashboard_overdue_doors()));
+select t.ok('dashboard_overdue_doors(1) returns one row, total_doors unchanged',
+  (select count(*) from dashboard_overdue_doors(1)) = 1
+  and (select total_doors from dashboard_overdue_doors(1)) = (select count(*) from dashboard_overdue_doors()));
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor gets no dashboard_overview rows', (select count(*) from dashboard_overview()) = 0);
+select t.ok('auditor gets no dashboard_collections rows', (select count(*) from dashboard_collections()) = 0);
+select t.ok('auditor gets no dashboard_overdue_doors rows', (select count(*) from dashboard_overdue_doors()) = 0);
+set request.jwt.claim.sub = :C1;
+select t.ok('resident gets no dashboard_overview rows', (select count(*) from dashboard_overview()) = 0);
+select t.ok('resident gets no dashboard_collections rows', (select count(*) from dashboard_collections()) = 0);
+select t.ok('resident gets no dashboard_overdue_doors rows', (select count(*) from dashboard_overdue_doors()) = 0);
+
 -- ------------------------------------------------------------------ 6. audit log integrity
 \echo == 6. audit log
 set request.jwt.claim.sub = :A1;
