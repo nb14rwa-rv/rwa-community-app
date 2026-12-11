@@ -39,7 +39,7 @@ export default function StateMessage({ kind, message, onRetry }: { kind: Kind; m
       <Icon name={ICONS[kind]} size={28} className="state-icon" />
       <p>{message}</p>
       {onRetry && (
-        <button type="button" className="state-retry" onClick={handleRetry} disabled={retrying}>
+        <button type="button" className="state-retry" onClick={handleRetry} disabled={retrying} aria-busy={retrying}>
           <Icon name="refresh-cw" size={18} className={retrying ? 'icon-spin' : undefined} />
           Retry
         </button>

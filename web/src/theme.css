@@ -87,7 +87,7 @@ body::before {
 
 /* Entrance: applied only by pages, first 12 cards */
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise-in var(--dur-med) var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.rise { animation: rise-in var(--dur-med) var(--ease-spring) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

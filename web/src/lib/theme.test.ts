@@ -106,3 +106,9 @@ for (const sel of ['header', '.search-bar', '.glass', '.glass-hero']) {
   })
 }
 void sheets
+
+test('.rise does not hold its end state, so .press:active can still apply', () => {
+  const rule = css.match(/\.rise\s*\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(rule.includes('animation:'), '.rise rule not found')
+  assert.ok(!/\b(forwards|both)\b/.test(rule), '.rise must not use forwards/both fill mode')
+})

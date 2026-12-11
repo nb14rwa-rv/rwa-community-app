@@ -41,6 +41,8 @@ export default function Households() {
           className={query ? 'search-clear show' : 'search-clear'}
           aria-label="Clear search"
           tabIndex={query ? 0 : -1}
+          disabled={!query}
+          aria-hidden={query ? undefined : true}
           onClick={() => { setQuery(''); inputRef.current?.focus() }}
         >
           <Icon name="x" size={18} />
