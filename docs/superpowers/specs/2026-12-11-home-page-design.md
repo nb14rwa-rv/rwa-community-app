@@ -1,6 +1,6 @@
 # Home page: searchable household cards (mobile-first PWA)
 
-Status: draft for approval, 2026-12-11. Size: small (one page, PWA polish, no schema change).
+Status: draft for approval, 2026-12-11. Size: small (one page, PWA polish, two read-only functions, no table).
 Authentication and gating come later and are out of scope. Related: `2026-12-11-public-lookup-and-events-design.md`
 (public one-door lookup, events feed) and `2026-12-10-people-data-and-linking-design.md` (data and linking).
 
@@ -85,8 +85,9 @@ The header and search bar stay at the top while the list scrolls. States: loadin
 
 ### Data and search
 
-- One function returns the list: `{ id, door, head, main_road, cross_road, phones[] }`, read from the live
-  database. No sample data (maintainer's decision). Until the seed is loaded the page shows its empty state
+- Two read-only functions feed the page: `household_cards()` returns the list, one row per door
+  `{ house_no, main_road, cross_road, head_name, listed, names[], phones[] }`, and `household_detail(house_no)`
+  returns one door's people when a card is opened. Both read from the live database. No sample data (maintainer's decision). Until the seed is loaded the page shows its empty state
   ("No households yet"). Tests build their fixtures inside the test files; nothing invented ships.
 - The voter-ID OCR output is not a source for this page. It holds voter IDs only, and those never reach a browser.
   Names, doors and roads come from the roll workbook and site list, loaded by plan 1's seed.

@@ -659,4 +659,122 @@ select t.denied($$select has_capability('voter_ids')$$, '42501', 'anon cannot ca
 select t.denied($$select approve_capability(gen_random_uuid())$$, '42501', 'anon cannot call approve_capability');
 
 reset role;
+
+-- ------------------------------------------------------------------ home page functions
+\echo == household_cards / household_detail
+-- Synthetic fixtures. V1 lives at HP1 (verified), V2 lives at HP2 (verified); V3 has no household.
+\set V1 '''00000000-0000-0000-0000-000000000091'''
+\set V2 '''00000000-0000-0000-0000-000000000092'''
+\set V3 '''00000000-0000-0000-0000-000000000093'''
+insert into auth.users values (:V1), (:V2), (:V3);
+insert into houses (house_no, plot_no, main_road, cross_road) values
+  ('HP1', 9101, 'Main A', '1st Cross'), ('HP2', 9102, null, null), ('HP3', 9103, 'Main B', null),
+  ('HP4', 9104, null, null), ('HP5', 9105, null, null);
+insert into people (house_no, user_id, full_name, age, gender, relative_type, relative_name, phone, show_phone, hidden_from_directory, confirmed, seed_id) values
+  ('HP1', :V1, 'Head Hana',   50, 'F', 'Husband', 'Rel Hari', '9111111111', true,  false, true,  'HP-1'),
+  ('HP1', null, 'Hidden Hari', 70, 'M', 'Father',  'Rel One',  '9666666666', true,  true,  true,  'HP-2'),
+  ('HP1', null, 'Unconf Uma',  20, 'F', 'Father',  'Rel Two',  '9222222222', true,  false, false, 'HP-3'),
+  ('HP1', null, 'Conf Cora',   30, 'F', 'Father',  'Rel Three','9333333333', false, false, true,  'HP-4'),
+  ('HP2', :V2, 'Vee Two',      40, 'F', 'Father',  'Rel Four', null,         false, false, true,  'HP-5'),
+  ('HP3', null, 'Hidden Hugo', 55, 'M', 'Father',  'Rel Five', null,         false, true,  true,  'HP-6'),
+  ('HP4', null, 'Ghost Gita',  33, 'F', 'Father',  'Rel Six',  null,         false, false, false, 'HP-7');
+select id as hp1 from people where seed_id = 'HP-1' \gset
+select id as hp3 from people where seed_id = 'HP-3' \gset
+select id as hp4 from people where seed_id = 'HP-4' \gset
+select id as hp5 from people where seed_id = 'HP-5' \gset
+select id as hp6 from people where seed_id = 'HP-6' \gset
+insert into household_memberships (house_no, person_id, role, verified_by, verified_at) values
+  ('HP1', :'hp1', 'owner', :A1, now()), ('HP2', :'hp5', 'owner', :A1, now());
+insert into house_heads (house_no, person_id, source, confirmed) values
+  ('HP1', :'hp1', 'committee', true), ('HP2', :'hp5', 'roll_relations', false), ('HP3', :'hp6', 'committee', true);
+insert into person_phones (person_id, number, show_in_directory, share_with_household) values
+  (:'hp1', '9555555555', true,  false),
+  (:'hp4', '9444444444', false, true),
+  (:'hp3', '9777777777', false, false);
+
+-- anon
+set role anon;
+set request.jwt.claim.sub = '';
+select t.denied($$select * from household_cards()$$, '42501', 'anon cannot execute household_cards');
+select t.denied($$select * from household_detail('HP1')$$, '42501', 'anon cannot execute household_detail');
+reset role;
+
+set role authenticated;
+
+-- signed-in outsider (V3: no household, not admin)
+set request.jwt.claim.sub = :V3;
+select t.ok('outsider gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
+select t.ok('outsider gets 0 rows from household_detail', (select count(*) from household_detail('HP1')) = 0);
+
+-- another resident (V2)
+set request.jwt.claim.sub = :V2;
+select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = (select count(*) from houses));
+select t.ok('resident sees the confirmed head as head_name',
+  (select head_name from household_cards() where house_no = 'HP1') = 'Head Hana');
+select t.ok('unconfirmed head row gives null head_name',
+  (select head_name from household_cards() where house_no = 'HP2') is null);
+select t.ok('hidden head gives null head_name to a resident',
+  (select head_name from household_cards() where house_no = 'HP3') is null);
+select t.ok('resident names exclude unconfirmed and hidden people',
+  (select names from household_cards() where house_no = 'HP1') = array['Conf Cora', 'Head Hana']);
+select t.ok('resident phones exclude unconfirmed, hidden, show_phone=false and unshared person_phones',
+  (select phones from household_cards() where house_no = 'HP1') = array['9111111111', '9555555555']);
+select t.ok('phones is an empty array, never null',
+  (select phones from household_cards() where house_no = 'HP5') = '{}'::text[]);
+select t.ok('listed is false for a house with only an unconfirmed person (resident)',
+  not (select listed from household_cards() where house_no = 'HP4'));
+select t.ok('listed is true for a confirmed head, even a hidden one',
+  (select listed from household_cards() where house_no = 'HP3'));
+select t.ok('roads come through',
+  (select main_road || '/' || cross_road from household_cards() where house_no = 'HP1') = 'Main A/1st Cross');
+select t.ok('a house with neither road returns both null',
+  (select main_road is null and cross_road is null from household_cards() where house_no = 'HP5'));
+select t.ok('household_detail as another resident hides age, gender, relatives',
+  (select count(*) from household_detail('HP1') where age is not null or gender is not null
+     or relative_type is not null or relative_name is not null) = 0);
+select t.ok('household_detail as another resident lists only confirmed, not hidden people',
+  (select array_agg(full_name order by full_name) from household_detail('HP1')) = array['Conf Cora', 'Head Hana']);
+select t.ok('household_detail as another resident: head first, only directory phones',
+  (select full_name from household_detail('HP1') limit 1) = 'Head Hana'
+  and (select is_head from household_detail('HP1') limit 1)
+  and (select phones from household_detail('HP1') where full_name = 'Head Hana') = array['9111111111', '9555555555']
+  and (select phones from household_detail('HP1') where full_name = 'Conf Cora') = '{}'::text[]);
+
+-- household member (V1)
+set request.jwt.claim.sub = :V1;
+select t.ok('household member sees everyone at the door with ages, head first',
+  (select array_agg(full_name order by ord) from (select full_name, row_number() over () ord from household_detail('HP1')) x)
+    = array['Head Hana', 'Hidden Hari', 'Conf Cora', 'Unconf Uma']
+  and (select age from household_detail('HP1') where full_name = 'Hidden Hari') = 70
+  and (select relative_name from household_detail('HP1') where full_name = 'Conf Cora') = 'Rel Three');
+select t.ok('household member sees household-shared phones but not private ones',
+  (select phones from household_detail('HP1') where full_name = 'Conf Cora') = array['9444444444']
+  and (select phones from household_detail('HP1') where full_name = 'Unconf Uma') = array['9222222222']);
+
+-- admin (A1)
+set request.jwt.claim.sub = :A1;
+select t.ok('admin sees the hidden head by name',
+  (select head_name from household_cards() where house_no = 'HP3') = 'Hidden Hugo');
+select t.ok('admin names include unconfirmed and hidden people',
+  (select names from household_cards() where house_no = 'HP1') = array['Conf Cora', 'Head Hana', 'Hidden Hari', 'Unconf Uma']);
+select t.ok('admin phones include every number at the door',
+  (select phones from household_cards() where house_no = 'HP1')
+    = array['9111111111', '9222222222', '9333333333', '9444444444', '9555555555', '9666666666', '9777777777']);
+select t.ok('listed is true for an admin when the house has any person',
+  (select listed from household_cards() where house_no = 'HP4'));
+select t.ok('listed stays false for an empty house even for an admin',
+  not (select listed from household_cards() where house_no = 'HP5'));
+select t.ok('admin household_detail shows ages and the head first',
+  (select full_name from household_detail('HP1') limit 1) = 'Head Hana'
+  and (select count(*) from household_detail('HP1')) = 4
+  and (select age from household_detail('HP1') where full_name = 'Unconf Uma') = 20);
+select t.ok('admin household_detail phones include unshared numbers',
+  (select phones from household_detail('HP1') where full_name = 'Unconf Uma') = array['9222222222', '9777777777']);
+
+-- no voter data
+select t.ok('function results mention neither voter nor identifier',
+  pg_get_function_result('household_cards()'::regprocedure) !~* '(voter|identifier)'
+  and pg_get_function_result('household_detail(text)'::regprocedure) !~* '(voter|identifier)');
+
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
