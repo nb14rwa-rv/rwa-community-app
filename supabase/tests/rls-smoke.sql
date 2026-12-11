@@ -52,9 +52,32 @@ insert into payments (charge_id, amount, method, reference, paid_on, recorded_by
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'charges visible to resident (expect 0)', count(*) from fee_charges;
 select 'my fees', * from my_fee_status();
+-- subscription tab read functions: resident c1
+do $$ begin
+  assert can_view_house_fees('91A'), 'c1 can view own door fees';
+  assert not can_view_house_fees('92'), 'c1 cannot view another door fees';
+  assert (select count(*) from household_fees('91A')) = 2, 'household_fees 91A has 2 rows';
+  assert (select paid and paid_amount = 1000 from household_fees('91A') where full_name = 'Seed Owner'), 'Seed Owner paid 1000';
+  assert (select not paid from household_fees('91A') where full_name = 'C Two'), 'C Two unpaid';
+  assert (select count(*) from household_fees('92')) = 0, 'household_fees 92 empty for c1';
+  assert fees_recorded_until() = current_date, 'c1 sees recorded-until date';
+end $$;
+-- admin
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  assert can_view_house_fees('92'), 'admin can view any door fees';
+end $$;
 -- outsider e1
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
 select 'outsider directory (expect 0)', count(*) from directory();
 select 'outsider people (expect 0)', count(*) from people;
+do $$ begin
+  assert not can_view_house_fees('91A'), 'outsider cannot view fees';
+  assert (select count(*) from household_fees('91A')) = 0, 'outsider household_fees empty';
+  assert fees_recorded_until() is null, 'outsider fees_recorded_until null';
+  assert not has_function_privilege('anon', 'household_fees(text)', 'execute'), 'anon no household_fees';
+  assert not has_function_privilege('anon', 'can_view_house_fees(text)', 'execute'), 'anon no can_view_house_fees';
+  assert not has_function_privilege('anon', 'fees_recorded_until()', 'execute'), 'anon no fees_recorded_until';
+end $$;
 reset role;
 select 'audit entries', count(*) from audit_log;
