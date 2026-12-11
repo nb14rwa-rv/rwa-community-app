@@ -1,0 +1,40 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const files = [
+  'src/pages/Households.tsx',
+  'src/pages/HouseholdDetail.tsx',
+  'src/lib/useHouseholds.ts',
+  'src/lib/useHouseholdDetail.ts',
+  'src/lib/households.ts',
+  'src/lib/memberFormat.ts',
+  'src/pages/SubscriptionTab.tsx',
+  'src/pages/PayQr.tsx',
+  'src/lib/useHouseholdFees.ts',
+  'src/lib/fees.ts',
+  'src/lib/dashboard.ts',
+  'src/lib/useDashboard.ts',
+  'src/pages/Dashboard.tsx',
+  'src/pages/DonutChart.tsx',
+  'src/pages/CollectionsTab.tsx',
+  'src/lib/contrast.ts',
+  'src/lib/motion.ts',
+  'src/lib/useCountUp.ts',
+  'src/components/iconData.ts',
+  'src/components/Icon.tsx',
+  'src/lib/nav.ts',
+  'src/lib/keyboard.ts',
+  'src/components/TabBar.tsx',
+  'src/components/StateMessage.tsx',
+]
+const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
+
+for (const file of files) {
+  test(`${file} never persists or touches voter data`, () => {
+    const text = readFileSync(file, 'utf8')
+    for (const word of banned) {
+      assert.ok(!text.includes(word), `${file} contains "${word}"`)
+    }
+  })
+}

@@ -1,0 +1,36 @@
+# Notes for Claude Code
+
+This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay is the sole builder and maintainer.
+
+## Decisions already made (don't re-litigate)
+- Zero budget and open source (MIT). It runs on free tiers only: Supabase free, Cloudflare Pages/Netlify free subdomain, GitHub Actions.
+- Browser PWA, React + Vite. No native app.
+- Login is Google sign-in (identity) plus a voter-ID link to the roll entry (committee approval is the fallback), which replaces the per-house invite code. No SMS, no payment gateway.
+- Public pages need no login (decided 2026-12-11, see `docs/superpowers/specs/2026-12-11-public-lookup-and-events-design.md`): events and notices, and a door-number lookup that returns only the head of family as first name plus surname initial (one door at a time, no search, no listing, opt-out available). Everything else, and all editing, needs sign-in, or the committee edits on a resident's behalf.
+- Payments are UPI links/QR to the RWA bank account, with a note like `RWA-91A-O-2026` (O = owner, T = tenant). The treasurer matches against the bank statement CSV. Cash needs a receipt photo.
+- Fees are per member, not per plot. There is a one-time membership fee (life members) and a yearly subscription (life members and tenants), each Rs 500 before 2026 and Rs 1000 from 2026. On a rented house, both the owner and the tenant pay the subscription. Vacant sites (82) are not charged.
+- Residents see only paid or unpaid, never amounts. Don't show unpaid status in the directory.
+- Only life members vote at the AGM. Tenants are RWA members but don't vote. When a plot is sold, life membership ends and the new owner re-registers.
+- Voter roll data (name, age, gender, relative) is imported. Age, gender and relatives are visible only to the person, their household and admins. The directory shows only name and house number, plus phone if the person opts in.
+- No visitor management (not gated). Reminders go out manually in the WhatsApp group (373 members, about one per house), sent by Vinay. The app drafts the text.
+- Committee roles are term-bound, and a new admin needs a second admin's approval.
+
+## Resource scope (this session touches only these)
+- Supabase project ref: `kdkdwvyqowxfpwpqpwxi`. Pass it explicitly as `project_id` on every Supabase MCP call. Never list or switch projects.
+- Cloudflare: Pages project `nb14-rwa` (https://nb14-rwa.pages.dev) on the RWA account (wrangler login `nb14.rwa`). Pass `--project-name nb14-rwa` explicitly.
+- GitHub: `nb14rwa-rv/rwa-community-app`. Use `--repo` explicitly for `gh`.
+- If a task seems to need any other project's resource, stop and tell Vinay; do not "just check" it.
+- Enforced by `.claude/hooks/scope-guard.mjs` (PreToolUse). If you change an identifier above, change it there too.
+
+## Rules
+- Never commit resident data, CSV/XLSX files (the one exception is the synthetic files under `scripts/fixtures/`), `seed-data/`, `.env*` or the Supabase service_role key.
+- Any new table gets RLS in the same migration, plus a line in `supabase/tests/rls-smoke.sql`.
+- Any new table also needs an explicit `grant ... to authenticated` in the same migration. This Supabase project gives `anon` and `authenticated` no table privileges by default, so without it the app gets "permission denied" whatever the RLS says. Never grant table privileges to `anon`. `rls-admin.sql` fails if a public table lacks the grant.
+- Anything public goes through a `SECURITY DEFINER` function with `revoke execute ... from public, anon, authenticated` then an explicit `grant execute ... to anon` on that one function, and a test in `rls-smoke.sql` proving it returns nothing beyond its contract.
+- Apply every migration in `supabase/migrations/` in filename order, and name the file with the version Supabase records when it is applied.
+
+## Commands
+- Web: `cd web && npm install && npm run dev` (needs `web/.env.local`, see `.env.example`). `npm run build`, `npm run lint`, `cd web && npm test` (node:test on `web/src/lib/*.test.ts`).
+- DB test: `bash scripts/db-test.sh` (scratch Postgres in Docker, all migrations, both RLS tests; `--keep` skips the RLS tests and leaves the migrated container running). See `supabase/tests/README.md`.
+- Seed: `python scripts/export-roll.py <roll.xlsx> seed-data`, `python scripts/export-sites.py <site_list.xlsx> seed-data`, then `node scripts/build-seed.mjs seed-data/houses.csv seed-data/people.csv seed-data/sites.csv` (writes `seed.sql` and a counts-only `seed-report.txt`; no invite codes). Tests: `node --test scripts/*.test.mjs`.
+- Fee register import: `python scripts/export-fees-register.py <site_wise_list.xlsx> seed-data`, then `node scripts/build-fees-import.mjs seed-data/fees-register.csv seed-data/memberships.csv` (writes a gitignored SQL import and a counts-only report).

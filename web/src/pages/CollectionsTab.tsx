@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { fyLabel, formatDate } from '../lib/fees'
+import { OVERDUE_FROM, OVERDUE_TO, percent, reminderForDoor, reminderForGroup, yearsAfter } from '../lib/dashboard'
+import type { OverdueDoor, YearCollection } from '../lib/dashboard'
+import { Icon } from '../components/Icon'
+import './dashboard.css'
+
+type Props = {
+  collections: YearCollection[]
+  overdue: OverdueDoor[]
+  recordedUntil: string | null
+}
+
+/** Copy button. If the clipboard is missing or refuses, shows the text in a read-only box instead. */
+function CopyReminder({ text, label }: { text: string; label: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle')
+  const [justCopied, setJustCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [])
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('no clipboard')
+      await navigator.clipboard.writeText(text)
+      if (!mounted.current) return
+      setState('copied')
+      setJustCopied(true)
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = setTimeout(() => { if (mounted.current) setJustCopied(false) }, 1500)
+    } catch {
+      if (mounted.current) setState('manual')
+    }
+  }
+  return (
+    <>
+      <button type="button" className="copy-btn" onClick={copy}>
+        <Icon name={justCopied ? 'check' : 'copy'} size={18} className={justCopied ? 'icon-draw' : undefined} /> {label}
+      </button>
+      <span aria-live="polite" className="visually-hidden">{justCopied ? 'Copied' : ''}</span>
+      {state === 'manual' && (
+        <textarea
+          className="copy-fallback"
+          readOnly
+          value={text}
+          aria-label="Reminder text to copy by hand"
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      )}
+    </>
+  )
+}
+
+export default function CollectionsTab({ collections, overdue, recordedUntil }: Props) {
+  const until = recordedUntil ? ` after ${formatDate(recordedUntil)}` : ''
+  const shown = overdue.length
+  const totalDoors = overdue.length ? Math.max(...overdue.map((d) => d.total_doors)) : 0
+  const range = `${fyLabel(OVERDUE_FROM)} to ${fyLabel(OVERDUE_TO)}`
+  const later = yearsAfter(collections, OVERDUE_TO).map((y) => fyLabel(y))
+  const laterNote = later.length
+    ? `${later.join(' and ')} ${later.length === 1 ? 'looks' : 'look'} low because receipts${until} are not loaded yet. `
+    : ''
+  const groupText = reminderForGroup({ fromYear: OVERDUE_FROM, toYear: OVERDUE_TO, recordedUntil })
+
+  return (
+    <>
+      <section className="coll-card">
+        <h2>Paid vs unpaid by year</h2>
+        {collections.length === 0
+          ? <p className="muted">No fee records yet.</p>
+          : (
+            <>
+              <ul className="year-rows">
+                {collections.map((c) => {
+                  const paidPct = percent(c.paid, c.charged)
+                  const unpaidPct = c.charged > 0 ? 100 - paidPct : 0
+                  return (
+                    <li key={c.year} className="year-row">
+                      <strong>{fyLabel(c.year)}</strong>
+                      <div className="year-bar" aria-hidden="true">
+                        <div className="year-paid" style={{ width: `${paidPct}%` }} />
+                        <div className="year-unpaid" style={{ width: `${unpaidPct}%` }} />
+                      </div>
+                      <span className="year-text">{c.paid} / {c.charged} ({paidPct}%) paid</span>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="muted">
+                {laterNote}Green is paid, red is unpaid.
+              </p>
+            </>
+          )}
+      </section>
+
+      <section className="coll-card">
+        <h2><Icon name="list-checks" size={20} /> Longest overdue doors ({range})</h2>
+        <p className="muted">
+          The ranking covers {range} only. Later years are left out until newer receipts are loaded.
+        </p>
+        {overdue.length === 0
+          ? <p className="muted">No overdue doors in these years.</p>
+          : (
+            <>
+              <p>Showing {shown} of {totalDoors} doors</p>
+              <ul className="overdue-list">
+                {overdue.map((d) => (
+                  <li key={d.house_no} className="overdue-item">
+                    <div className="overdue-head">
+                      <Link className="overdue-door" to={`/door?no=${encodeURIComponent(d.house_no)}&tab=subscription`}>
+                        Door {d.house_no}
+                      </Link>
+                      <span>{d.owed_years.map((y) => fyLabel(y)).join(', ')}</span>
+                    </div>
+                    <CopyReminder text={reminderForDoor(d.house_no, d.owed_years)} label="Copy reminder" />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+      </section>
+
+      <section className="coll-card">
+        <h2><Icon name="message-circle" size={20} /> Group reminder</h2>
+        <pre className="muted group-text">{groupText}</pre>
+        <p className="muted">Door numbers are never put in the group message.</p>
+        <CopyReminder text={groupText} label="Copy group reminder" />
+      </section>
+    </>
+  )
+}

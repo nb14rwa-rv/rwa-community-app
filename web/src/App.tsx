@@ -1,0 +1,83 @@
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { supabase } from './lib/supabase'
+import { useMe } from './lib/session'
+import { isActive, navItems } from './lib/nav'
+import { Icon } from './components/Icon'
+import TabBar from './components/TabBar'
+import SignIn from './pages/SignIn'
+import ClaimHouse from './pages/ClaimHouse'
+import Home from './pages/Home'
+import Households from './pages/Households'
+import HouseholdDetail from './pages/HouseholdDetail'
+import Directory from './pages/Directory'
+import Dashboard from './pages/Dashboard'
+import Admin from './pages/Admin'
+import Privacy from './pages/Privacy'
+
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <Link to="/privacy"><Icon name="lock" size={14} /> Privacy</Link>
+    </footer>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Public: must load without signing in (Google's OAuth review needs to reach it). */}
+        <Route path="/privacy" element={<main><Privacy /></main>} />
+        <Route path="*" element={<Signed />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function Signed() {
+  const me = useMe()
+  const { pathname } = useLocation()
+  const wide = pathname === '/'
+  if (me.loading) return <main><p className="muted">Loading…</p></main>
+  if (!me.session) return <><main><SignIn /></main><Footer /></>
+
+  const verified = me.houses.length > 0
+  const items = navItems({ verified, isAdmin: me.isAdmin })
+  return (
+    <>
+      <header>
+        <strong className="brand">
+          <img src="/brand/rwa-logo-96.png" alt="" width="32" height="32" />
+          NB 14th Block RWA
+        </strong>
+        {items.length > 0 && (
+          <nav aria-label="Primary" className="top-nav">
+            {items.map((item) => (
+              <Link key={item.to} to={item.to}
+                className={isActive(item, pathname) ? 'active' : undefined}
+                aria-current={isActive(item, pathname) ? 'page' : undefined}>
+                <Icon name={item.icon} size={16} /> {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
+        <button className="link signout" onClick={() => supabase.auth.signOut()}>
+          <Icon name="log-out" size={16} /> Sign out
+        </button>
+      </header>
+      <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
+        <Routes>
+          <Route path="/" element={verified || me.isAdmin ? <Households /> : <ClaimHouse me={me} />} />
+          <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail /> : <Navigate to="/" />} />
+          <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
+          <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
+          <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
+          <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+      <Footer />
+      <TabBar items={items} />
+    </>
+  )
+}

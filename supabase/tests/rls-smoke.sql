@@ -1,0 +1,119 @@
+-- RLS smoke test. Run on a scratch database after auth-stub.sql and the migrations (see supabase/tests/README.md).
+\set ON_ERROR_STOP 1
+-- No grants here on purpose: table privileges come from the migrations, so this tests what is deployed.
+insert into auth.users values ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b'),
+ ('00000000-0000-0000-0000-0000000000c1'),('00000000-0000-0000-0000-0000000000c2'),('00000000-0000-0000-0000-0000000000e1');
+insert into houses (house_no, plot_no) values ('91A', 91), ('92', 92), ('13-5C', 13);
+insert into house_invites values ('91A', encode(digest('ABCD1234','sha256'),'hex')), ('92', encode(digest('ZZZZ9999','sha256'),'hex'));
+insert into people (house_no, full_name, age, gender, source, seed_id) values ('91A','Seed Owner',60,'M','voter_roll_342','S0001'),('92','Neighbour',40,'F','voter_roll_342','S0002');
+-- bootstrap: two admins (A proposes B, B approves... bootstrap inserted directly)
+insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at)
+values ('00000000-0000-0000-0000-00000000000a','secretary','2026-01-01','2027-12-31',null,'00000000-0000-0000-0000-00000000000b',now());
+
+set role authenticated;
+-- resident c1 claims 91A as owner
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select 'houses visible', count(*) from houses;
+select 'invites visible to resident (expect 0)', count(*) from house_invites;
+select 'people visible before verify (expect 0)', count(*) from people;
+select 'house_import_info visible to resident (expect 0)', count(*) from house_import_info;
+select 'person_import_info visible to resident (expect 0)', count(*) from person_import_info;
+select 'house_heads visible to resident (expect 0)', count(*) from house_heads;
+select 'person_identifiers visible to resident (expect 0)', count(*) from person_identifiers;
+select 'person_phones visible to resident (expect 0)', count(*) from person_phones;
+select 'admin_capabilities visible to resident (expect 0)', count(*) from admin_capabilities;
+do $$ begin perform claim_house('91A','wrong','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'bad code rejected: %', sqlerrm; end $$;
+select claim_house('91A','abcd1234','owner','C One','9999') is not null as claimed;
+-- c1 cannot approve own owner claim
+do $$ begin perform approve_claim((select id from house_claims limit 1)); raise exception 'should have failed'; exception when others then raise notice 'self-approve blocked: %', sqlerrm; end $$;
+-- admin approves, linking seed row
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select approve_claim((select id from house_claims where house_no='91A'), (select id from people where seed_id='S0001'));
+select 'house status', status from houses where house_no='91A';
+-- tenant c2 claims 91A; primary contact c1 approves
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select claim_house('91A','ABCD1234','tenant','C Two') is not null;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select 'c1 sees people', count(*) from people;  -- own house only: 2 (seed owner + c2 not yet)
+select approve_claim((select id from house_claims where full_name='C Two'));
+select 'c1 sees people after', count(*), string_agg(full_name, ',') from people;
+select 'neighbour age visible to c1 (expect 0)', count(*) from people where house_no='92';
+select 'directory', * from directory();
+-- c1 cannot move themselves to another house
+do $$ begin update people set house_no='92' where user_id=auth.uid(); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'house change blocked'; end $$;
+update people set show_phone = true where user_id = auth.uid();
+select 'directory after opt-in', * from directory();
+-- fees: admin charges, resident sees paid/unpaid only
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
+  select id, '91A', 'subscription', 2026, 1000, case full_name when 'Seed Owner' then 'O' else 'T' end
+  from people where full_name in ('Seed Owner','C Two');
+-- a charge at another door, so c1's cross-door assertion below has something to (not) see
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
+  select id, '92', 'subscription', 2026, 1000, 'O' from people where full_name = 'Neighbour';
+-- active rwa registrations for both 91A payers
+insert into rwa_memberships (person_id, house_no, type, registered_on)
+  select id, '91A', case full_name when 'Seed Owner' then 'LM' else 'AM' end::rwa_membership_type, '2026-01-01'
+  from people where full_name in ('Seed Owner','C Two');
+insert into payments (charge_id, amount, method, reference, paid_on, recorded_by, receipt_no, receipt_date)
+  select fc.id, 1000, 'upi', 'RWA-91A-O-2026', current_date, auth.uid(), 'R-363', current_date from fee_charges fc join people p on p.id=fc.person_id where p.full_name='Seed Owner';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select 'charges visible to resident (expect 0)', count(*) from fee_charges;
+select 'my fees', * from my_fee_status();
+-- subscription tab read functions: resident c1
+do $$ begin
+  assert can_view_house_fees('91A'), 'c1 can view own door fees';
+  assert not can_view_house_fees('92'), 'c1 cannot view another door fees';
+  assert (select count(*) from household_fees('91A')) = 2, 'household_fees 91A has 2 rows';
+  assert (select paid and paid_amount = 1000 from household_fees('91A') where full_name = 'Seed Owner'), 'Seed Owner paid 1000';
+  assert (select not paid from household_fees('91A') where full_name = 'C Two'), 'C Two unpaid';
+  assert (select receipt_no = 'R-363' and paid_on = current_date from household_fees('91A') where full_name = 'Seed Owner'), 'c1 sees receipt and date on paid row';
+  assert (select receipt_no is null and paid_on is null from household_fees('91A') where full_name = 'C Two'), 'c1 sees no receipt on unpaid row';
+  assert (select count(*) from household_fees('92')) = 0, 'household_fees 92 empty for c1';
+  assert fees_recorded_until() = current_date, 'c1 sees recorded-until date';
+end $$;
+-- I1: C Two's registration ends (tenant left); the next resident at the door must not see their unpaid year
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+update rwa_memberships set ended_on = current_date
+  where person_id = (select id from people where full_name = 'C Two');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select count(*) from household_fees('91A')) = 1, 'c1 sees only the active member row after tenant exit';
+  assert (select full_name from household_fees('91A')) = 'Seed Owner', 'c1 sees the active member';
+  assert (select count(*) from household_fees('92')) = 0, 'household_fees 92 still empty for c1';
+end $$;
+-- admin
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  assert can_view_house_fees('92'), 'admin can view any door fees';
+  assert (select count(*) from household_fees('91A')) = 2, 'admin sees both 91A rows even after membership ended';
+  assert (select payer_kind from household_fees('91A') where full_name = 'Seed Owner') = 'O', 'Seed Owner payer_kind O';
+  assert (select payer_kind from household_fees('91A') where full_name = 'C Two') = 'T', 'C Two payer_kind T';
+  assert (select receipt_no = 'R-363' and paid_on = current_date from household_fees('91A') where full_name = 'Seed Owner'), 'admin sees receipt and date on paid row';
+  assert (select receipt_no is null and paid_on is null from household_fees('91A') where full_name = 'C Two'), 'admin sees no receipt on unpaid row';
+  assert (select count(*) from household_fees('92')) = 1, 'admin sees door 92 charge';
+end $$;
+-- dashboard functions: admin-only aggregates, nothing for a resident, not callable by anon
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select count(*) from dashboard_overview()) = 0, 'c1 gets no dashboard_overview rows';
+  assert (select count(*) from dashboard_collections()) = 0, 'c1 gets no dashboard_collections rows';
+  assert (select count(*) from dashboard_overdue_doors()) = 0, 'c1 gets no dashboard_overdue_doors rows';
+  assert not has_function_privilege('anon', 'dashboard_overview()'::regprocedure, 'execute'), 'anon no dashboard_overview';
+  assert not has_function_privilege('anon', 'dashboard_collections()'::regprocedure, 'execute'), 'anon no dashboard_collections';
+  assert not has_function_privilege('anon', 'dashboard_overdue_doors(int,int,int)'::regprocedure, 'execute'), 'anon no dashboard_overdue_doors';
+end $$;
+-- outsider e1
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select 'outsider directory (expect 0)', count(*) from directory();
+select 'outsider people (expect 0)', count(*) from people;
+do $$ begin
+  assert not can_view_house_fees('91A'), 'outsider cannot view fees';
+  assert (select count(*) from household_fees('91A')) = 0, 'outsider household_fees empty';
+  assert fees_recorded_until() is null, 'outsider fees_recorded_until null';
+  assert not has_function_privilege('anon', 'household_fees(text)', 'execute'), 'anon no household_fees';
+  assert not has_function_privilege('anon', 'can_view_house_fees(text)', 'execute'), 'anon no can_view_house_fees';
+  assert not has_function_privilege('anon', 'fees_recorded_until()', 'execute'), 'anon no fees_recorded_until';
+end $$;
+reset role;
+select 'audit entries', count(*) from audit_log;

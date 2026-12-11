@@ -1,0 +1,39 @@
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* Line-draw: the stroke traces in (every shape has pathLength="1"). */
+.icon-draw * {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: icon-draw var(--dur-med) var(--ease-spring) backwards;
+}
+@keyframes icon-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.icon-lift {
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+.icon-lift.is-active,
+.icon-lift:hover {
+  transform: translateY(-2px);
+}
+
+.icon-spin {
+  animation: icon-spin 1s linear infinite;
+}
+@keyframes icon-spin {
+  to { transform: rotate(360deg); }
+}
+
+.icon-nudge {
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+.nudge-parent:hover .icon-nudge,
+.nudge-parent:active .icon-nudge {
+  transform: translateX(3px);
+}

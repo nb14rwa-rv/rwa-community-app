@@ -1,0 +1,76 @@
+// Pure helpers for the fee register import (no I/O).
+import { q } from './csv-util.mjs';
+import { sameName } from './name-match.mjs';
+
+export const YEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+export const CHARGE_YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
+
+const MIN_RECEIPT_DATE = '2017-01-01';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isoDate(d, m, y) {
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+export function parseCell(raw, { today = new Date().toISOString().slice(0, 10) } = {}) {
+  const t = String(raw ?? '').trim();
+  if (t === '') return { kind: 'blank' };
+  if (/^(np|pending)$/i.test(t)) return { kind: 'unpaid' };
+  if (/^paid$/i.test(t)) return { kind: 'paid_no_receipt' };
+  const m = t.match(/^\(?\s*(\d+)\s*\/\s*(.+?)\s*\)?$/);
+  if (m) {
+    const [, no, ds] = m;
+    let parts = ds.match(/^(\d{2})(\d{2})(\d{2})$/) || ds.match(/^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2}|\d{4})$/);
+    if (parts) {
+      const [d, mo] = [Number(parts[1]), Number(parts[2])];
+      let y = Number(parts[3]);
+      if (parts[3].length === 2) y += 2000;
+      else if (y < 2000 || y > 2099) y = NaN;
+      const date = Number.isNaN(y) ? null : isoDate(d, mo, y);
+      if (date && date >= MIN_RECEIPT_DATE && date <= today) return { kind: 'receipt', no, date };
+    }
+  }
+  return { kind: 'unknown', raw: t };
+}
+
+export function chargePlan({ m_type, status, cells }) {
+  const mt = String(m_type ?? '').trim().toUpperCase();
+  if (mt !== 'LM' && mt !== 'AM') return null;
+  if (String(status ?? '').trim().toUpperCase() === 'V') return null;
+  const start = YEARS.find((y) => parseCell(cells[y]).kind !== 'blank');
+  if (start === undefined) return null;
+  return { payerKind: mt === 'LM' ? 'O' : 'T', years: CHARGE_YEARS.filter((y) => y >= start) };
+}
+
+export function matchMembership(houseNo, name, memberships) {
+  const c = memberships.filter((m) => m.house_no === houseNo && sameName(name, m.full_name));
+  if (c.length === 1) return { status: 'matched', person_id: c[0].person_id };
+  return { status: c.length === 0 ? 'none' : 'ambiguous' };
+}
+
+export function buildImportSql(items) {
+  const out = ['begin;'];
+  for (const it of items) {
+    if (!UUID.test(it.person_id)) throw new Error(`bad person_id: ${it.person_id}`);
+    if (!Number.isInteger(it.year)) throw new Error(`bad year: ${it.year}`);
+    if (it.payerKind !== 'O' && it.payerKind !== 'T') throw new Error(`bad payerKind: ${it.payerKind}`);
+    const pid = q(it.person_id), y = it.year;
+    out.push(
+      `insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind) values (${pid}, ${q(it.house_no)}, 'subscription', ${y}, ` +
+        `(select amount from fee_rates where fee_type = 'subscription' and year = ${y}), ${q(it.payerKind)}) ` +
+        `on conflict (person_id, fee_type, year) do update set payer_kind = coalesce(fee_charges.payer_kind, excluded.payer_kind);`,
+    );
+    if (it.receipt) {
+      out.push(
+        `insert into payments (charge_id, amount, method, reference, receipt_no, receipt_date, paid_on) ` +
+          `select fc.id, fc.amount, 'legacy_receipt', null, ${q(it.receipt.no)}, ${q(it.receipt.date)}, ${q(it.receipt.date)} ` +
+          `from fee_charges fc where fc.person_id = ${pid} and fc.fee_type = 'subscription' and fc.year = ${y} ` +
+          `and not exists (select 1 from payments where charge_id = fc.id and method = 'legacy_receipt');`,
+      );
+    }
+  }
+  out.push('commit;');
+  return out.join('\n') + '\n';
+}
