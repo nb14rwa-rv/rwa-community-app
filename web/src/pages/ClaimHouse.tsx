@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Me } from '../lib/session'
+import { Icon } from '../components/Icon'
 
 export default function ClaimHouse({ me }: { me: Me }) {
   const [houseNo, setHouseNo] = useState('')
@@ -13,7 +14,7 @@ export default function ClaimHouse({ me }: { me: Me }) {
 
   if (me.pendingClaim?.status === 'pending') {
     return (
-      <section className="card">
+      <section className="card surface">
         <h2>Claim sent for house {me.pendingClaim.house_no}</h2>
         <p>{role === 'owner'
           ? 'The committee will check it and approve it.'
@@ -35,7 +36,7 @@ export default function ClaimHouse({ me }: { me: Me }) {
   }
 
   return (
-    <section className="card">
+    <section className="card surface">
       <h2>Claim your house</h2>
       <p className="muted">Use the invite code the committee sent you privately.</p>
       {me.pendingClaim && me.pendingClaim.status !== 'approved' && (
@@ -53,8 +54,8 @@ export default function ClaimHouse({ me }: { me: Me }) {
         </label>
         <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
         <label>Phone (optional)<input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
-        {error && <p className="error">{error}</p>}
-        <button disabled={busy}>{busy ? 'Sending…' : 'Send claim'}</button>
+        {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
+        <button className="press" disabled={busy}>{busy ? 'Sending…' : 'Send claim'}</button>
       </form>
     </section>
   )

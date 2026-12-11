@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Me } from '../lib/session'
+import { Icon } from '../components/Icon'
+import StateMessage from '../components/StateMessage'
 
 type Person = { id: string; house_no: string; full_name: string; age: number | null; gender: string | null; relative_type: string | null; relative_name: string | null; confirmed: boolean; user_id: string | null }
 type Fee = { house_no: string; full_name: string; fee_type: string; year: number; paid: boolean }
@@ -22,19 +24,19 @@ export default function Home({ me }: { me: Me }) {
 
   return (
     <>
-      <section className="card">
+      <section className="card surface">
         <h2>Notices</h2>
-        {notices.length === 0 && <p className="muted">No notices yet.</p>}
+        {notices.length === 0 && <StateMessage kind="empty" message="No notices yet." />}
         {notices.map((n) => (
           <article key={n.id} className={n.pinned ? 'notice pinned' : 'notice'}>
-            <h3>{n.title}</h3>
+            <h3>{n.pinned && <Icon name="pin" size={18} />}{n.title}</h3>
             <p>{n.body}</p>
             <small className="muted">{new Date(n.created_at).toLocaleDateString('en-IN')}</small>
           </article>
         ))}
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>My household ({me.houses.join(', ')})</h2>
         <p className="muted">Only your household and the committee can see ages and relatives.</p>
         <ul className="plain">
@@ -49,13 +51,13 @@ export default function Home({ me }: { me: Me }) {
         </ul>
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>Fees</h2>
         {fees.length === 0 && <p className="muted">No fees recorded yet.</p>}
         <ul className="plain">
           {fees.map((f) => (
             <li key={`${f.full_name}-${f.fee_type}-${f.year}`}>
-              {f.year} {f.fee_type} · {f.full_name} · <span className={f.paid ? 'paid' : 'unpaid'}>{f.paid ? 'Paid' : 'Unpaid'}</span>
+              {f.year} {f.fee_type} · {f.full_name} · <span className={f.paid ? 'paid' : 'unpaid'}><Icon name={f.paid ? 'circle-check' : 'clock'} size={16} />{f.paid ? 'Paid' : 'Unpaid'}</span>
             </li>
           ))}
         </ul>

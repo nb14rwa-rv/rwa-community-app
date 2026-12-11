@@ -5,8 +5,8 @@ const CONTACT_EMAIL = 'nb14.rwa@gmail.com'
 
 export default function Privacy() {
   return (
-    <>
-      <section className="card">
+    <div className="prose">
+      <section className="card surface">
         <h1>Privacy policy</h1>
         <p className="muted">NB 14th Block RWA community app · Nagarabhavi 2nd Stage, 14th Block, Bengaluru</p>
         <p>
@@ -16,7 +16,7 @@ export default function Privacy() {
         </p>
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>What we store</h2>
         <ul>
           <li>
@@ -42,7 +42,7 @@ export default function Privacy() {
         </ul>
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>Who can see what</h2>
         <ul>
           <li>
@@ -68,7 +68,7 @@ export default function Privacy() {
         </ul>
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>What we do not do</h2>
         <ul>
           <li>We do not sell or share your data with advertisers or other third parties.</li>
@@ -77,7 +77,7 @@ export default function Privacy() {
         </ul>
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>Where it is kept</h2>
         <p>
           Data is stored in a Supabase database in India (Mumbai region). The website is served by Cloudflare. Your
@@ -85,7 +85,7 @@ export default function Privacy() {
         </p>
       </section>
 
-      <section className="card">
+      <section className="card surface">
         <h2>Your data</h2>
         <p>
           To correct or remove your details, ask the committee. Records of fees and payments may be kept as part of the
@@ -101,6 +101,6 @@ export default function Privacy() {
       <p className="muted">
         <Link to="/">Back to the app</Link>
       </p>
-    </>
+    </div>
   )
 }

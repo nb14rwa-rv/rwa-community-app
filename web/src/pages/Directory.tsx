@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { supabase } from '../lib/supabase'
+import { Icon } from '../components/Icon'
+import StateMessage from '../components/StateMessage'
 
 type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean }
 
@@ -35,6 +37,18 @@ export default function Directory({ isAdmin }: { isAdmin: boolean }) {
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // Keep the search bar directly under the sticky header.
+  useEffect(() => {
+    const header = document.querySelector('header')
+    if (!header) return
+    const set = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(header)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     load(isAdmin).then((r) => {
@@ -51,7 +65,7 @@ export default function Directory({ isAdmin }: { isAdmin: boolean }) {
   const unclaimed = rows.filter((r) => !r.claimed).length
 
   return (
-    <section className="card">
+    <section>
       <h2>Directory</h2>
       {isAdmin && loaded && !error && rows.length > 0 && (
         <p className="muted">
@@ -59,17 +73,45 @@ export default function Directory({ isAdmin }: { isAdmin: boolean }) {
           confirmed people only.
         </p>
       )}
-      <input placeholder="Search by house number or name" value={q} onChange={(e) => setQ(e.target.value)} />
-      {error && <p className="error">Could not load the directory: {error}</p>}
+      <div className="search-bar">
+        <Icon name="search" size={20} className="search-icon" />
+        <input
+          ref={inputRef}
+          type="search"
+          inputMode="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search by house number or name"
+          aria-label="Search the directory by house number or name"
+          autoComplete="off"
+        />
+        <button
+          type="button"
+          className={q ? 'search-clear show' : 'search-clear'}
+          aria-label="Clear search"
+          tabIndex={q ? 0 : -1}
+          disabled={!q}
+          aria-hidden={q ? undefined : true}
+          onClick={() => { setQ(''); inputRef.current?.focus() }}
+        >
+          <Icon name="x" size={18} />
+        </button>
+      </div>
+      {error && <StateMessage kind="error" message={`Could not load the directory: ${error}`} />}
       {loaded && !error && rows.length === 0 && (
-        <p className="muted">No residents are listed yet. Residents appear here once their house claim has been approved.</p>
+        <StateMessage kind="empty" message="No residents are listed yet. Residents appear here once their house claim has been approved." />
       )}
-      {loaded && !error && rows.length > 0 && shown.length === 0 && <p className="muted">No match.</p>}
-      <ul className="plain">
+      {loaded && !error && rows.length > 0 && shown.length === 0 && <StateMessage kind="nomatch" message="No match." />}
+      <ul className="dir-list">
         {shown.map((r, i) => (
-          <li key={i}>
-            <strong>{r.house_no}</strong> · {r.full_name}
-            {r.phone && <> · <a href={`tel:${r.phone}`}>{r.phone}</a></>}
+          <li
+            key={i}
+            className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
+            style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
+          >
+            <strong className="dir-no">{r.house_no}</strong>
+            <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
+            {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
             {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
           </li>
         ))}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { Icon } from '../components/Icon'
 
 type Claim = { id: string; house_no: string; claimed_role: string; full_name: string; phone: string | null; created_at: string }
 type SeedPerson = { id: string; house_no: string; full_name: string; age: number | null; source: string }
@@ -37,11 +38,11 @@ export default function Admin() {
   }
 
   return (
-    <section className="card">
+    <section className="card surface">
       <h2>Claims waiting ({claims.length})</h2>
       {msg && <p className="muted">{msg}</p>}
       {claims.map((c) => (
-        <article key={c.id} className="claim">
+        <article key={c.id} className="claim surface">
           <p><strong>{c.house_no}</strong> · {c.full_name} · {c.claimed_role}{c.phone && <> · {c.phone}</>}</p>
           <label>Match to existing record
             <select value={pick[c.id] ?? ''} onChange={(e) => setPick({ ...pick, [c.id]: e.target.value })}>
@@ -52,9 +53,9 @@ export default function Admin() {
             </select>
           </label>
           <div className="row">
-            <button onClick={() => approve(c)}>Approve</button>
-            <button className="secondary" onClick={() => reject(c, false)}>Reject</button>
-            <button className="secondary" onClick={() => reject(c, true)}>Disputed</button>
+            <button className="btn-icon press" onClick={() => approve(c)}><Icon name="check" size={18} />Approve</button>
+            <button className="secondary press" onClick={() => reject(c, false)}>Reject</button>
+            <button className="secondary press" onClick={() => reject(c, true)}>Disputed</button>
           </div>
         </article>
       ))}
