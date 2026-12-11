@@ -505,4 +505,158 @@ select t.denied($$select confirm_proposed_heads('registered_member')$$, '42501',
 select t.denied($$select count(*) from house_import_info$$, '42501', 'anon cannot read house_import_info');
 
 reset role;
+
+-- ------------------------------------------------------------------ 9. voter-ID capability, voter IDs, phones
+\echo == 9. voter IDs, capability, phones
+-- A4 is an approved, in-term committee_member with no capability. Synthetic IDs only.
+\set A4 '''00000000-0000-0000-0000-0000000000a4'''
+insert into auth.users values (:A4);
+insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at) values
+  (:A4, 'committee_member', '2026-01-01', '2027-12-31', :A1, :A2, now());
+-- bootstrap holders by direct insert as the postgres role: A1 approved by A2, A2 approved by A1
+insert into admin_capabilities (user_id, capability, proposed_by, approved_by, approved_at) values
+  (:A1, 'voter_ids', null, :A2, now()),
+  (:A2, 'voter_ids', null, :A1, now());
+insert into houses (house_no, plot_no) values ('V1', 201);
+insert into people (house_no, full_name, source, seed_id) values
+  ('V1', 'Vee One', 'self', 'V-P1'), ('V1', 'Vee Two', 'self', 'V-P2');
+select id as pv1 from people where seed_id = 'V-P1' \gset
+select id as pv2 from people where seed_id = 'V-P2' \gset
+
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('has_capability: holder', has_capability('voter_ids'));
+insert into person_identifiers (person_id, voter_id, origin) values (:'pv1', ' rej 1234567 ', 'roll_pdf');
+select t.ok('holder reads person_identifiers', (select count(*) from person_identifiers) = 1);
+select t.ok('voter id stored upper case without spaces', (select voter_id from person_identifiers where person_id = :'pv1') = 'REJ1234567');
+select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''rej1234567'', ''user_supplied'')', :'pv2'),
+  '23505', 'same voter id for a second person is refused');
+insert into person_identifiers (person_id, voter_id, origin) values (:'pv2', 'REJ7654321', 'user_supplied');
+select t.denied(format('update person_identifiers set voter_id = ''rej 1234567'' where person_id = %L', :'pv2'),
+  '23505', 'updating a voter id to another person''s is refused');
+select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''X1'', ''guess'')', gen_random_uuid()),
+  '23514', 'origin check rejects unknown values');
+
+-- A4: admin without the capability
+set request.jwt.claim.sub = :A4;
+select t.ok('A4 is admin', is_admin());
+select t.ok('A4 lacks the capability', not has_capability('voter_ids'));
+select t.ok('admin without capability reads 0 person_identifiers', (select count(*) from person_identifiers) = 0);
+select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''REJ0000001'', ''roll_pdf'')', :'pv1'),
+  '42501', 'admin without capability cannot insert a voter id', 'row-level security');
+select t.ok('admin without capability cannot update voter ids (0 rows)',
+  t.rows_affected($$update person_identifiers set origin = 'roll_pdf'$$) = 0);
+select t.ok('admin without capability cannot delete voter ids (0 rows)', t.rows_affected('delete from person_identifiers') = 0);
+select t.denied($$insert into admin_capabilities (user_id, capability, proposed_by, approved_by, approved_at)
+  values ('00000000-0000-0000-0000-0000000000a4', 'voter_ids', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000a1', now())$$,
+  '42501', 'cannot self-grant a pre-approved capability', 'row-level security');
+select t.denied($$insert into admin_capabilities (user_id, capability, proposed_by)
+  values ('00000000-0000-0000-0000-0000000000a4', 'voter_ids', '00000000-0000-0000-0000-0000000000a1')$$,
+  '42501', 'cannot propose a capability in someone else''s name', 'row-level security');
+select t.ok('admin cannot update admin_capabilities directly (0 rows)',
+  t.rows_affected($$update admin_capabilities set approved_by = '00000000-0000-0000-0000-0000000000a2', approved_at = now() where user_id = '00000000-0000-0000-0000-0000000000a4'$$) = 0);
+select t.denied(format('select approve_capability(%L)', gen_random_uuid()), 'P0001', 'unknown capability id is refused', 'not found');
+
+-- maker-checker on the capability itself
+set request.jwt.claim.sub = :A1;
+insert into admin_capabilities (user_id, capability, proposed_by) values (:A4, 'voter_ids', :A1);
+select t.ok('proposal is unapproved', exists (select 1 from admin_capabilities where user_id = :A4 and approved_by is null));
+select id as cap_a4 from admin_capabilities where user_id = :A4 \gset
+select t.denied(format('select approve_capability(%L)', :'cap_a4'), 'P0001', 'proposer cannot approve their own capability proposal', 'you proposed it');
+set request.jwt.claim.sub = :A4;
+select t.ok('pending proposal gives A4 no capability', not has_capability('voter_ids'));
+select t.ok('pending proposal gives A4 no rows', (select count(*) from person_identifiers) = 0);
+select t.denied(format('select approve_capability(%L)', :'cap_a4'), 'P0001', 'nominee cannot approve their own capability', 'yourself');
+set request.jwt.claim.sub = :A3;
+select t.denied(format('select approve_capability(%L)', :'cap_a4'), 'P0001', 'auditor cannot approve a capability', 'admins only');
+set request.jwt.claim.sub = :C1;
+select t.denied(format('select approve_capability(%L)', :'cap_a4'), 'P0001', 'resident cannot approve a capability', 'admins only');
+set request.jwt.claim.sub = :A2;
+select approve_capability(:'cap_a4');
+select t.ok('second admin approval is recorded',
+  exists (select 1 from admin_capabilities where id = :'cap_a4' and approved_by = :A2 and approved_at is not null));
+select t.ok('capability_approved is audited',
+  exists (select 1 from audit_log where action = 'capability_approved' and target_id = :'cap_a4' and actor = :A2));
+select t.ok('no voter id appears in any audit row',
+  not exists (select 1 from audit_log where detail::text ilike '%REJ%' or target_id ilike '%REJ%'));
+select t.denied(format('select approve_capability(%L)', :'cap_a4'), 'P0001', 'cannot approve twice', 'already approved');
+set request.jwt.claim.sub = :A4;
+select t.ok('A4 now holds the capability', has_capability('voter_ids'));
+select t.ok('A4 now reads voter ids', (select count(*) from person_identifiers) = 2);
+
+-- term-aware: an ended term loses access at once, capability row notwithstanding
+reset role;
+update committee_roles set term_end = current_date - 1 where user_id = :A2;
+set role authenticated;
+set request.jwt.claim.sub = :A2;
+select t.ok('expired-term holder is not admin', not is_admin());
+select t.ok('expired-term holder fails has_capability', not has_capability('voter_ids'));
+select t.ok('expired-term holder reads 0 voter ids', (select count(*) from person_identifiers) = 0);
+select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''REJ0000002'', ''roll_pdf'')', :'pv1'),
+  '42501', 'expired-term holder cannot write voter ids', 'row-level security');
+select t.denied(format('select approve_capability(%L)', gen_random_uuid()), 'P0001', 'expired-term holder cannot approve capabilities', 'admins only');
+reset role;
+update committee_roles set term_end = '2027-12-31' where user_id = :A2;
+set role authenticated;
+select t.ok('restored holder has access again', has_capability('voter_ids') and (select count(*) from person_identifiers) = 2);
+
+-- an auditor holding an approved capability row still gets nothing
+reset role;
+insert into admin_capabilities (user_id, capability, proposed_by, approved_by, approved_at)
+  values (:A3, 'voter_ids', :A1, :A2, now());
+set role authenticated;
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor with a capability row fails has_capability', not has_capability('voter_ids'));
+select t.ok('auditor reads 0 voter ids', (select count(*) from person_identifiers) = 0);
+select t.ok('auditor reads no admin_capabilities', (select count(*) from admin_capabilities) = 0);
+select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''REJ0000003'', ''roll_pdf'')', :'pv1'),
+  '42501', 'auditor cannot write voter ids', 'row-level security');
+
+-- resident
+set request.jwt.claim.sub = :R1;
+select t.ok('resident reads 0 voter ids', (select count(*) from person_identifiers) = 0);
+select t.ok('resident reads no admin_capabilities', (select count(*) from admin_capabilities) = 0);
+select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''REJ0000004'', ''user_supplied'')', :'pv1'),
+  '42501', 'resident cannot write voter ids', 'row-level security');
+select t.ok('resident cannot update voter ids (0 rows)', t.rows_affected($$update person_identifiers set origin = 'roll_pdf'$$) = 0);
+select t.ok('resident cannot delete voter ids (0 rows)', t.rows_affected('delete from person_identifiers') = 0);
+select t.denied($$insert into admin_capabilities (user_id, capability, proposed_by)
+  values ('00000000-0000-0000-0000-0000000000f1', 'voter_ids', '00000000-0000-0000-0000-0000000000f1')$$,
+  '42501', 'resident cannot propose a capability', 'row-level security');
+select t.ok('resident fails has_capability', not has_capability('voter_ids'));
+
+-- phones: admin-only for now
+set request.jwt.claim.sub = :A1;
+insert into person_phones (person_id, number) values (:'pv1', '9000000001');
+select t.ok('admin reads and writes person_phones',
+  (select count(*) from person_phones) = 1
+  and (select label from person_phones) = 'mobile'
+  and not (select show_in_directory from person_phones)
+  and not (select share_with_household from person_phones));
+select t.denied(format('insert into person_phones (person_id, number, label) values (%L, ''9000000002'', ''fax'')', :'pv1'),
+  '23514', 'label check rejects fax');
+select t.ok('admin updates person_phones', t.rows_affected($$update person_phones set show_in_directory = true$$) = 1);
+set request.jwt.claim.sub = :R1;
+select t.ok('resident reads 0 person_phones', (select count(*) from person_phones) = 0);
+select t.denied(format('insert into person_phones (person_id, number) values (%L, ''9000000003'')', :'pv1'), '42501', 'resident cannot write person_phones');
+select t.ok('resident cannot update person_phones (0 rows)', t.rows_affected($$update person_phones set number = '1'$$) = 0);
+select t.ok('resident cannot delete person_phones (0 rows)', t.rows_affected('delete from person_phones') = 0);
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor reads 0 person_phones', (select count(*) from person_phones) = 0);
+select t.denied(format('insert into person_phones (person_id, number) values (%L, ''9000000004'')', :'pv1'), '42501', 'auditor cannot write person_phones');
+set request.jwt.claim.sub = :A1;
+select t.ok('admin deletes person_phones', t.rows_affected('delete from person_phones') = 1);
+
+-- anon
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+select t.denied($$select count(*) from person_identifiers$$, '42501', 'anon cannot read person_identifiers');
+select t.denied($$insert into person_identifiers (person_id, voter_id, origin) values (gen_random_uuid(), 'REJ0000005', 'roll_pdf')$$, '42501', 'anon cannot write person_identifiers');
+select t.denied($$select count(*) from admin_capabilities$$, '42501', 'anon cannot read admin_capabilities');
+select t.denied($$select count(*) from person_phones$$, '42501', 'anon cannot read person_phones');
+select t.denied($$select has_capability('voter_ids')$$, '42501', 'anon cannot call has_capability');
+select t.denied($$select approve_capability(gen_random_uuid())$$, '42501', 'anon cannot call approve_capability');
+
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
