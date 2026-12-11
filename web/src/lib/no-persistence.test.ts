@@ -24,6 +24,7 @@ const files = [
   'src/lib/nav.ts',
   'src/lib/keyboard.ts',
   'src/components/TabBar.tsx',
+  'src/components/StateMessage.tsx',
 ]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 
