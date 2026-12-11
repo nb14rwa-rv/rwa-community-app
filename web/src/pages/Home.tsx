@@ -29,7 +29,7 @@ export default function Home({ me }: { me: Me }) {
         {notices.length === 0 && <StateMessage kind="empty" message="No notices yet." />}
         {notices.map((n) => (
           <article key={n.id} className={n.pinned ? 'notice pinned' : 'notice'}>
-            <h3>{n.pinned && <Icon name="pin" size={18} />}{n.title}</h3>
+            <h3>{n.pinned && <><Icon name="pin" size={18} /><span className="visually-hidden">Pinned: </span></>}{n.title}</h3>
             <p>{n.body}</p>
             <small className="muted">{new Date(n.created_at).toLocaleDateString('en-IN')}</small>
           </article>
