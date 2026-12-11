@@ -3,6 +3,7 @@ import { useDashboard } from '../lib/useDashboard'
 import { formatDate } from '../lib/fees'
 import type { Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
+import CollectionsTab from './CollectionsTab'
 import './subscription.css'
 import './dashboard.css'
 
@@ -18,14 +19,14 @@ export default function Dashboard() {
     else next.delete('tab')
     setParams(next, { replace: true })
   }
-  const { status, error, overview, recordedUntil, retry } = data
+  const { status, error, overview, collections, overdue, recordedUntil, retry } = data
 
   return (
     <div className="dashboard">
       <h1>Dashboard</h1>
 
       {status === 'loading' && (
-        <div className="member-list" aria-busy="true" aria-label="Loading dashboard">
+        <div className="member-list" role="status" aria-busy="true" aria-label="Loading dashboard">
           {Array.from({ length: 3 }, (_, i) => <div key={i} className="member-card skeleton" aria-hidden="true" />)}
         </div>
       )}
@@ -51,7 +52,7 @@ export default function Dashboard() {
           <div role="tabpanel" id="panel-dash" aria-labelledby={`tab-${tab}`}>
             {tab === 'overview'
               ? <OverviewTab overview={overview} />
-              : <section><h2>Collections</h2></section>}
+              : <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} />}
           </div>
         </>
       )}

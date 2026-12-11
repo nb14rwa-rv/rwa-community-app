@@ -61,3 +61,28 @@ test('reminderForDoor names the door and each year', () => {
   assert.ok(t.includes('2023-24'))
   assert.ok(t.includes('one-to-one'))
 })
+
+test('percent rounds exact halves up despite float error and never returns NaN', () => {
+  assert.equal(percent(29, 200), 15)
+  assert.equal(percent(1, 200), 1)
+  assert.equal(percent(Number.NaN, 10), 0)
+  assert.equal(percent(Infinity, 10), 0)
+  assert.equal(percent(5, Number.NaN), 0)
+  assert.equal(percent(5, Infinity), 0)
+})
+
+test('reminderForGroup prints one year when from equals to, and swaps reversed years', () => {
+  const one = reminderForGroup({ fromYear: 2023, toYear: 2023, recordedUntil: null })
+  assert.ok(one.includes('for 2023-24 is pending'))
+  assert.ok(!one.includes('2023-24 to 2023-24'))
+  const swapped = reminderForGroup({ fromYear: 2024, toYear: 2021, recordedUntil: null })
+  assert.ok(swapped.includes('2021-22 to 2024-25'))
+})
+
+test('reminderForDoor falls back when years is empty and sorts and de-duplicates years', () => {
+  const empty = reminderForDoor('88', [])
+  assert.ok(empty.includes('pending subscription'))
+  assert.ok(!empty.includes('pending for .'))
+  const t = reminderForDoor('88', [2023, 2021, 2023])
+  assert.ok(t.includes('pending for 2021-22, 2023-24.'))
+})

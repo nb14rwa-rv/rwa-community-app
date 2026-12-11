@@ -27,8 +27,8 @@ export type OverdueDoor = {
 
 /** Integer percent, rounded half up, clamped to 0..100. 0 when whole <= 0. */
 export function percent(part: number, whole: number): number {
-  if (!(whole > 0) || !Number.isFinite(part)) return 0
-  const p = Math.round((part / whole) * 100)
+  if (!(whole > 0) || !Number.isFinite(whole) || !Number.isFinite(part)) return 0
+  const p = Math.round((part * 100) / whole)
   return Math.min(100, Math.max(0, p))
 }
 
@@ -52,10 +52,13 @@ export function reminderForGroup(opts: {
   toYear: number
   recordedUntil: string | null
 }): string {
+  const lo = Math.min(opts.fromYear, opts.toYear)
+  const hi = Math.max(opts.fromYear, opts.toYear)
+  const span = lo === hi ? fyLabel(lo) : `${fyLabel(lo)} to ${fyLabel(hi)}`
   const lines = [
     'Dear residents,',
     '',
-    `A gentle reminder: RWA subscription for ${fyLabel(opts.fromYear)} to ${fyLabel(opts.toYear)} is pending for some houses.`,
+    `A gentle reminder: RWA subscription for ${span} is pending for some houses.`,
     'Please open the app, go to your RWA subscription tab, and see the amount and QR for your house.',
   ]
   if (opts.recordedUntil) {
@@ -67,11 +70,12 @@ export function reminderForGroup(opts: {
 
 /** One-to-one reminder for a single door, listing each pending year. */
 export function reminderForDoor(door: string, years: number[]): string {
-  const list = years.map((y) => fyLabel(y)).join(', ')
+  const sorted = [...new Set(years)].sort((a, b) => a - b)
+  const list = sorted.length ? sorted.map((y) => fyLabel(y)).join(', ') : 'pending subscription'
   return [
     'Dear resident,',
     '',
-    `This is a one-to-one reminder: the RWA subscription for door ${door} is pending for ${list}.`,
+    `This is a one-to-one reminder: the RWA subscription for door ${door} ${sorted.length ? `is pending for ${list}` : `has a ${list}`}.`,
     'Please open the app, go to your RWA subscription tab, and see the amount and QR.',
     '',
     'If you have already paid, please let us know the date so we can check. Thank you.',
