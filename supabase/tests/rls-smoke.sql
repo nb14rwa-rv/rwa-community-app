@@ -55,8 +55,8 @@ insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind
 insert into rwa_memberships (person_id, house_no, type, registered_on)
   select id, '91A', case full_name when 'Seed Owner' then 'LM' else 'AM' end::rwa_membership_type, '2026-01-01'
   from people where full_name in ('Seed Owner','C Two');
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
-  select fc.id, 1000, 'upi', 'RWA-91A-O-2026', current_date, auth.uid() from fee_charges fc join people p on p.id=fc.person_id where p.full_name='Seed Owner';
+insert into payments (charge_id, amount, method, reference, paid_on, recorded_by, receipt_no, receipt_date)
+  select fc.id, 1000, 'upi', 'RWA-91A-O-2026', current_date, auth.uid(), 'R-363', current_date from fee_charges fc join people p on p.id=fc.person_id where p.full_name='Seed Owner';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'charges visible to resident (expect 0)', count(*) from fee_charges;
 select 'my fees', * from my_fee_status();
@@ -67,6 +67,8 @@ do $$ begin
   assert (select count(*) from household_fees('91A')) = 2, 'household_fees 91A has 2 rows';
   assert (select paid and paid_amount = 1000 from household_fees('91A') where full_name = 'Seed Owner'), 'Seed Owner paid 1000';
   assert (select not paid from household_fees('91A') where full_name = 'C Two'), 'C Two unpaid';
+  assert (select receipt_no = 'R-363' and paid_on = current_date from household_fees('91A') where full_name = 'Seed Owner'), 'c1 sees receipt and date on paid row';
+  assert (select receipt_no is null and paid_on is null from household_fees('91A') where full_name = 'C Two'), 'c1 sees no receipt on unpaid row';
   assert (select count(*) from household_fees('92')) = 0, 'household_fees 92 empty for c1';
   assert fees_recorded_until() = current_date, 'c1 sees recorded-until date';
 end $$;
@@ -87,6 +89,8 @@ do $$ begin
   assert (select count(*) from household_fees('91A')) = 2, 'admin sees both 91A rows even after membership ended';
   assert (select payer_kind from household_fees('91A') where full_name = 'Seed Owner') = 'O', 'Seed Owner payer_kind O';
   assert (select payer_kind from household_fees('91A') where full_name = 'C Two') = 'T', 'C Two payer_kind T';
+  assert (select receipt_no = 'R-363' and paid_on = current_date from household_fees('91A') where full_name = 'Seed Owner'), 'admin sees receipt and date on paid row';
+  assert (select receipt_no is null and paid_on is null from household_fees('91A') where full_name = 'C Two'), 'admin sees no receipt on unpaid row';
   assert (select count(*) from household_fees('92')) = 1, 'admin sees door 92 charge';
 end $$;
 -- outsider e1

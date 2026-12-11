@@ -2,15 +2,7 @@ import { useState } from 'react'
 import './subscription.css'
 import PayQr from './PayQr'
 import type { HouseholdFees } from '../lib/useHouseholdFees'
-import { dueAmount, fyLabel, groupByPerson, outstandingTotal, paymentNote, upiUri } from '../lib/fees'
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-function formatDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
-  if (!m) return iso
-  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}`
-}
+import { dueAmount, formatDate, fyLabel, groupByPerson, paidDetail, outstandingTotal, paymentNote, upiUri } from '../lib/fees'
 
 export default function SubscriptionTab({ fees }: { fees: HouseholdFees }) {
   const { status, rows, recordedUntil, error, retry } = fees
@@ -64,7 +56,12 @@ export default function SubscriptionTab({ fees }: { fees: HouseholdFees }) {
                 <div className="fee-row">
                   <span>{fyLabel(r.year)}</span>
                   {r.paid
-                    ? <span className="paid">Paid</span>
+                    ? (
+                      <span className="paid">
+                        Paid
+                        {paidDetail(r) && <small className="muted"> {paidDetail(r)}</small>}
+                      </span>
+                    )
                     : <span className="unpaid">Unpaid, Rs {due}</span>}
                   {canPay && (
                     <button

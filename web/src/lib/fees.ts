@@ -8,6 +8,8 @@ export type FeeRow = {
   paid: boolean
   payer_kind: 'O' | 'T' | null
   house_no: string
+  receipt_no: string | null
+  paid_on: string | null
 }
 
 export function fyLabel(year: number): string {
@@ -56,4 +58,23 @@ export function groupByPerson(
   for (const g of out) g.years.sort((a, b) => b.year - a.year)
   out.sort((a, b) => a.full_name.localeCompare(b.full_name))
   return out
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export function formatDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  if (!m) return iso
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}`
+}
+
+/** Muted detail for a paid line: manual receipt number(s) and payment date. Display only. */
+export function paidDetail(r: FeeRow): string | null {
+  const no = r.receipt_no?.trim() || null
+  const date = r.paid_on ? formatDate(r.paid_on) : null
+  if (no) {
+    const label = `${no.includes(', ') ? 'Receipts' : 'Receipt'} ${no}`
+    return date ? `${label} \u00b7 ${date}` : label
+  }
+  return date ? `Paid on ${date}` : null
 }

@@ -7,6 +7,8 @@ import {
   dueAmount,
   outstandingTotal,
   groupByPerson,
+  paidDetail,
+  formatDate,
   type FeeRow,
 } from './fees.ts'
 
@@ -21,6 +23,8 @@ function row(o: Partial<FeeRow>): FeeRow {
     paid: false,
     payer_kind: 'O',
     house_no: '91A',
+    receipt_no: null,
+    paid_on: null,
     ...o,
   }
 }
@@ -68,4 +72,18 @@ test('groupByPerson sorts people by name, years descending, null kind is O', () 
   assert.deepEqual(g[0].years.map((y) => y.year), [2026, 2021])
   assert.equal(g[0].payer_kind, 'T')
   assert.equal(g[1].payer_kind, 'O')
+})
+
+test('formatDate renders d Mon yyyy and passes through non-dates', () => {
+  assert.equal(formatDate('2023-02-10'), '10 Feb 2023')
+  assert.equal(formatDate('nope'), 'nope')
+})
+
+test('paidDetail combines receipt and date', () => {
+  assert.equal(paidDetail(row({ receipt_no: '363', paid_on: '2023-02-10' })), 'Receipt 363 \u00b7 10 Feb 2023')
+  assert.equal(paidDetail(row({ receipt_no: '12, 15', paid_on: '2023-02-10' })), 'Receipts 12, 15 \u00b7 10 Feb 2023')
+  assert.equal(paidDetail(row({ receipt_no: '363' })), 'Receipt 363')
+  assert.equal(paidDetail(row({ receipt_no: '12, 15' })), 'Receipts 12, 15')
+  assert.equal(paidDetail(row({ paid_on: '2023-02-10' })), 'Paid on 10 Feb 2023')
+  assert.equal(paidDetail(row({})), null)
 })
