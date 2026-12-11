@@ -6,13 +6,25 @@ import { join } from 'node:path';
 import { parseCsv } from './csv-util.mjs';
 import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql } from './fees-lib.mjs';
 
+const USAGE = 'usage: node scripts/build-fees-import.mjs <fees-register.csv> <memberships.csv> [outDir] [--door-fallback] [--exclude-door-fallback=h1,h2]';
 const argv = process.argv.slice(2);
-const doorFallback = argv.includes('--door-fallback');
-const excludeArg = argv.find((a) => a.startsWith('--exclude-door-fallback='));
-const excludedDoors = new Set(excludeArg ? excludeArg.split('=')[1].split(',').map((d) => d.trim()).filter(Boolean) : []);
+let doorFallback = false;
+let excludeEntries = [];
+for (const a of argv) {
+  if (!a.startsWith('--')) continue;
+  if (a === '--door-fallback') doorFallback = true;
+  else if (a.startsWith('--exclude-door-fallback=')) excludeEntries = a.slice(a.indexOf('=') + 1).split(',').map((d) => d.trim()).filter(Boolean);
+  else {
+    console.error(a === '--exclude-door-fallback' ? 'error: use the = form: --exclude-door-fallback=<list> (comma-separated house numbers, no spaces)' : `error: unknown argument ${a}`);
+    console.error(USAGE);
+    process.exit(1);
+  }
+}
+const doorKey = (d) => String(d ?? '').trim().toLowerCase();
+const excludedDoors = new Set(excludeEntries.map(doorKey));
 const [regPath, memPath, outDir = 'seed-data'] = argv.filter((a) => !a.startsWith('--'));
 if (!regPath || !memPath) {
-  console.error('usage: node scripts/build-fees-import.mjs <fees-register.csv> <memberships.csv> [outDir] [--door-fallback] [--exclude-door-fallback=h1,h2]');
+  console.error(USAGE);
   process.exit(1);
 }
 const register = parseCsv(readFileSync(regPath, 'utf8'));
@@ -22,6 +34,7 @@ const items = [], unmatched = [];
 const usedPersons = new Set();
 const perYear = Object.fromEntries(CHARGE_YEARS.map((y) => [y, 0]));
 const n = { noPlan: 0, receipts: 0, paidNoReceipt: 0, unpaid: 0, unknownYears: 0, unmatched: 0, ambiguous: 0, duplicate: 0, noType: 0 };
+const sheetSafe = (v) => (/^[=+\-@]/.test(v) ? `'${v}` : v);
 const noneRows = [], fallbackPairs = [];
 const csvq = (v) => (/[",\n\r]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 
@@ -72,10 +85,16 @@ for (const row of register) {
 }
 // Pass 2 (opt-in): pair a lone unmatched register row with the lone unused membership at the same door.
 if (doorFallback) {
+  const registerDoors = new Set(register.map((r) => doorKey(r.house_no)));
+  const candidateDoors = new Set(noneRows.map((r) => doorKey(r.row.house_no)));
+  for (const e of excludeEntries) {
+    if (!registerDoors.has(doorKey(e))) console.error(`warning: --exclude-door-fallback entry "${e}" matched no register door`);
+    else if (!candidateDoors.has(doorKey(e))) console.error(`warning: --exclude-door-fallback entry "${e}" matched a register door with no fallback candidate`);
+  }
   const byDoor = new Map();
   for (const r of noneRows) byDoor.set(r.row.house_no, [...(byDoor.get(r.row.house_no) ?? []), r]);
   for (const [door, rows] of byDoor) {
-    if (rows.length !== 1 || excludedDoors.has(door)) continue;
+    if (rows.length !== 1 || excludedDoors.has(doorKey(door))) continue;
     const free = memberships.filter((m) => m.house_no === door && !usedPersons.has(m.person_id));
     if (free.length !== 1) continue;
     const { row, cells, plan, idx } = rows[0];
@@ -83,7 +102,7 @@ if (doorFallback) {
     unmatched[idx] = null;
     n.unmatched--;
     importRow(row, cells, plan, free[0].person_id);
-    fallbackPairs.push([row.house_no, row.name, free[0].full_name, row.m_type, CHARGE_YEARS.filter((y) => parseCell(cells[y]).kind !== 'blank').length]);
+    fallbackPairs.push([row.house_no, sheetSafe(row.name), sheetSafe(free[0].full_name), String(row.m_type ?? '').trim().toUpperCase(), CHARGE_YEARS.filter((y) => parseCell(cells[y]).kind !== 'blank').length]);
   }
 }
 

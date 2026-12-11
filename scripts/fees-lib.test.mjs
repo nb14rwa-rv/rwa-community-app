@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -215,7 +215,7 @@ test('door fallback never overrides ambiguous', () => {
 test('excluded door stays unmatched', () => {
   const reg = [['8/G', 'Aa Bb', 'LM', 'O', { 2026: 'NP' }], ['8/H', 'Cc Dd', 'LM', 'O', { 2026: 'NP' }]];
   const mem = [`8/G,${P(8)},Zed Quark`, `8/H,${P(9)},Yan Quark`];
-  const r = runBuilder(reg, mem, [FB, '--exclude-door-fallback=8/G,9/Z']);
+  const r = runBuilder(reg, mem, [FB, '--exclude-door-fallback=8/G']);
   assert.ok(r.report.includes('door_fallback: 1'));
   assert.ok(r.report.includes('unmatched: 1'));
   assert.ok(r.unmatched.includes('8/G,Aa Bb,none'));
@@ -231,4 +231,52 @@ test('flag off output equals output without flag handling; fixtures unchanged', 
   assert.deepEqual(a.report, b.report);
   const on = runBuilder(reg, mem, [FB]);
   assert.ok(on.sql.includes("'1'") && on.sql.includes(P(1)));
+});
+
+// ---- flag hardening
+function runRaw(registerRows, memberRows, args) {
+  const dir = mkdtempSync(join(tmpdir(), 'fees-y-'));
+  const hdr = 'house_no,name,m_type,status,' + YEARS.map((y) => `y${y}`).join(',');
+  writeFileSync(join(dir, 'r.csv'), [hdr, ...registerRows.map(([h, n, m, st, c]) => [h, n, m, st, ...YEARS.map((y) => c[y] ?? '')].join(','))].join('\n') + '\n');
+  writeFileSync(join(dir, 'm.csv'), 'house_no,person_id,full_name\n' + memberRows.join('\n') + '\n');
+  const out = join(dir, 'out');
+  const res = spawnSync('node', [path('build-fees-import.mjs'), join(dir, 'r.csv'), join(dir, 'm.csv'), out, ...args], { encoding: 'utf8' });
+  return { ...res, out, wrote: existsSync(out) };
+}
+const reg2 = [['162/1', 'Aa Bb', 'LM', 'O', { 2026: 'NP' }], ['23-5C', 'Cc Dd', 'LM', 'O', { 2026: 'NP' }]];
+const mem2 = [`162/1,${P(20)},Zed Quark`, `23-5C,${P(21)},Yan Quark`];
+test('exclude list is case-insensitive and trimmed', () => {
+  const r = runRaw(reg2, mem2, [FB, '--exclude-door-fallback= 162/1 ,23-5c,']);
+  assert.equal(r.status, 0);
+  assert.ok(r.stdout.includes('door_fallback: 0'));
+  assert.ok(!readFileSync(join(r.out, 'fees-import.sql'), 'utf8').includes(P(20)));
+  assert.ok(!readFileSync(join(r.out, 'fees-import.sql'), 'utf8').includes(P(21)));
+  assert.equal(r.stderr, '');
+});
+test('empty exclude list excludes nothing', () => {
+  const r = runRaw(reg2, mem2, [FB, '--exclude-door-fallback=']);
+  assert.equal(r.status, 0);
+  assert.ok(r.stdout.includes('door_fallback: 2'));
+});
+test('unmatched exclude entry warns on stderr', () => {
+  const r = runRaw(reg2, mem2, [FB, '--exclude-door-fallback=99/9,162/1']);
+  assert.equal(r.status, 0);
+  assert.ok(r.stderr.includes('warning: --exclude-door-fallback entry "99/9" matched no register door'));
+  assert.ok(!r.stderr.includes('"162/1"'));
+});
+test('unknown and space-form flags are rejected, nothing written', () => {
+  const bad = runRaw(reg2, mem2, ['--door-fallbak']);
+  assert.equal(bad.status, 1);
+  assert.ok(bad.stderr.includes('--door-fallbak') && bad.stderr.includes('usage'));
+  assert.equal(bad.wrote, false);
+  const sp = runRaw(reg2, mem2, [FB, '--exclude-door-fallback', '162/1']);
+  assert.equal(sp.status, 1);
+  assert.ok(sp.stderr.includes('--exclude-door-fallback=<list>'));
+  assert.equal(sp.wrote, false);
+});
+test('review csv guards formulas and normalises m_type', () => {
+  const r = runRaw([['30/A', '=cmd Aa', ' lm ', 'O', { 2026: 'NP' }]], [`30/A,${P(22)},@evil Quark`], [FB]);
+  assert.equal(r.status, 0);
+  const review = readFileSync(join(r.out, 'fees-door-fallback-review.csv'), 'utf8');
+  assert.equal(review, "house_no,register_name,member_name,m_type,years_with_entries\n30/A,'=cmd Aa,'@evil Quark,LM,1\n");
 });
