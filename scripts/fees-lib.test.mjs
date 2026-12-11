@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql } from './fees-lib.mjs';
@@ -93,4 +93,61 @@ test('build-fees-import on fixtures', () => {
   assert.ok(unmatched.includes('16/F'));
   assert.ok(unmatched.includes('434/2802224'));
   assert.ok(!/Anand|Bhavana/.test(report));
+});
+
+// ---- review fixes
+test('parseCell date plausibility with explicit today', () => {
+  const today = '2026-12-11';
+  assert.deepEqual(parseCell('12/010199', { today }), { kind: 'unknown', raw: '12/010199' });
+  assert.deepEqual(parseCell('12/311216', { today }), { kind: 'unknown', raw: '12/311216' });
+  assert.deepEqual(parseCell('12/010117', { today }), { kind: 'receipt', no: '12', date: '2017-01-01' });
+  assert.equal(parseCell('12/121226', { today }).kind, 'unknown');
+  assert.equal(parseCell('12/111226', { today }).kind, 'receipt');
+});
+
+test('chargePlan is case-insensitive', () => {
+  const cells = { 2021: 'NP' };
+  assert.equal(chargePlan({ m_type: 'lm', status: 'O', cells }).payerKind, 'O');
+  assert.equal(chargePlan({ m_type: ' Am ', status: 'o', cells }).payerKind, 'T');
+  assert.equal(chargePlan({ m_type: 'LM', status: 'v', cells }), null);
+});
+
+function runBuilder(registerRows, memberRows) {
+  const dir = mkdtempSync(join(tmpdir(), 'fees-x-'));
+  const hdr = 'house_no,name,m_type,status,' + YEARS.map((y) => `y${y}`).join(',');
+  const reg = [hdr, ...registerRows.map(([h, n, m, s, c]) => [h, n, m, s, ...YEARS.map((y) => c[y] ?? '')].join(','))].join('\n') + '\n';
+  const mem = 'house_no,person_id,full_name\n' + memberRows.join('\n') + '\n';
+  writeFileSync(join(dir, 'r.csv'), reg);
+  writeFileSync(join(dir, 'm.csv'), mem);
+  execFileSync('node', [path('build-fees-import.mjs'), join(dir, 'r.csv'), join(dir, 'm.csv'), dir], { encoding: 'utf8' });
+  return { report: readFileSync(join(dir, 'fees-import-report.txt'), 'utf8').split('\n'), sql: readFileSync(join(dir, 'fees-import.sql'), 'utf8'), unmatched: readFileSync(join(dir, 'fees-unmatched.csv'), 'utf8') };
+}
+
+test('second row matching an already used person goes to duplicate_person', () => {
+  const r = runBuilder(
+    [['5/A', 'Ravi K', 'LM', 'O', { 2026: '1/010126' }], ['5/A', 'Ravi M', 'AM', 'O', { 2025: '2/010125', 2026: 'NP' }]],
+    ['5/A,11111111-1111-4111-8111-111111111199,Ravi K'],
+  );
+  assert.ok(r.unmatched.includes('5/A,Ravi M,duplicate_person'));
+  assert.ok(r.report.includes('duplicate_person: 1'));
+  assert.ok(r.report.includes('charges total: 1'));
+  assert.ok(r.report.includes('receipts: 1'));
+  assert.equal((r.sql.match(/insert into fee_charges/g) || []).length, 1);
+});
+
+test('paid_no_receipt cells are listed', () => {
+  const r = runBuilder([['6/A', 'Mala Iyer', 'LM', 'O', { 2024: 'Paid', 2025: 'NP' }]], ['6/A,11111111-1111-4111-8111-111111111198,Mala Iyer']);
+  assert.ok(r.unmatched.includes('6/A,Mala Iyer,paid_no_receipt,2024,Paid'));
+  assert.ok(r.report.includes('paid without receipt: 1'));
+});
+
+test('rows with entries but no valid member type are listed and counted', () => {
+  const r = runBuilder(
+    [['7/A', 'Kiran Rao', 'XX', 'O', { 2024: 'NP' }], ['7/B', 'Vacant One', 'XX', 'V', { 2024: 'NP' }], ['7/C', 'Empty One', 'XX', 'O', {}]],
+    ['7/A,11111111-1111-4111-8111-111111111197,Kiran Rao'],
+  );
+  assert.ok(r.unmatched.includes('7/A,Kiran Rao,no_valid_member_type'));
+  assert.ok(!r.unmatched.includes('7/B'));
+  assert.ok(!r.unmatched.includes('7/C'));
+  assert.ok(r.report.includes('no valid member type: 1'));
 });

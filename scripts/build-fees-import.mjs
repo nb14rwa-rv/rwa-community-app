@@ -15,29 +15,45 @@ const register = parseCsv(readFileSync(regPath, 'utf8'));
 const memberships = parseCsv(readFileSync(memPath, 'utf8'));
 
 const items = [], unmatched = [];
+const usedPersons = new Set();
 const perYear = Object.fromEntries(CHARGE_YEARS.map((y) => [y, 0]));
-const n = { noPlan: 0, receipts: 0, paidNoReceipt: 0, unpaid: 0, unknown: 0, unmatched: 0, ambiguous: 0 };
+const n = { noPlan: 0, receipts: 0, paidNoReceipt: 0, unpaid: 0, unknown: 0, unmatched: 0, ambiguous: 0, duplicate: 0, noType: 0 };
 const csvq = (v) => (/[",\n\r]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 
 for (const row of register) {
   const cells = Object.fromEntries(YEARS.map((y) => [y, row[`y${y}`] ?? '']));
   const plan = chargePlan({ m_type: row.m_type, status: row.status, cells });
-  if (!plan) { n.noPlan++; continue; }
-  for (const y of YEARS) {
-    const c = parseCell(cells[y]);
-    if (c.kind === 'unknown') { n.unknown++; unmatched.push([row.house_no, row.name, 'unknown_cell', y, c.raw]); }
+  if (!plan) {
+    n.noPlan++;
+    const mt = String(row.m_type ?? '').trim().toUpperCase();
+    const st = String(row.status ?? '').trim().toUpperCase();
+    if (mt !== 'LM' && mt !== 'AM' && st !== 'V' && YEARS.some((y) => parseCell(cells[y]).kind !== 'blank')) {
+      n.noType++;
+      unmatched.push([row.house_no, row.name, 'no_valid_member_type', '', '']);
+    }
+    continue;
   }
   const m = matchMembership(row.house_no, row.name, memberships);
+  if (m.status === 'matched' && usedPersons.has(m.person_id)) {
+    n.duplicate++;
+    unmatched.push([row.house_no, row.name, 'duplicate_person', '', '']);
+    continue;
+  }
+  for (const y of YEARS) {
+    const c = parseCell(cells[y]);
+    if (c.kind === 'unknown') unmatched.push([row.house_no, row.name, 'unknown_cell', y, c.raw]);
+  }
   if (m.status !== 'matched') {
     n[m.status === 'none' ? 'unmatched' : 'ambiguous']++;
     unmatched.push([row.house_no, row.name, m.status, '', '']);
     continue;
   }
+  usedPersons.add(m.person_id);
   for (const year of plan.years) {
     const c = parseCell(cells[year]);
     let receipt = null;
     if (c.kind === 'receipt') { receipt = { no: c.no, date: c.date }; n.receipts++; }
-    else if (c.kind === 'paid_no_receipt') n.paidNoReceipt++;
+    else if (c.kind === 'paid_no_receipt') { n.paidNoReceipt++; unmatched.push([row.house_no, row.name, 'paid_no_receipt', year, cells[year].trim()]); }
     else if (c.kind === 'unpaid' || c.kind === 'blank') n.unpaid++;
     perYear[year]++;
     items.push({ person_id: m.person_id, house_no: row.house_no, payerKind: plan.payerKind, year, receipt });
@@ -61,6 +77,8 @@ const report = [
   `paid without receipt: ${n.paidNoReceipt}`,
   `unpaid: ${n.unpaid}`,
   `unknown cells: ${n.unknown}`,
+  `no valid member type: ${n.noType}`,
+  `duplicate_person: ${n.duplicate}`,
   `unmatched: ${n.unmatched}`,
   `ambiguous: ${n.ambiguous}`,
 ].join('\n') + '\n';

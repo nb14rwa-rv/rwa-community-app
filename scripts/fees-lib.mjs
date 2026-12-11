@@ -5,6 +5,7 @@ import { sameName } from './name-match.mjs';
 export const YEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
 export const CHARGE_YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
 
+const MIN_RECEIPT_DATE = '2017-01-01';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isoDate(d, m, y) {
@@ -13,7 +14,7 @@ function isoDate(d, m, y) {
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-export function parseCell(raw) {
+export function parseCell(raw, { today = new Date().toISOString().slice(0, 10) } = {}) {
   const t = String(raw ?? '').trim();
   if (t === '') return { kind: 'blank' };
   if (/^(np|pending)$/i.test(t)) return { kind: 'unpaid' };
@@ -28,18 +29,19 @@ export function parseCell(raw) {
       if (parts[3].length === 2) y += 2000;
       else if (y < 2000 || y > 2099) y = NaN;
       const date = Number.isNaN(y) ? null : isoDate(d, mo, y);
-      if (date) return { kind: 'receipt', no, date };
+      if (date && date >= MIN_RECEIPT_DATE && date <= today) return { kind: 'receipt', no, date };
     }
   }
   return { kind: 'unknown', raw: t };
 }
 
 export function chargePlan({ m_type, status, cells }) {
-  if (m_type !== 'LM' && m_type !== 'AM') return null;
-  if (String(status).trim() === 'V') return null;
+  const mt = String(m_type ?? '').trim().toUpperCase();
+  if (mt !== 'LM' && mt !== 'AM') return null;
+  if (String(status ?? '').trim().toUpperCase() === 'V') return null;
   const start = YEARS.find((y) => parseCell(cells[y]).kind !== 'blank');
   if (start === undefined) return null;
-  return { payerKind: m_type === 'LM' ? 'O' : 'T', years: CHARGE_YEARS.filter((y) => y >= start) };
+  return { payerKind: mt === 'LM' ? 'O' : 'T', years: CHARGE_YEARS.filter((y) => y >= start) };
 }
 
 export function matchMembership(houseNo, name, memberships) {
