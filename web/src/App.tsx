@@ -1,9 +1,10 @@
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { useMe } from './lib/session'
 import SignIn from './pages/SignIn'
 import ClaimHouse from './pages/ClaimHouse'
 import Home from './pages/Home'
+import Households from './pages/Households'
 import Directory from './pages/Directory'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
@@ -22,6 +23,7 @@ export default function App() {
 
 function Signed() {
   const me = useMe()
+  const wide = useLocation().pathname === '/'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <main><SignIn /></main>
 
@@ -31,16 +33,18 @@ function Signed() {
       <header>
         <strong>NB 14th Block RWA</strong>
         <nav>
-          {verified && <NavLink to="/">Home</NavLink>}
+          {(verified || me.isAdmin) && <NavLink to="/" end>Households</NavLink>}
+          {verified && <NavLink to="/me">My household</NavLink>}
           {(verified || me.isAdmin) && <NavLink to="/directory">Directory</NavLink>}
           {me.isAdmin && <NavLink to="/admin">Admin</NavLink>}
           <NavLink to="/privacy">Privacy</NavLink>
           <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>
         </nav>
       </header>
-      <main>
+      <main className={wide ? 'wide' : undefined}>
         <Routes>
-          <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/admin" /> : <ClaimHouse me={me} />} />
+          <Route path="/" element={verified || me.isAdmin ? <Households /> : <ClaimHouse me={me} />} />
+          <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
