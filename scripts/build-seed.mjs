@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { sameName } from './name-match.mjs';
+import { parseCsv, q } from './csv-util.mjs';
 
 const [housesPath, peoplePath, sitesPath, outDir = 'seed-data'] = process.argv.slice(2);
 if (!housesPath || !peoplePath || !sitesPath) {
@@ -16,29 +17,6 @@ if (!housesPath || !peoplePath || !sitesPath) {
   process.exit(1);
 }
 
-function parseCsv(text) {
-  const rows = [];
-  let row = [], field = '', quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (ch === '"') quoted = false;
-      else field += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ',') { row.push(field); field = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(field); rows.push(row); row = []; field = '';
-    } else field += ch;
-  }
-  if (field !== '' || row.length) { row.push(field); rows.push(row); }
-  const [header, ...body] = rows.filter((r) => r.some((c) => c !== ''));
-  header[0] = header[0].replace(/^\uFEFF/, '');
-  return body.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])));
-}
-
-const q = (v) => (v === '' || v == null ? 'null' : `'${String(v).replace(/'/g, "''")}'`);
 const n = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? 'null' : String(Number(v)));
 const read = (p) => parseCsv(readFileSync(p, 'utf8'));
 
