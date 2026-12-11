@@ -34,8 +34,9 @@ test('every required token is defined in :root', () => {
 const pairs: [string, string][] = [
   ['--ink', '--surface-fill'], ['--ink', '--glass-fill'],
   ['--muted', '--surface-fill'], ['--muted', '--glass-fill'],
-  ['--accent', '--surface-fill'],
+  ['--accent', '--surface-fill'], ['--accent', '--glass-fill'],
   ['--good', '--surface-fill'], ['--bad', '--surface-fill'], ['--warn', '--surface-fill'],
+  ['--good', '--glass-fill'], ['--bad', '--glass-fill'], ['--warn', '--glass-fill'],
   ['--accent-ink', '--accent'],
 ]
 for (const [fg, bg] of pairs) {
@@ -50,3 +51,58 @@ test('composite is exported for tokens with alpha', () => {
   const c = composite(parseColor(tokens['--surface-fill']), parseColor(darkest))
   assert.equal(c.a, 1)
 })
+
+test('.tag text (--warn) on its #fff4d6 background is at least 4.5:1', () => {
+  assert.ok(contrastRatio(tokens['--warn'], '#fff4d6', darkest) >= 4.5)
+})
+
+// Solid fallbacks must win the cascade (theme.css loads first, then index.css).
+const indexCss = readFileSync('src/index.css', 'utf8')
+const sheets = [css, indexCss].join('\n')
+const SUP = /@supports not \(backdrop-filter: blur\(1px\)\)\s*\{/g
+
+function split(src: string): { plain: string; sup: string; supStart: number } {
+  // returns CSS outside @supports-not blocks, and the blocks' text
+  let plain = ''
+  let sup = ''
+  let i = 0
+  let first = -1
+  SUP.lastIndex = 0
+  for (let m = SUP.exec(src); m; m = SUP.exec(src)) {
+    let depth = 1
+    let j = m.index + m[0].length
+    while (depth > 0 && j < src.length) { if (src[j] === '{') depth++; else if (src[j] === '}') depth--; j++ }
+    plain += src.slice(i, m.index)
+    sup += src.slice(m.index, j)
+    if (first < 0) first = plain.length
+    i = j
+    SUP.lastIndex = j
+  }
+  plain += src.slice(i)
+  return { plain, sup, supStart: first }
+}
+
+for (const sel of ['header', '.search-bar', '.glass', '.glass-hero']) {
+  test(`${sel}: solid @supports fallback is not overridden by a later background`, () => {
+    // Per-file check of order, plus: fallback must live in the last file that sets the selector's background.
+    const files = [css, indexCss]
+    let lastFileWithBg = -1
+    files.forEach((f, k) => {
+      const { plain } = split(f)
+      if (new RegExp('(^|[}\\s,])' + sel.replace('.', '\\.') + '[^{}]*\\{[^}]*\\bbackground\\s*:', 'm').test(plain)) lastFileWithBg = k
+    })
+    assert.ok(lastFileWithBg >= 0, `${sel} has no plain background rule`)
+    const { sup } = split(files[lastFileWithBg])
+    const block = new RegExp('(^|[\\s,{])' + sel.replace('.', '\\.') + '\\s*[,{][^}]*background\\s*:\\s*rgba\\(255, 255, 255, 0\\.94\\)').test(sup)
+    assert.ok(block, `${sel}: no 94% white @supports fallback in the last file defining its background`)
+    // In that file, no plain rule for the selector may follow the @supports block.
+    const src = files[lastFileWithBg]
+    const end = src.lastIndexOf('}', src.search(SUP) + 1) // not used; position check below
+    void end
+    const supPos = src.search(SUP)
+    const after = src.slice(supPos).replace(/@supports not[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/, '')
+    const later = new RegExp('(^|[}\\s,])' + sel.replace('.', '\\.') + '[^{}]*\\{[^}]*\\bbackground\\s*:', 'm').test(after)
+    assert.ok(!later, `${sel}: a plain background rule appears after the @supports fallback`)
+  })
+}
+void sheets

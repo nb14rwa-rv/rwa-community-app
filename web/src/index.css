@@ -30,7 +30,6 @@ ul.plain li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 
 /* Households home page */
 header { position: sticky; top: 0; z-index: 3; }
-@supports not (backdrop-filter: blur(1px)) { .search-bar { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 main.wide { max-width: 1100px; }
 .search-bar { position: sticky; top: var(--header-h, 56px); z-index: 2; background: var(--glass-fill); border: 1px solid var(--glass-border); border-radius: var(--r-card); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); padding: 8px; }
 .search-bar input { font-size: 16px; min-height: 44px; }
@@ -53,3 +52,8 @@ main.wide { max-width: 1100px; }
 .member-card.skeleton { min-height: 72px; background: linear-gradient(90deg, #e6ecf2, #f4f8fc, #e6ecf2); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 .member-name .tag { font-size: 14px; }
 .phone-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+
+/* Solid fallbacks: must stay after the header and .search-bar rules above */
+@supports not (backdrop-filter: blur(1px)) {
+  header, .search-bar { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

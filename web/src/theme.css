@@ -70,7 +70,7 @@ body::before {
 }
 .glass-hero { background: var(--glass-fill-strong); padding: 16px; }
 @supports not (backdrop-filter: blur(1px)) {
-  .glass, .glass-hero, header { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass, .glass-hero { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* Surface: translucent, no blur */
