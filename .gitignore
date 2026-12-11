@@ -10,3 +10,6 @@ seed-data/
 .supabase/
 supabase/.temp/
 .DS_Store
+
+!scripts/fixtures/*.csv
+__pycache__/

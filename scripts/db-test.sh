@@ -6,9 +6,11 @@ export MSYS_NO_PATHCONV=1
 
 cd "$(dirname "$0")/.."
 NAME=rwa-db-test
+KEEP=0
+[ "${1:-}" = "--keep" ] && KEEP=1   # --keep: migrate rwa_test, leave the container running, skip the tests
 
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
-trap cleanup EXIT
+[ "$KEEP" = 1 ] || trap cleanup EXIT
 cleanup  # remove a stale container from a crashed run
 
 docker run -d --name "$NAME" -e POSTGRES_PASSWORD=x postgres:16 >/dev/null
@@ -37,6 +39,10 @@ prepare_db() { # prepare_db <db>
 }
 
 prepare_db rwa_test
+if [ "$KEEP" = 1 ]; then
+  echo "Kept container $NAME with migrated database rwa_test (remove with: docker rm -f $NAME)"
+  exit 0
+fi
 echo "== rls-smoke.sql =="
 run_sql rwa_test supabase/tests/rls-smoke.sql
 
