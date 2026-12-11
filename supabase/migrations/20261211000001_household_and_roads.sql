@@ -8,13 +8,6 @@ alter table houses alter column household_no set not null;
 alter table houses add column main_road text;
 alter table houses add column cross_road text;
 
--- Family head: DISPLAY ONLY. It never touches household_memberships.is_primary_contact, which is what
--- lets its holder approve other people's claims. Do not read these columns in any approval check.
-alter table houses add column head_person_id uuid references people (id) on delete set null;
-alter table houses add column head_source text
-  check (head_source in ('registered_member', 'roll_relations', 'sole_resident', 'committee'));
-alter table houses add column head_confirmed boolean not null default false;
-
 create or replace function houses_default_household() returns trigger
 language plpgsql set search_path = public as $$
 begin
@@ -50,6 +43,7 @@ begin
   if not found then raise exception 'house % not found', p_house_no; end if;
   v_new := coalesce(p_household_no, p_house_no);
   if v_new <> p_house_no then
+    perform 1 from houses where house_no = v_new for update;  -- lock the target too: closes the concurrent chain race
     if not exists (select 1 from houses where house_no = v_new and household_no = v_new) then
       if not exists (select 1 from houses where house_no = v_new) then
         raise exception 'target house % not found', v_new;
@@ -65,16 +59,17 @@ begin
 end $$;
 
 -- Set (or clear with null) the family head shown for a house. Display only.
+-- Heads live in the admin-only house_heads table, so unconfirmed proposals are never readable by residents.
 create or replace function set_house_head(p_house_no text, p_person_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_old uuid;
 begin
   if not is_admin() then raise exception 'admins only'; end if;
-  select head_person_id into v_old from houses where house_no = p_house_no for update;
+  perform 1 from houses where house_no = p_house_no for update;
   if not found then raise exception 'house % not found', p_house_no; end if;
+  select person_id into v_old from house_heads where house_no = p_house_no;
   if p_person_id is null then
-    update houses set head_person_id = null, head_source = null, head_confirmed = false
-      where house_no = p_house_no;
+    delete from house_heads where house_no = p_house_no;
   else
     if not exists (
       select 1 from people p join houses ph on ph.house_no = p.house_no
@@ -83,8 +78,10 @@ begin
     ) then
       raise exception 'person is not on this house or its household';
     end if;
-    update houses set head_person_id = p_person_id, head_source = 'committee', head_confirmed = true
-      where house_no = p_house_no;
+    insert into house_heads (house_no, person_id, source, confirmed)
+      values (p_house_no, p_person_id, 'committee', true)
+    on conflict (house_no) do update
+      set person_id = excluded.person_id, source = 'committee', confirmed = true;
   end if;
   perform log_action('head_set', 'houses', p_house_no,
     jsonb_build_object('from', v_old, 'to', p_person_id));
@@ -96,10 +93,12 @@ returns int language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
   if not is_admin() then raise exception 'admins only'; end if;
-  update houses set head_confirmed = true
-    where head_person_id is not null and not head_confirmed and head_source = p_source;
+  if p_source is null or p_source not in ('registered_member', 'roll_relations', 'sole_resident', 'committee') then
+    raise exception 'unknown head source %', p_source;
+  end if;
+  update house_heads set confirmed = true where not confirmed and source = p_source;
   get diagnostics n = row_count;
-  perform log_action('heads_confirmed', 'houses', null, jsonb_build_object('source', p_source, 'count', n));
+  perform log_action('heads_confirmed', 'house_heads', null, jsonb_build_object('source', p_source, 'count', n));
   return n;
 end $$;
 
@@ -119,6 +118,15 @@ create table house_import_info (
   flags text
 );
 
+-- Family head: DISPLAY ONLY, admin-only table. It never touches household_memberships.is_primary_contact,
+-- which lets its holder approve other people's claims. Do not read this table in any approval check.
+create table house_heads (
+  house_no text primary key references houses on delete cascade,
+  person_id uuid not null references people (id) on delete cascade,
+  source text not null check (source in ('registered_member', 'roll_relations', 'sole_resident', 'committee')),
+  confirmed boolean not null default false
+);
+
 create table person_import_info (
   person_id uuid primary key references people on delete cascade,
   address_as_printed text,
@@ -128,10 +136,13 @@ create table person_import_info (
 
 alter table house_import_info enable row level security;
 alter table person_import_info enable row level security;
+alter table house_heads enable row level security;
 
 create policy house_import_info_admin on house_import_info for all to authenticated
+  using (is_admin()) with check (is_admin());
+create policy house_heads_admin on house_heads for all to authenticated
   using (is_admin()) with check (is_admin());
 create policy person_import_info_admin on person_import_info for all to authenticated
   using (is_admin()) with check (is_admin());
 
-grant select, insert, update, delete on house_import_info, person_import_info to authenticated;
+grant select, insert, update, delete on house_import_info, person_import_info, house_heads to authenticated;
