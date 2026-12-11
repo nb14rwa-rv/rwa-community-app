@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Icon } from './Icon.tsx'
 import { isActive, type NavItem } from '../lib/nav.ts'
+import { isTextField, keyboardOpen } from '../lib/keyboard.ts'
 import './tabbar.css'
 
-const FIELD = /^(INPUT|TEXTAREA|SELECT)$/
-
-// True while a text field is focused and the visual viewport has shrunk (on-screen keyboard).
+// True while a text field is focused and the on-screen keyboard has shrunk the visual viewport.
 // Always false when visualViewport is unavailable, so the bar stays visible.
 function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false)
@@ -14,10 +13,15 @@ function useKeyboardOpen(): boolean {
     const vv = window.visualViewport
     if (!vv) return
     const update = () => {
-      const el = document.activeElement
-      const focused = !!el && FIELD.test(el.tagName)
-      setOpen(focused && vv.height < window.innerHeight - 120)
+      const el = document.activeElement as HTMLElement | null
+      setOpen(keyboardOpen({
+        focusedIsField: isTextField(el),
+        vvHeight: vv.height,
+        innerHeight: window.innerHeight,
+        vvScale: vv.scale,
+      }))
     }
+    update()
     vv.addEventListener('resize', update)
     document.addEventListener('focusin', update)
     document.addEventListener('focusout', update)
