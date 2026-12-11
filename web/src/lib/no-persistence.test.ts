@@ -13,6 +13,7 @@ const files = [
   'src/pages/PayQr.tsx',
   'src/lib/useHouseholdFees.ts',
   'src/lib/fees.ts',
+  'src/lib/dashboard.ts',
 ]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 
