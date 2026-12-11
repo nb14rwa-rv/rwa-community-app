@@ -38,6 +38,7 @@ const pairs: [string, string][] = [
   ['--good', '--surface-fill'], ['--bad', '--surface-fill'], ['--warn', '--surface-fill'],
   ['--good', '--glass-fill'], ['--bad', '--glass-fill'], ['--warn', '--glass-fill'],
   ['--accent-ink', '--accent'],
+  ['--ink', '--glass-fill-strong'], ['--accent', '--glass-fill-strong'],
 ]
 for (const [fg, bg] of pairs) {
   test(`${fg} on ${bg} over the darkest aurora stop is at least 4.5:1`, () => {

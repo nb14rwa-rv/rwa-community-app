@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fyLabel, formatDate } from '../lib/fees'
 import { OVERDUE_FROM, OVERDUE_TO, percent, reminderForDoor, reminderForGroup, yearsAfter } from '../lib/dashboard'
 import type { OverdueDoor, YearCollection } from '../lib/dashboard'
+import { Icon } from '../components/Icon'
 import './dashboard.css'
 
 type Props = {
@@ -14,19 +15,35 @@ type Props = {
 /** Copy button. If the clipboard is missing or refuses, shows the text in a read-only box instead. */
 function CopyReminder({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle')
+  const [justCopied, setJustCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [])
   const copy = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('no clipboard')
       await navigator.clipboard.writeText(text)
+      if (!mounted.current) return
       setState('copied')
+      setJustCopied(true)
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = setTimeout(() => { if (mounted.current) setJustCopied(false) }, 1500)
     } catch {
-      setState('manual')
+      if (mounted.current) setState('manual')
     }
   }
   return (
     <>
-      <button type="button" className="copy-btn" onClick={copy}>{label}</button>
-      <span role="status" className="muted">{state === 'copied' ? ' Copied.' : ''}</span>
+      <button type="button" className="copy-btn" onClick={copy}>
+        <Icon name={justCopied ? 'check' : 'copy'} size={18} className={justCopied ? 'icon-draw' : undefined} /> {label}
+      </button>
+      <span aria-live="polite" className="visually-hidden">{justCopied ? 'Copied' : ''}</span>
       {state === 'manual' && (
         <textarea
           className="copy-fallback"
@@ -83,7 +100,7 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
       </section>
 
       <section className="coll-card">
-        <h2>Longest overdue doors ({range})</h2>
+        <h2><Icon name="list-checks" size={20} /> Longest overdue doors ({range})</h2>
         <p className="muted">
           The ranking covers {range} only. Later years are left out until newer receipts are loaded.
         </p>
@@ -110,7 +127,7 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
       </section>
 
       <section className="coll-card">
-        <h2>Group reminder</h2>
+        <h2><Icon name="message-circle" size={20} /> Group reminder</h2>
         <pre className="muted group-text">{groupText}</pre>
         <p className="muted">Door numbers are never put in the group message.</p>
         <CopyReminder text={groupText} label="Copy group reminder" />

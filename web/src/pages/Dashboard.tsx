@@ -1,4 +1,8 @@
+import type { CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Icon } from '../components/Icon'
+import type { IconName } from '../components/iconData'
+import { useCountUp } from '../lib/useCountUp'
 import { useDashboard } from '../lib/useDashboard'
 import { formatDate } from '../lib/fees'
 import type { Overview } from '../lib/dashboard'
@@ -46,9 +50,10 @@ export default function Dashboard() {
       {status === 'ready' && overview && (
         <>
           {recordedUntil && <p className="muted">Payments recorded up to {formatDate(recordedUntil)}</p>}
-          <div className="tabs" role="tablist">
-            <button role="tab" className="tab" id="tab-overview" aria-selected={tab === 'overview'} aria-controls="panel-dash" onClick={() => selectTab('overview')}>Overview</button>
-            <button role="tab" className="tab" id="tab-collections" aria-selected={tab === 'collections'} aria-controls="panel-dash" onClick={() => selectTab('collections')}>Collections</button>
+          <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'collections' ? 1 : 0 } as CSSProperties}>
+            <span className="seg-indicator" aria-hidden="true" />
+            <button role="tab" className="seg-tab" id="tab-overview" aria-selected={tab === 'overview'} aria-controls="panel-dash" onClick={() => selectTab('overview')}>Overview</button>
+            <button role="tab" className="seg-tab" id="tab-collections" aria-selected={tab === 'collections'} aria-controls="panel-dash" onClick={() => selectTab('collections')}>Collections</button>
           </div>
           <div role="tabpanel" id="panel-dash" aria-labelledby={`tab-${tab}`}>
             {tab === 'overview'
@@ -61,22 +66,28 @@ export default function Dashboard() {
   )
 }
 
+function Tile({ label, value, icon }: { label: string; value: number; icon: IconName }) {
+  const shown = useCountUp(value)
+  return (
+    <div className="tile">
+      <Icon name={icon} size={20} className="tile-icon" />
+      <span className="tile-value">{shown}</span>
+      <span className="tile-label">{label}</span>
+    </div>
+  )
+}
+
 function OverviewTab({ overview: o }: { overview: Overview }) {
-  const tiles = [
-    { label: 'Members', value: o.members_lm + o.members_am },
-    { label: 'Life members', value: o.members_lm },
-    { label: 'Tenants', value: o.members_am },
-    { label: 'Doors', value: o.doors_total },
+  const tiles: { label: string; value: number; icon: IconName }[] = [
+    { label: 'Members', value: o.members_lm + o.members_am, icon: 'users' },
+    { label: 'Life members', value: o.members_lm, icon: 'badge-check' },
+    { label: 'Tenants', value: o.members_am, icon: 'key-round' },
+    { label: 'Doors', value: o.doors_total, icon: 'house' },
   ]
   return (
     <>
       <div className="tiles">
-        {tiles.map((t) => (
-          <div key={t.label} className="tile">
-            <span className="tile-value">{t.value}</span>
-            <span className="tile-label">{t.label}</span>
-          </div>
-        ))}
+        {tiles.map((t) => <Tile key={t.label} {...t} />)}
       </div>
       <DonutChart
         title="Membership"

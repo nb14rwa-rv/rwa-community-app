@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import './subscription.css'
 import PayQr from './PayQr'
+import { Icon } from '../components/Icon'
 import type { HouseholdFees } from '../lib/useHouseholdFees'
 import { dueAmount, formatDate, fyLabel, groupByPerson, paidDetail, outstandingTotal, paymentNote, upiUri } from '../lib/fees'
 
@@ -37,7 +38,10 @@ export default function SubscriptionTab({ fees }: { fees: HouseholdFees }) {
 
   return (
     <div className="subscription">
-      <p className="fee-total"><strong>Outstanding: Rs {outstandingTotal(rows)}</strong></p>
+      <section className="glass-hero fee-hero">
+        <Icon name="indian-rupee" size={28} className="icon-draw" />
+        <p className="fee-total"><strong>Outstanding: Rs {outstandingTotal(rows)}</strong></p>
+      </section>
       {recordedUntil && <p className="muted">Payments recorded up to {formatDate(recordedUntil)}</p>}
       {!vpa && <p className="muted">Online payment isn't set up yet. Ask the committee.</p>}
 
@@ -54,23 +58,23 @@ export default function SubscriptionTab({ fees }: { fees: HouseholdFees }) {
             return (
               <div key={key}>
                 <div className="fee-row">
-                  <span>{fyLabel(r.year)}</span>
+                  <span className="fee-year"><Icon name="calendar" size={18} /> {fyLabel(r.year)}</span>
                   {r.paid
                     ? (
                       <span className="paid">
-                        Paid
-                        {paidDetail(r) && <small className="muted"> {paidDetail(r)}</small>}
+                        <Icon name="circle-check" size={18} className="icon-draw" /> Paid
+                        {paidDetail(r) && <small className="muted"> <Icon name="receipt" size={14} /> {paidDetail(r)}</small>}
                       </span>
                     )
-                    : <span className="unpaid">Unpaid, Rs {due}</span>}
+                    : <span className="unpaid"><Icon name="clock" size={18} /> Unpaid, Rs {due}</span>}
                   {canPay && (
                     <button
-                      className="secondary"
+                      className="pay-btn"
                       aria-label={`Pay ${fyLabel(r.year)} for ${g.full_name}`}
                       aria-expanded={open === key}
                       onClick={() => setOpen(open === key ? null : key)}
                     >
-                      Pay
+                      <Icon name="qr-code" size={18} /> Pay
                     </button>
                   )}
                 </div>

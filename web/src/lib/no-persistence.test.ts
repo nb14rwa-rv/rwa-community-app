@@ -19,6 +19,8 @@ const files = [
   'src/pages/DonutChart.tsx',
   'src/pages/CollectionsTab.tsx',
   'src/lib/contrast.ts',
+  'src/lib/motion.ts',
+  'src/lib/useCountUp.ts',
   'src/components/iconData.ts',
   'src/components/Icon.tsx',
   'src/lib/nav.ts',
