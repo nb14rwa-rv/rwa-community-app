@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { similarity, normalizeName } from './name-match.mjs';
+import { similarity, normalizeName, sameName } from './name-match.mjs';
 
 const fx = (f) => new URL(`./fixtures/${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const script = new URL('./build-seed.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -55,10 +55,10 @@ test('quotes are doubled', () => {
 });
 
 test('counts', () => {
-  assert.equal(count(/^insert into houses /gm), 10);
-  assert.equal(count(/^insert into people /gm), 21);
-  assert.equal(count(/^insert into house_import_info /gm), 10);
-  assert.match(stdout, /houses: 10, people: 21/);
+  assert.equal(count(/^insert into houses /gm), 13);
+  assert.equal(count(/^insert into people /gm), 29);
+  assert.equal(count(/^insert into house_import_info /gm), 13);
+  assert.match(stdout, /houses: 13, people: 29/);
 });
 
 test('every people insert has a person_import_info insert', () => {
@@ -71,7 +71,7 @@ test('house text is preserved', () => {
 });
 
 test('memberships and statuses', () => {
-  assert.equal(count(/^insert into rwa_memberships .* 'LM'/gm), 2);
+  assert.equal(count(/^insert into rwa_memberships .* 'LM'/gm), 3);
   assert.equal(count(/^insert into rwa_memberships .* 'AM'/gm), 1);
   assert.match(sql, /'17', 17, 'vacant'/);
   assert.match(sql, /'12', 12, 'unknown'/);
@@ -92,7 +92,7 @@ test('report: skips, unrecorded memberships, site-only and roadless houses', () 
   assert.deepEqual(reportHouses('memberships not recorded, Yes (AM/LM)'), ['18']);
   assert.deepEqual(reportHouses('memberships not recorded, Yes (member)'), ['11/1']);
   assert.deepEqual(reportHouses('site-list houses not in workbook'), ['77']);
-  assert.deepEqual(reportHouses('workbook houses with no road'), ['13', '14', '15', '16', '17', '18', '19']);
+  assert.deepEqual(reportHouses('workbook houses with no road'), ['13', '14', '15', '16', '17', '18', '19', '20', '21', '22']);
 });
 
 test('head: registered member (one LM)', () => {
@@ -113,7 +113,7 @@ test('head: AM/LM person unrecorded, relations decide', () => {
 });
 test('head: two chain heads give no proposal, reported as several', () => {
   assert.equal(headFor('13'), null);
-  assert.deepEqual(reportHouses('no head proposal, several candidates'), ['13']);
+  assert.deepEqual(reportHouses('no head proposal, several candidates'), ['13', '21']);
 });
 test('head: no relatives on file gives none', () => {
   assert.equal(headFor('14'), null);
@@ -128,10 +128,10 @@ test('head: house with nobody listed', () => {
   assert.deepEqual(reportHouses('houses with no people listed'), ['17']);
 });
 test('head: counts per source, confirmed false, after all people', () => {
-  assert.match(report, /^head proposals, registered_member: 1$/m);
+  assert.match(report, /^head proposals, registered_member: 2$/m);
   assert.match(report, /^head proposals, sole_resident: 2$/m);
-  assert.match(report, /^head proposals, roll_relations: 3$/m);
-  assert.equal(count(/^insert into house_heads /gm), 6);
+  assert.match(report, /^head proposals, roll_relations: 4$/m);
+  assert.equal(count(/^insert into house_heads /gm), 8);
   assert.ok(!/confirmed\) values .*true\);/.test(sql.split('\n').filter((l) => l.startsWith('insert into house_heads')).join('\n')));
   const lastPerson = sql.lastIndexOf('insert into people ');
   assert.ok(sql.indexOf('insert into house_heads') > lastPerson);
@@ -142,4 +142,23 @@ test('never touches is_primary_contact', () => {
 });
 test('report has no names', () => {
   for (const name of ['Asha', "O'Brien", 'Ravi', 'Kumar', 'Nair', 'Iyer', 'Thomas', 'Shah']) assert.ok(!report.includes(name), name);
+});
+
+test('head: three generations propose the chain root', () => {
+  assert.deepEqual(headFor('20'), { seed: 'roll-21', source: 'roll_relations' });
+});
+test('head: two independent chain roots give no proposal', () => {
+  assert.equal(headFor('21'), null);
+  assert.ok(reportHouses('no head proposal, several candidates').includes('21'));
+});
+test('similarity threshold boundary', () => {
+  assert.equal(similarity('abcdefghijklmnopqrst', 'abcdefghijklmnopqxyz'), 85);
+  assert.ok(sameName('abcdefghijklmnopqrst', 'abcdefghijklmnopqxyz'));
+  assert.ok(similarity('abcdefghijklm', 'abcdefghijkxy') < 85);
+  assert.ok(!sameName('abcdefghijklm', 'abcdefghijkxy'));
+});
+test('other Yes values are reported, whitespace is trimmed', () => {
+  assert.deepEqual(reportHouses('memberships not recorded, other Yes values'), ['20']);
+  assert.deepEqual(headFor('22'), { seed: 'roll-28', source: 'registered_member' });
+  assert.equal(count(/^insert into rwa_memberships .* 'LM'/gm), 3);
 });

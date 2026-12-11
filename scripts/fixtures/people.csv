@@ -23,3 +23,11 @@ House No,Plot No,Name,Age,Gender,Relation,Relative name,Source,Roll Sl,RWA membe
 ,,Blank Person,33,F,Father,Some Person,Voter roll (Part 342),18,,,Y,
 99,,Ghost Person,44,M,Father,Some Person,Voter roll (Part 342),19,,,Y,
 12,,Ravi Kumar,55,M,Father,Old Kumar,Voter roll (Part 342),20,,,N,DUPLICATE of Roll Sl 4 - excluded from counts
+20,,Gopal Varma,80,M,Father,Elder Varma,Voter roll (Part 342),21,Yes (Life),,Y,
+20,,Hemant Varma,50,M,Father,Gopal Varma,Voter roll (Part 342),22,,,Y,
+20,,Isha Varma,20,F,Father,Hemant Varma,Voter roll (Part 342),23,,,Y,
+21,,Jai Bose,60,M,Father,Old Bose,Voter roll (Part 342),24,,,Y,
+21,,Kaveri Bose,55,F,Husband,Jai Bose,Voter roll (Part 342),25,,,Y,
+21,,Lal Sen,58,M,Father,Old Sen,Voter roll (Part 342),26,,,Y,
+21,,Mita Sen,52,F,Husband,Lal Sen,Voter roll (Part 342),27,,,Y,
+22,,Nila Rane,40,F,Father,Old Rane,Voter roll (Part 342),28,Yes (LM) ,,Y,

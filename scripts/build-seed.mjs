@@ -64,7 +64,7 @@ for (const h of houses) {
   sql.push(`insert into house_import_info (house_no, last_dues_year, rwa_status, rwa_members, flags) values (${q(h['House No'])}, ${q(h['Last year with dues recorded'])}, ${q(h['RWA status'])}, ${q(h['RWA member(s)'])}, ${q(h['Flags'])});`);
 }
 
-const rep = { blank: [], unknownHouse: [], duplicate: [], amlm: [], member: [], dupSeed: [] };
+const rep = { otherYes: [], blank: [], unknownHouse: [], duplicate: [], amlm: [], member: [], dupSeed: [] };
 const byHouse = new Map(); // house_no -> [{seed, name, relative, lm}]
 let regCounter = 0, inserted = 0;
 const seen = new Set();
@@ -81,7 +81,7 @@ for (const p of people) {
   const source = serial ? 'voter_roll_342' : 'rwa_register_2022';
   const gender = ['M', 'F', 'O'].includes(p['Gender']) ? p['Gender'] : '';
   sql.push(`insert into people (seed_id, house_no, full_name, age, gender, relative_type, relative_name, source, voter_roll_serial, confirmed) values (${q(seed)}, ${q(house)}, ${q(p['Name'])}, ${n(p['Age'])}, ${q(gender)}, ${q(p['Relation'])}, ${q(p['Relative name'])}, '${source}', ${n(serial)}, false);`);
-  const mem = p['RWA member?'];
+  const mem = p['RWA member?'].trim();
   const hint = mem.startsWith('Likely family') ? mem : '';
   sql.push(`insert into person_import_info (person_id, address_as_printed, flags, hint) select id, ${q(p['Address as printed'])}, ${q(p['Flags'])}, ${q(hint)} from people where seed_id = ${q(seed)};`);
   let lm = false;
@@ -91,6 +91,7 @@ for (const p of people) {
     sql.push(`insert into rwa_memberships (person_id, house_no, type) select id, house_no, '${type}' from people where seed_id = ${q(seed)};`);
   } else if (mem === 'Yes (AM/LM)') rep.amlm.push(house);
   else if (mem === 'Yes (member)') rep.member.push(house);
+  else if (/^yes/i.test(mem)) rep.otherYes.push(house);
   inserted++;
   if (!byHouse.has(house)) byHouse.set(house, []);
   byHouse.get(house).push({ seed, name: p['Name'], relative: p['Relative name'], lm });
@@ -98,6 +99,9 @@ for (const p of people) {
 
 // ---------------------------------------------------------------- head proposals
 // Order: registered_member, sole_resident, roll_relations. Anything else is reported, never guessed.
+// Rule 3 reads as a chain root: among the people named as the relative of at least one housemate,
+// take those whose own relative is NOT someone in the house. Exactly one such root gives a proposal
+// (grandfather -> son -> grandson proposes the grandfather); two independent roots are 'several candidates'.
 function relationHeads(list) {
   return list.filter((x) =>
     list.some((y) => y !== x && sameName(y.relative, x.name)) &&
@@ -137,6 +141,7 @@ const report = [
   `people skipped, duplicate seed id: ${rep.dupSeed.length}${rep.dupSeed.length ? `; ${rep.dupSeed.join(', ')}` : ''}`,
   line('memberships not recorded, Yes (AM/LM)', rep.amlm),
   line('memberships not recorded, Yes (member)', rep.member),
+  line('memberships not recorded, other Yes values', rep.otherYes),
   line('site-list houses not in workbook', siteOnly),
   line('workbook houses with no road', roadless),
   ...Object.entries(heads).map(([s, l]) => `head proposals, ${s}: ${l.length}`),

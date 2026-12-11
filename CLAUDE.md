@@ -23,7 +23,7 @@ This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay i
 - Enforced by `.claude/hooks/scope-guard.mjs` (PreToolUse). If you change an identifier above, change it there too.
 
 ## Rules
-- Never commit resident data, CSV/XLSX files, `seed-data/`, `.env*` or the Supabase service_role key.
+- Never commit resident data, CSV/XLSX files (the one exception is the synthetic files under `scripts/fixtures/`), `seed-data/`, `.env*` or the Supabase service_role key.
 - Any new table gets RLS in the same migration, plus a line in `supabase/tests/rls-smoke.sql`.
 - Any new table also needs an explicit `grant ... to authenticated` in the same migration. This Supabase project gives `anon` and `authenticated` no table privileges by default, so without it the app gets "permission denied" whatever the RLS says. Never grant table privileges to `anon`. `rls-admin.sql` fails if a public table lacks the grant.
 - Anything public goes through a `SECURITY DEFINER` function with `revoke execute ... from public, anon, authenticated` then an explicit `grant execute ... to anon` on that one function, and a test in `rls-smoke.sql` proving it returns nothing beyond its contract.
@@ -31,5 +31,5 @@ This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay i
 
 ## Commands
 - Web: `cd web && npm install && npm run dev` (needs `web/.env.local`, see `.env.example`). `npm run build`, `npm run lint`.
-- DB test: `bash scripts/db-test.sh` (scratch Postgres in Docker, all migrations, both RLS tests; `--keep` leaves the migrated container up). See `supabase/tests/README.md`.
+- DB test: `bash scripts/db-test.sh` (scratch Postgres in Docker, all migrations, both RLS tests; `--keep` skips the RLS tests and leaves the migrated container running). See `supabase/tests/README.md`.
 - Seed: `python scripts/export-roll.py <roll.xlsx> seed-data`, `python scripts/export-sites.py <site_list.xlsx> seed-data`, then `node scripts/build-seed.mjs seed-data/houses.csv seed-data/people.csv seed-data/sites.csv` (writes `seed.sql` and a counts-only `seed-report.txt`; no invite codes). Tests: `node --test scripts/*.test.mjs`.

@@ -21,12 +21,12 @@ function levenshtein(a, b) {
   return prev[b.length];
 }
 
-// 0..100. Names that normalise to nothing (blank, or only initials) never match anything.
+// 0..100, unrounded (rounding would let 84.6 pass an 85 threshold). Names that normalise to nothing (blank, or only initials) never match anything.
 export function similarity(x, y) {
   const a = normalizeName(x), b = normalizeName(y);
   if (!a || !b) return 0;
   if (a === b) return 100;
-  return Math.round((1 - levenshtein(a, b) / Math.max(a.length, b.length)) * 100);
+  return (1 - levenshtein(a, b) / Math.max(a.length, b.length)) * 100;
 }
 
 export const NAME_MATCH_THRESHOLD = 85;

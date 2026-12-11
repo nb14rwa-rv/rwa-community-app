@@ -6,7 +6,7 @@ These run the migrations and RLS tests on a scratch Postgres 16 database. You do
 bash scripts/db-test.sh
 ```
 
-This starts a throwaway `postgres:16` Docker container (`rwa-db-test`, no published port), builds two fresh databases (`rwa_test`, `rwa_admin_test`) with `auth-stub.sql` and every migration in filename order, runs both test files, removes the container, and prints `DB TESTS PASSED`. It needs Docker running; no local Postgres or Supabase. The first run pulls `postgres:16`.
+This starts a throwaway `postgres:16` Docker container (`rwa-db-test`, no published port), builds two fresh databases (`rwa_test`, `rwa_admin_test`) with `auth-stub.sql` and every migration in filename order, runs both test files, removes the container, and prints `DB TESTS PASSED`. It needs Docker running; no local Postgres or Supabase. The first run pulls `postgres:16`. `bash scripts/db-test.sh --keep` migrates `rwa_test` only, skips the RLS tests and leaves the container running (remove it with `docker rm -f rwa-db-test`).
 
 `rls-smoke.sql` has no assertions, so its "expect 0" lines still need a human to read them; only `rls-admin.sql` fails the run by itself.
 
