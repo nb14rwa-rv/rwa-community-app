@@ -28,6 +28,7 @@ export default function Dashboard() {
       {status === 'loading' && (
         <div className="member-list" role="status" aria-busy="true" aria-label="Loading dashboard">
           {Array.from({ length: 3 }, (_, i) => <div key={i} className="member-card skeleton" aria-hidden="true" />)}
+          <span className="visually-hidden">Loading dashboard</span>
         </div>
       )}
 

@@ -139,6 +139,10 @@ select t.ok('proposal still unapproved after those attempts',
 
 set request.jwt.claim.sub = :B1;
 select t.ok('nominee is not admin until approved', not is_admin());
+select t.ok('unapproved nominee gets no dashboard rows',
+  (select count(*) from dashboard_overview()) = 0
+  and (select count(*) from dashboard_collections()) = 0
+  and (select count(*) from dashboard_overdue_doors()) = 0);
 select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
   'P0001', 'nominee cannot approve themselves', 'admins only');
 set request.jwt.claim.sub = :E0;
@@ -632,6 +636,10 @@ update committee_roles set term_end = current_date - 1 where user_id = :A2;
 set role authenticated;
 set request.jwt.claim.sub = :A2;
 select t.ok('expired-term holder is not admin', not is_admin());
+select t.ok('expired-term holder gets no dashboard rows',
+  (select count(*) from dashboard_overview()) = 0
+  and (select count(*) from dashboard_collections()) = 0
+  and (select count(*) from dashboard_overdue_doors()) = 0);
 select t.ok('expired-term holder fails has_capability', not has_capability('voter_ids'));
 select t.ok('expired-term holder reads 0 voter ids', (select count(*) from person_identifiers) = 0);
 select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''REJ0000002'', ''roll_pdf'')', :'pv1'),

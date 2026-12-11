@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { percent, donutSlices, reminderForGroup, reminderForDoor } from './dashboard.ts'
+import { percent, donutSlices, reminderForGroup, reminderForDoor, yearsAfter, OVERDUE_FROM, OVERDUE_TO } from './dashboard.ts'
 import { fyLabel } from './fees.ts'
 
 test('percent rounds half up and guards bad input', () => {
@@ -85,4 +85,15 @@ test('reminderForDoor falls back when years is empty and sorts and de-duplicates
   assert.ok(!empty.includes('pending for .'))
   const t = reminderForDoor('88', [2023, 2021, 2023])
   assert.ok(t.includes('pending for 2021-22, 2023-24.'))
+})
+
+test('overdue range constants are ordered', () => {
+  assert.ok(OVERDUE_FROM <= OVERDUE_TO)
+})
+
+test('yearsAfter returns years later than the cutoff, ascending', () => {
+  assert.deepEqual(yearsAfter([], 2024), [])
+  assert.deepEqual(yearsAfter([{ year: 2023 }, { year: 2024 }], 2024), [])
+  assert.deepEqual(yearsAfter([{ year: 2024 }, { year: 2025 }, { year: 2026 }], 2024), [2025, 2026])
+  assert.deepEqual(yearsAfter([{ year: 2026 }, { year: 2022 }, { year: 2025 }], 2024), [2025, 2026])
 })

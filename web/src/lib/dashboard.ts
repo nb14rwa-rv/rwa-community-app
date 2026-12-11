@@ -25,6 +25,15 @@ export type OverdueDoor = {
   total_doors: number
 }
 
+/** Financial-year range the overdue ranking covers. The UI labels and the RPC call both use these. */
+export const OVERDUE_FROM = 2021
+export const OVERDUE_TO = 2024
+
+/** Distinct years in rows that are later than last, ascending. */
+export function yearsAfter(rows: { year: number }[], last: number): number[] {
+  return [...new Set(rows.map((r) => r.year).filter((y) => y > last))].sort((a, b) => a - b)
+}
+
 /** Integer percent, rounded half up, clamped to 0..100. 0 when whole <= 0. */
 export function percent(part: number, whole: number): number {
   if (!(whole > 0) || !Number.isFinite(whole) || !Number.isFinite(part)) return 0

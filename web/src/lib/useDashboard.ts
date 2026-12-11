@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
+import { OVERDUE_FROM, OVERDUE_TO } from './dashboard'
 import type { Overview, YearCollection, OverdueDoor } from './dashboard'
 
 type State = {
@@ -30,7 +31,7 @@ export function useDashboard() {
       const [overview, collections, overdue, until] = await Promise.all([
         supabase.rpc('dashboard_overview'),
         supabase.rpc('dashboard_collections'),
-        supabase.rpc('dashboard_overdue_doors'),
+        supabase.rpc('dashboard_overdue_doors', { p_from_year: OVERDUE_FROM, p_to_year: OVERDUE_TO }),
         supabase.rpc('fees_recorded_until'),
       ])
       if (cancelled) return

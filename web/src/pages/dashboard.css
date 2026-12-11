@@ -35,3 +35,6 @@
 .dashboard .overdue-door { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .dashboard .copy-btn { min-height: 44px; min-width: 44px; }
 .dashboard .copy-fallback { width: 100%; min-height: 8rem; margin-top: 0.5rem; font: inherit; box-sizing: border-box; }
+
+.dashboard .group-text { white-space: pre-wrap; font: inherit; }
+.dashboard .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

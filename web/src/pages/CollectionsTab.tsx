@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fyLabel, formatDate } from '../lib/fees'
-import { percent, reminderForDoor, reminderForGroup } from '../lib/dashboard'
+import { OVERDUE_FROM, OVERDUE_TO, percent, reminderForDoor, reminderForGroup, yearsAfter } from '../lib/dashboard'
 import type { OverdueDoor, YearCollection } from '../lib/dashboard'
 import './dashboard.css'
 
@@ -44,7 +44,12 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
   const until = recordedUntil ? ` after ${formatDate(recordedUntil)}` : ''
   const shown = overdue.length
   const totalDoors = overdue.length ? Math.max(...overdue.map((d) => d.total_doors)) : 0
-  const groupText = reminderForGroup({ fromYear: 2021, toYear: 2024, recordedUntil })
+  const range = `${fyLabel(OVERDUE_FROM)} to ${fyLabel(OVERDUE_TO)}`
+  const later = yearsAfter(collections, OVERDUE_TO).map((y) => fyLabel(y))
+  const laterNote = later.length
+    ? `${later.join(' and ')} ${later.length === 1 ? 'looks' : 'look'} low because receipts${until} are not loaded yet. `
+    : ''
+  const groupText = reminderForGroup({ fromYear: OVERDUE_FROM, toYear: OVERDUE_TO, recordedUntil })
 
   return (
     <>
@@ -71,16 +76,16 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
                 })}
               </ul>
               <p className="muted">
-                Years 2025-26 and 2026-27 look low because receipts{until} are not loaded yet. Green is paid, red is unpaid.
+                {laterNote}Green is paid, red is unpaid.
               </p>
             </>
           )}
       </section>
 
       <section className="coll-card">
-        <h2>Longest overdue doors (2021-22 to 2024-25)</h2>
+        <h2>Longest overdue doors ({range})</h2>
         <p className="muted">
-          The ranking covers 2021-22 to 2024-25 only. Later years are left out until newer receipts are loaded.
+          The ranking covers {range} only. Later years are left out until newer receipts are loaded.
         </p>
         {overdue.length === 0
           ? <p className="muted">No overdue doors in these years.</p>
@@ -106,7 +111,7 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
 
       <section className="coll-card">
         <h2>Group reminder</h2>
-        <pre className="muted" style={{ whiteSpace: 'pre-wrap', font: 'inherit' }}>{groupText}</pre>
+        <pre className="muted group-text">{groupText}</pre>
         <p className="muted">Door numbers are never put in the group message.</p>
         <CopyReminder text={groupText} label="Copy group reminder" />
       </section>
