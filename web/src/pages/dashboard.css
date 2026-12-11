@@ -1,8 +1,8 @@
 .dashboard .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
-.dashboard .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; min-height: 44px; }
+.dashboard .tile { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; min-height: 44px; }
 .dashboard .tile .tile-value { display: block; font-size: 1.75rem; font-weight: 700; }
 .dashboard .tile .tile-label { color: var(--muted); }
-.dashboard .donut-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; margin: 0.75rem 0; }
+.dashboard .donut-card { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; margin: 0.75rem 0; }
 .dashboard .donut-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
 .donut-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .donut { width: 160px; height: 160px; flex: none; }
@@ -11,7 +11,7 @@
 .donut-total { font-size: 8px; font-weight: 700; fill: currentColor; }
 .dashboard .legend { list-style: none; margin: 0; padding: 0; }
 .dashboard .legend li { display: flex; align-items: center; gap: 0.5rem; min-height: 32px; }
-.dashboard .swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.dashboard .swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; }
 .donut-slice.tone-good { stroke: var(--good); }
 .donut-slice.tone-accent { stroke: var(--accent); }
 .donut-slice.tone-muted { stroke: var(--muted); }
@@ -21,11 +21,11 @@
 .dashboard .swatch.tone-muted { background: var(--muted); }
 .dashboard .swatch.tone-bad { background: var(--bad); }
 
-.dashboard .coll-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; margin: 0.75rem 0; }
+.dashboard .coll-card { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; margin: 0.75rem 0; }
 .dashboard .coll-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
 .dashboard .year-rows { list-style: none; margin: 0; padding: 0; }
 .dashboard .year-row { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.25rem 0.75rem; align-items: center; padding: 0.35rem 0; }
-.dashboard .year-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.dashboard .year-bar { display: flex; height: 14px; border-radius: var(--r-ctl); overflow: hidden; background: var(--line); }
 .dashboard .year-paid { background: var(--good); }
 .dashboard .year-unpaid { background: var(--bad); }
 .dashboard .year-text { grid-column: 2; font-size: 0.9rem; }
