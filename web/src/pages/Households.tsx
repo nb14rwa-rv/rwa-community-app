@@ -55,7 +55,7 @@ export default function Households() {
       )}
 
       {status === 'ready' && results.length > 0 && (
-        <ul className="card-grid plain">
+        <ul className="card-grid">
           {results.map((c) => {
             const roads = roadsLine(c)
             return (
