@@ -6,8 +6,12 @@
 // ('manual_user' means typed in by the resident: origin user_supplied; anything else: roll_pdf).
 // Output (in outDir, which is git-ignored): voter-ids.sql, one transaction. Never commit it.
 // Errors name the row (spreadsheet numbering: header is row 1) and column, never the voter ID.
-// Run seed.sql first, then this file, as a role that bypasses RLS (the Supabase SQL editor does).
-// It fails loudly, loading nothing, if a serial matches no person or an email has no auth.users row.
+// Prerequisites, all checked inside the SQL (it raises and loads nothing otherwise):
+//   - seed.sql has been run first (every serial must match a person);
+//   - run as an RLS-bypassing role (the Supabase SQL editor does);
+//   - both managers have signed in once (an auth.users row) AND are approved, in-term,
+//     non-auditor committee admins (same test as is_admin(), which has_capability() requires).
+// Do not paste database error output into chat: a unique violation can echo a voter ID.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseCsv, q } from './csv-util.mjs';
@@ -59,6 +63,8 @@ const sql = [
   `  select id into u1 from auth.users where lower(email) = ${q(e1)};`,
   `  select id into u2 from auth.users where lower(email) = ${q(e2)};`,
   "  if u1 is null or u2 is null then raise exception 'a manager email has no auth.users row (they must sign in once first)'; end if;",
+  '  if not exists (select 1 from committee_roles where user_id = u1 and approved_by is not null and current_date between term_start and term_end and role <> \'auditor\') then raise exception \'manager 1 is not an approved, in-term, non-auditor committee admin\'; end if;',
+  '  if not exists (select 1 from committee_roles where user_id = u2 and approved_by is not null and current_date between term_start and term_end and role <> \'auditor\') then raise exception \'manager 2 is not an approved, in-term, non-auditor committee admin\'; end if;',
   '  insert into admin_capabilities (user_id, capability, proposed_by, approved_by, approved_at) values',
   "    (u1, 'voter_ids', null, u2, now()),",
   "    (u2, 'voter_ids', null, u1, now());",

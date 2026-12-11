@@ -6,7 +6,7 @@ It covers the house register, resident onboarding and verification, membership f
 
 - Frontend: React and Vite, installable as a PWA
 - Backend: Supabase (Postgres, auth, row-level security)
-- Login: Google sign-in, plus a per-house invite code to claim a house
+- Login: Google sign-in, then a voter-ID link to your entry on the voters' roll (committee approval is the fallback). The invite-code claim still exists in the database, but the seed no longer creates codes, so until the linking work lands the existing claim screen cannot onboard residents.
 
 **Never commit resident data or secrets to this repository.** Seed files with resident data stay on the maintainer's machine.
 
@@ -27,9 +27,11 @@ Licence: MIT
 
 ### 2. Seed data (maintainer's machine only)
 ```sh
-node scripts/build-seed.mjs path/to/houses.csv path/to/people.csv seed-data
+python scripts/export-roll.py <roll.xlsx> seed-data
+python scripts/export-sites.py <site_list.xlsx> seed-data
+node scripts/build-seed.mjs seed-data/houses.csv seed-data/people.csv seed-data/sites.csv
 ```
-This writes `seed-data/seed.sql`, which you run once in the SQL editor. It also writes `seed-data/invite-codes.csv`. The secretary sends each house its code privately, never in the WhatsApp group. `seed-data/` is git-ignored. Keep it that way.
+This writes `seed-data/seed.sql`, which you run once in the SQL editor, and a counts-only `seed-data/seed-report.txt`. The seed creates no invite codes. `seed-data/` is git-ignored. Keep it that way.
 
 ### 3. Web app
 ```sh

@@ -17,7 +17,7 @@ if (!housesPath || !peoplePath || !sitesPath) {
   process.exit(1);
 }
 
-const n = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? 'null' : String(Number(v)));
+const n = (v) => (v == null || String(v).trim() === '' || Number.isNaN(Number(v)) ? 'null' : String(Number(v)));
 const read = (p) => parseCsv(readFileSync(p, 'utf8'));
 
 const houses = read(housesPath);

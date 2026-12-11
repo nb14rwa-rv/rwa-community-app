@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { similarity, normalizeName, sameName } from './name-match.mjs';
@@ -161,4 +161,15 @@ test('other Yes values are reported, whitespace is trimmed', () => {
   assert.deepEqual(reportHouses('memberships not recorded, other Yes values'), ['20']);
   assert.deepEqual(headFor('22'), { seed: 'roll-28', source: 'registered_member' });
   assert.equal(count(/^insert into rwa_memberships .* 'LM'/gm), 3);
+});
+
+test('whitespace-only numeric value becomes null, not 0', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seedws-'));
+  const peopleCsv = join(dir, 'people.csv');
+  writeFileSync(peopleCsv, 'House No,Plot No,Name,Age,Gender,Relation,Relative name,Source,Roll Sl,RWA member?,Address as printed,Count? (Y/N),Flags\n10,,Test Person,   ,F,,,Voter roll (Part 342),9001,,,Y,\n');
+  execFileSync('node', [script, fx('houses.csv'), peopleCsv, fx('sites.csv'), dir], { encoding: 'utf8' });
+  const out = readFileSync(join(dir, 'seed.sql'), 'utf8');
+  const m = out.match(/^insert into people \(seed_id, house_no, full_name, age,.*values \('roll-9001', '10', 'Test Person', (\w+),/m);
+  assert.ok(m, 'person insert found');
+  assert.equal(m[1], 'null');
 });

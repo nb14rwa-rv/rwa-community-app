@@ -47,7 +47,7 @@ test('success: rows, origin mapping, one transaction', () => {
   assert.match(r.sql, /insert into person_identifiers/);
   assert.match(r.sql, /insert into admin_capabilities/);
   assert.match(r.sql, /'voter_ids'/);
-  assert.ok(!/log_action|audit/i.test(r.sql));
+  assert.ok(!/log_action|audit_log|into audit/i.test(r.sql));
   assert.ok(!r.stdout.includes('ZZZ000'), 'ids not printed on success either');
 });
 
@@ -111,4 +111,17 @@ test('lower case id with spaces is normalised, not rejected', () => {
   const r = run(csvWith(['1,9001, aaa 1111111 ,ok,,1,1,serial']));
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.sql, /'AAA1111111'/);
+});
+
+test('bootstrap also requires both managers to be approved in-term non-auditor admins', () => {
+  const { sql } = run(fixture);
+  for (const k of [1, 2]) {
+    const re = new RegExp(`from committee_roles where user_id = u${k} and approved_by is not null and current_date between term_start and term_end and role <> 'auditor'[^;]*manager ${k} is not an approved`);
+    assert.match(sql, re);
+  }
+  const msgs = [...sql.matchAll(/raise exception '([^']*)'/g)].map((m) => m[1]);
+  assert.ok(msgs.length >= 4);
+  for (const m of msgs) {
+    assert.ok(!/@/.test(m) && !/[A-Z]{3}\d{7}/.test(m), 'raise text has no email or id');
+  }
 });
