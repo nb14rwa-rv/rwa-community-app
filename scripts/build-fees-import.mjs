@@ -6,9 +6,13 @@ import { join } from 'node:path';
 import { parseCsv } from './csv-util.mjs';
 import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql } from './fees-lib.mjs';
 
-const [regPath, memPath, outDir = 'seed-data'] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const doorFallback = argv.includes('--door-fallback');
+const excludeArg = argv.find((a) => a.startsWith('--exclude-door-fallback='));
+const excludedDoors = new Set(excludeArg ? excludeArg.split('=')[1].split(',').map((d) => d.trim()).filter(Boolean) : []);
+const [regPath, memPath, outDir = 'seed-data'] = argv.filter((a) => !a.startsWith('--'));
 if (!regPath || !memPath) {
-  console.error('usage: node scripts/build-fees-import.mjs <fees-register.csv> <memberships.csv> [outDir]');
+  console.error('usage: node scripts/build-fees-import.mjs <fees-register.csv> <memberships.csv> [outDir] [--door-fallback] [--exclude-door-fallback=h1,h2]');
   process.exit(1);
 }
 const register = parseCsv(readFileSync(regPath, 'utf8'));
@@ -18,7 +22,21 @@ const items = [], unmatched = [];
 const usedPersons = new Set();
 const perYear = Object.fromEntries(CHARGE_YEARS.map((y) => [y, 0]));
 const n = { noPlan: 0, receipts: 0, paidNoReceipt: 0, unpaid: 0, unknownYears: 0, unmatched: 0, ambiguous: 0, duplicate: 0, noType: 0 };
+const noneRows = [], fallbackPairs = [];
 const csvq = (v) => (/[",\n\r]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+
+function importRow(row, cells, plan, personId) {
+  for (const year of plan.years) {
+    const c = parseCell(cells[year]);
+    let receipt = null;
+    if (c.kind === 'receipt') { receipt = { no: c.no, date: c.date }; n.receipts++; }
+    else if (c.kind === 'paid_no_receipt') { n.paidNoReceipt++; unmatched.push([row.house_no, row.name, 'paid_no_receipt', year, cells[year].trim()]); continue; }
+    else if (c.kind === 'unknown') { n.unknownYears++; continue; }
+    else if (c.kind === 'unpaid' || c.kind === 'blank') n.unpaid++;
+    perYear[year]++;
+    items.push({ person_id: personId, house_no: row.house_no, payerKind: plan.payerKind, year, receipt });
+  }
+}
 
 for (const row of register) {
   const cells = Object.fromEntries(YEARS.map((y) => [y, row[`y${y}`] ?? '']));
@@ -46,27 +64,36 @@ for (const row of register) {
   if (m.status !== 'matched') {
     n[m.status === 'none' ? 'unmatched' : 'ambiguous']++;
     unmatched.push([row.house_no, row.name, m.status, '', '']);
+    if (m.status === 'none') noneRows.push({ row, cells, plan, idx: unmatched.length - 1 });
     continue;
   }
   usedPersons.add(m.person_id);
-  for (const year of plan.years) {
-    const c = parseCell(cells[year]);
-    let receipt = null;
-    if (c.kind === 'receipt') { receipt = { no: c.no, date: c.date }; n.receipts++; }
-    else if (c.kind === 'paid_no_receipt') { n.paidNoReceipt++; unmatched.push([row.house_no, row.name, 'paid_no_receipt', year, cells[year].trim()]); continue; }
-    else if (c.kind === 'unknown') { n.unknownYears++; continue; }
-    else if (c.kind === 'unpaid' || c.kind === 'blank') n.unpaid++;
-    perYear[year]++;
-    items.push({ person_id: m.person_id, house_no: row.house_no, payerKind: plan.payerKind, year, receipt });
+  importRow(row, cells, plan, m.person_id);
+}
+// Pass 2 (opt-in): pair a lone unmatched register row with the lone unused membership at the same door.
+if (doorFallback) {
+  const byDoor = new Map();
+  for (const r of noneRows) byDoor.set(r.row.house_no, [...(byDoor.get(r.row.house_no) ?? []), r]);
+  for (const [door, rows] of byDoor) {
+    if (rows.length !== 1 || excludedDoors.has(door)) continue;
+    const free = memberships.filter((m) => m.house_no === door && !usedPersons.has(m.person_id));
+    if (free.length !== 1) continue;
+    const { row, cells, plan, idx } = rows[0];
+    usedPersons.add(free[0].person_id);
+    unmatched[idx] = null;
+    n.unmatched--;
+    importRow(row, cells, plan, free[0].person_id);
+    fallbackPairs.push([row.house_no, row.name, free[0].full_name, row.m_type, CHARGE_YEARS.filter((y) => parseCell(cells[y]).kind !== 'blank').length]);
   }
 }
+
 // Years whose cell is 'Paid' without a receipt or unreadable get no charge at all (left out for review, listed in fees-unmatched.csv), so a resident never sees Unpaid for a year the register marks paid.
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'fees-import.sql'), buildImportSql(items));
 writeFileSync(
   join(outDir, 'fees-unmatched.csv'),
-  ['house_no,name,reason,year,raw', ...unmatched.map((r) => r.map(csvq).join(','))].join('\n') + '\n',
+  ['house_no,name,reason,year,raw', ...unmatched.filter(Boolean).map((r) => r.map(csvq).join(','))].join('\n') + '\n',
 );
 const report = [
   `rows read: ${register.length}`,
@@ -81,6 +108,13 @@ const report = [
   `duplicate_person: ${n.duplicate}`,
   `unmatched: ${n.unmatched}`,
   `ambiguous: ${n.ambiguous}`,
+  ...(doorFallback ? [`door_fallback: ${fallbackPairs.length}`] : []),
 ].join('\n') + '\n';
+if (doorFallback) {
+  writeFileSync(
+    join(outDir, 'fees-door-fallback-review.csv'),
+    ['house_no,register_name,member_name,m_type,years_with_entries', ...fallbackPairs.map((r) => r.map(csvq).join(','))].join('\n') + '\n',
+  );
+}
 writeFileSync(join(outDir, 'fees-import-report.txt'), report);
 console.log(report);

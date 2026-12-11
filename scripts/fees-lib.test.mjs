@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql } from './fees-lib.mjs';
@@ -118,15 +118,15 @@ test('chargePlan is case-insensitive', () => {
   assert.equal(chargePlan({ m_type: 'LM', status: 'v', cells }), null);
 });
 
-function runBuilder(registerRows, memberRows) {
+function runBuilder(registerRows, memberRows, flags = []) {
   const dir = mkdtempSync(join(tmpdir(), 'fees-x-'));
   const hdr = 'house_no,name,m_type,status,' + YEARS.map((y) => `y${y}`).join(',');
   const reg = [hdr, ...registerRows.map(([h, n, m, s, c]) => [h, n, m, s, ...YEARS.map((y) => c[y] ?? '')].join(','))].join('\n') + '\n';
   const mem = 'house_no,person_id,full_name\n' + memberRows.join('\n') + '\n';
   writeFileSync(join(dir, 'r.csv'), reg);
   writeFileSync(join(dir, 'm.csv'), mem);
-  execFileSync('node', [path('build-fees-import.mjs'), join(dir, 'r.csv'), join(dir, 'm.csv'), dir], { encoding: 'utf8' });
-  return { report: readFileSync(join(dir, 'fees-import-report.txt'), 'utf8').split('\n'), sql: readFileSync(join(dir, 'fees-import.sql'), 'utf8'), unmatched: readFileSync(join(dir, 'fees-unmatched.csv'), 'utf8') };
+  execFileSync('node', [path('build-fees-import.mjs'), join(dir, 'r.csv'), join(dir, 'm.csv'), dir, ...flags], { encoding: 'utf8' });
+  return { report: readFileSync(join(dir, 'fees-import-report.txt'), 'utf8').split('\n'), sql: readFileSync(join(dir, 'fees-import.sql'), 'utf8'), unmatched: readFileSync(join(dir, 'fees-unmatched.csv'), 'utf8'), review: existsSync(join(dir, 'fees-door-fallback-review.csv')) ? readFileSync(join(dir, 'fees-door-fallback-review.csv'), 'utf8') : null };
 }
 
 test('second row matching an already used person goes to duplicate_person', () => {
@@ -169,4 +169,66 @@ test('rows with entries but no valid member type are listed and counted', () => 
   assert.ok(!r.unmatched.includes('7/B'));
   assert.ok(!r.unmatched.includes('7/C'));
   assert.ok(r.report.includes('no valid member type: 1'));
+});
+
+// ---- door-level fallback
+const P = (n) => `11111111-1111-4111-8111-1111111112${String(n).padStart(2, '0')}`;
+const FB = '--door-fallback';
+test('door fallback pairs a lone row with a lone unused membership', () => {
+  const reg = [['8/A', 'Anantha Prasad', 'LM', 'O', { 2025: '9/010125', 2026: 'NP' }]];
+  const mem = [`8/A,${P(1)},Zed Quark`];
+  const off = runBuilder(reg, mem);
+  assert.equal(off.review, null);
+  assert.ok(off.unmatched.includes('8/A,Anantha Prasad,none'));
+  assert.ok(!off.report.some((l) => l.startsWith('door_fallback')));
+  const on = runBuilder(reg, mem, [FB]);
+  assert.ok(on.report.includes('door_fallback: 1'));
+  assert.ok(on.report.includes('unmatched: 0'));
+  assert.ok(on.report.includes('charges total: 2'));
+  assert.ok(on.sql.includes(P(1)));
+  assert.ok(!on.unmatched.includes('8/A,Anantha Prasad,none'));
+  assert.equal(on.review, 'house_no,register_name,member_name,m_type,years_with_entries\n8/A,Anantha Prasad,Zed Quark,LM,2\n');
+  assert.equal((on.sql.match(/insert into fee_charges/g) || []).length, 2);
+});
+test('door fallback does not pair with several rows or several free members', () => {
+  const two = runBuilder([['8/B', 'Aa Bb', 'LM', 'O', { 2026: 'NP' }], ['8/B', 'Cc Dd', 'AM', 'O', { 2026: 'NP' }]], [`8/B,${P(2)},Zed Quark`], [FB]);
+  assert.ok(two.report.includes('door_fallback: 0'));
+  assert.ok(two.report.includes('unmatched: 2'));
+  const mems = runBuilder([['8/C', 'Aa Bb', 'LM', 'O', { 2026: 'NP' }]], [`8/C,${P(3)},Zed Quark`, `8/C,${P(4)},Yan Quark`], [FB]);
+  assert.ok(mems.report.includes('door_fallback: 0'));
+  assert.ok(mems.report.includes('unmatched: 1'));
+  assert.equal(mems.review, 'house_no,register_name,member_name,m_type,years_with_entries\n');
+});
+test('door fallback ignores memberships already used by a name match, and absent doors', () => {
+  const r = runBuilder(
+    [['8/D', 'Mala Iyer', 'LM', 'O', { 2026: 'NP' }], ['8/D', 'Qq Ww', 'AM', 'O', { 2026: 'NP' }], ['8/E', 'Ee Rr', 'LM', 'O', { 2026: 'NP' }]],
+    [`8/D,${P(5)},Mala Iyer`], [FB]);
+  assert.ok(r.report.includes('door_fallback: 0'));
+  assert.ok(r.report.includes('unmatched: 2'));
+  assert.ok(r.report.includes('charges total: 1'));
+});
+test('door fallback never overrides ambiguous', () => {
+  const r = runBuilder([['8/F', 'Ravi K', 'LM', 'O', { 2026: 'NP' }]], [`8/F,${P(6)},Ravi K`, `8/F,${P(7)},Ravi M`], [FB]);
+  assert.ok(r.report.includes('ambiguous: 1'));
+  assert.ok(r.report.includes('door_fallback: 0'));
+});
+test('excluded door stays unmatched', () => {
+  const reg = [['8/G', 'Aa Bb', 'LM', 'O', { 2026: 'NP' }], ['8/H', 'Cc Dd', 'LM', 'O', { 2026: 'NP' }]];
+  const mem = [`8/G,${P(8)},Zed Quark`, `8/H,${P(9)},Yan Quark`];
+  const r = runBuilder(reg, mem, [FB, '--exclude-door-fallback=8/G,9/Z']);
+  assert.ok(r.report.includes('door_fallback: 1'));
+  assert.ok(r.report.includes('unmatched: 1'));
+  assert.ok(r.unmatched.includes('8/G,Aa Bb,none'));
+  assert.ok(!r.sql.includes(P(8)));
+  assert.ok(r.review.includes('8/H,Cc Dd,Yan Quark'));
+});
+test('flag off output equals output without flag handling; fixtures unchanged', () => {
+  const reg = [['8/A', 'Anantha Prasad', 'LM', 'O', { 2026: 'NP' }], ['8/B', "O'Neil X", 'LM', 'O', { 2026: '1/010126' }]];
+  const mem = [`8/A,${P(1)},Zed Quark`, `8/B,${P(2)},O'Neil X`];
+  const a = runBuilder(reg, mem), b = runBuilder(reg, mem, ['--exclude-door-fallback=8/A']);
+  assert.equal(a.sql, b.sql);
+  assert.equal(a.unmatched, b.unmatched);
+  assert.deepEqual(a.report, b.report);
+  const on = runBuilder(reg, mem, [FB]);
+  assert.ok(on.sql.includes("'1'") && on.sql.includes(P(1)));
 });
