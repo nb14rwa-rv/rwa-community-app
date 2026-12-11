@@ -1,0 +1,22 @@
+.dashboard .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; min-height: 44px; }
+.tile .tile-value { display: block; font-size: 1.75rem; font-weight: 700; }
+.tile .tile-label { color: var(--muted); }
+.donut-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; margin: 0.75rem 0; }
+.donut-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+.donut-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.donut { width: 160px; height: 160px; flex: none; }
+.donut-track { fill: none; stroke: var(--line); stroke-width: 6; }
+.donut-slice { fill: none; stroke-width: 6; }
+.donut-total { font-size: 8px; font-weight: 700; fill: currentColor; }
+.legend { list-style: none; margin: 0; padding: 0; }
+.legend li { display: flex; align-items: center; gap: 0.5rem; min-height: 32px; }
+.swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.donut-slice.tone-good { stroke: var(--good); }
+.donut-slice.tone-accent { stroke: var(--accent); }
+.donut-slice.tone-muted { stroke: var(--muted); }
+.donut-slice.tone-bad { stroke: var(--bad); }
+.swatch.tone-good { background: var(--good); }
+.swatch.tone-accent { background: var(--accent); }
+.swatch.tone-muted { background: var(--muted); }
+.swatch.tone-bad { background: var(--bad); }

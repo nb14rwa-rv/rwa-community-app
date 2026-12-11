@@ -14,6 +14,9 @@ const files = [
   'src/lib/useHouseholdFees.ts',
   'src/lib/fees.ts',
   'src/lib/dashboard.ts',
+  'src/lib/useDashboard.ts',
+  'src/pages/Dashboard.tsx',
+  'src/pages/DonutChart.tsx',
 ]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 

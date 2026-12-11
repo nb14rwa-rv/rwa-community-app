@@ -7,6 +7,7 @@ import Home from './pages/Home'
 import Households from './pages/Households'
 import HouseholdDetail from './pages/HouseholdDetail'
 import Directory from './pages/Directory'
+import Dashboard from './pages/Dashboard'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
 
@@ -37,6 +38,7 @@ function Signed() {
           {(verified || me.isAdmin) && <NavLink to="/" end>Households</NavLink>}
           {verified && <NavLink to="/me">My household</NavLink>}
           {(verified || me.isAdmin) && <NavLink to="/directory">Directory</NavLink>}
+          {me.isAdmin && <NavLink to="/dashboard">Dashboard</NavLink>}
           {me.isAdmin && <NavLink to="/admin">Admin</NavLink>}
           <NavLink to="/privacy">Privacy</NavLink>
           <button className="link" onClick={() => supabase.auth.signOut()}>Sign out</button>
@@ -48,6 +50,7 @@ function Signed() {
           <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail /> : <Navigate to="/" />} />
           <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
+          <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
