@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql } from './fees-lib.mjs';
+
+const path = (f) => new URL(`./${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+
+test('year constants', () => {
+  assert.deepEqual(YEARS, [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]);
+  assert.deepEqual(CHARGE_YEARS, [2021, 2022, 2023, 2024, 2025, 2026]);
+});
+
+test('parseCell', () => {
+  assert.deepEqual(parseCell('173/240121'), { kind: 'receipt', no: '173', date: '2021-01-24' });
+  assert.deepEqual(parseCell('(134/271219)'), { kind: 'receipt', no: '134', date: '2019-12-27' });
+  assert.deepEqual(parseCell('12/3-4-2022'), { kind: 'receipt', no: '12', date: '2022-04-03' });
+  assert.deepEqual(parseCell('7/3.4.22'), { kind: 'receipt', no: '7', date: '2022-04-03' });
+  assert.equal(parseCell('NP').kind, 'unpaid');
+  assert.equal(parseCell(' pending ').kind, 'unpaid');
+  assert.equal(parseCell('Paid').kind, 'paid_no_receipt');
+  for (const b of ['', null, undefined, '  ']) assert.equal(parseCell(b).kind, 'blank');
+  assert.deepEqual(parseCell('434/2802224'), { kind: 'unknown', raw: '434/2802224' });
+  assert.deepEqual(parseCell('12/300225'), { kind: 'unknown', raw: '12/300225' });
+  assert.equal(parseCell('hello').kind, 'unknown');
+});
+
+test('chargePlan', () => {
+  const cells = (o) => o;
+  assert.deepEqual(chargePlan({ m_type: 'LM', status: 'O', cells: cells({ 2017: 'Paid' }) }), { payerKind: 'O', years: [2021, 2022, 2023, 2024, 2025, 2026] });
+  assert.deepEqual(chargePlan({ m_type: 'AM', status: 'O', cells: cells({ 2024: 'NP' }) }), { payerKind: 'T', years: [2024, 2025, 2026] });
+  assert.equal(chargePlan({ m_type: 'LM', status: 'O', cells: {} }), null);
+  assert.equal(chargePlan({ m_type: 'LM', status: 'V', cells: { 2021: 'NP' } }), null);
+  assert.equal(chargePlan({ m_type: '', status: 'O', cells: { 2021: 'NP' } }), null);
+});
+
+const M = (house_no, person_id, full_name) => ({ house_no, person_id, full_name });
+test('matchMembership', () => {
+  const ms = [M('1/A', 'p1', 'Ravi Kumar'), M('2/B', 'p2', 'Ravi Kumar'), M('2/B', 'p3', 'Ravi Kumar'), M('3/C', 'p4', 'Dayananda K.M')];
+  assert.deepEqual(matchMembership('1/A', 'Ravi Kumar', ms), { status: 'matched', person_id: 'p1' });
+  assert.deepEqual(matchMembership('9/Z', 'Ravi Kumar', ms), { status: 'none' });
+  assert.deepEqual(matchMembership('2/B', 'Ravi Kumar', ms), { status: 'ambiguous' });
+  assert.equal(matchMembership('3/C', 'Dayananda K M', ms).person_id, 'p4');
+});
+
+const id = '11111111-1111-4111-8111-111111111101';
+const rcpt = { person_id: id, house_no: '11/A', payerKind: 'O', year: 2021, receipt: { no: '101', date: '2021-01-15' } };
+const none = { person_id: id, house_no: '11/A', payerKind: 'O', year: 2022, receipt: null };
+
+test('buildImportSql', () => {
+  const sql = buildImportSql([rcpt, none]);
+  assert.ok(sql.startsWith('begin;'));
+  assert.ok(sql.trimEnd().endsWith('commit;'));
+  assert.ok(sql.includes("'legacy_receipt'"));
+  assert.ok(sql.includes('not exists (select 1 from payments where charge_id = fc.id'));
+  assert.ok(sql.includes('on conflict (person_id, fee_type, year) do nothing'));
+  assert.equal((sql.match(/insert into payments/g) || []).length, 1);
+  assert.equal((buildImportSql([none]).match(/insert into payments/g) || []).length, 0);
+  assert.equal(buildImportSql([rcpt, none]), sql);
+  const esc = buildImportSql([{ ...rcpt, receipt: { no: "1'2", date: '2021-01-15' }, house_no: "O'1" }]);
+  assert.ok(esc.includes("'1''2'"));
+  assert.ok(esc.includes("'O''1'"));
+});
+
+test('buildImportSql rejects bad ids and years', () => {
+  assert.throws(() => buildImportSql([{ ...none, person_id: "x'; drop table people;--" }]));
+  assert.throws(() => buildImportSql([{ ...none, year: '2021; drop' }]));
+  assert.throws(() => buildImportSql([{ ...none, payerKind: 'X' }]));
+});
+
+// Hand-computed expectations for fixtures/fees-register.csv + fees-memberships.csv:
+// 8 rows read; 3 have no charge plan (14/D vacant, 15/E no entries, 18/H no type); 16/F has no membership (1 unmatched);
+// matched charges per year: 2021:2 2022:2 2023:2 2024:3 2025:3 2026:4 = 16
+// receipts 6, paid without receipt 1, unpaid 8, unknown cells 1 (13/C 2021, charged without payment)
+test('build-fees-import on fixtures', () => {
+  const out = mkdtempSync(join(tmpdir(), 'fees-'));
+  execFileSync('node', [path('build-fees-import.mjs'), path('fixtures/fees-register.csv'), path('fixtures/fees-memberships.csv'), out], { encoding: 'utf8' });
+  const report = readFileSync(join(out, 'fees-import-report.txt'), 'utf8');
+  const sql = readFileSync(join(out, 'fees-import.sql'), 'utf8');
+  const unmatched = readFileSync(join(out, 'fees-unmatched.csv'), 'utf8');
+  const has = (l) => assert.ok(report.split('\n').includes(l), `missing "${l}" in:\n${report}`);
+  has('rows read: 8');
+  has('rows without charge plan: 3');
+  has('charges 2021: 2'); has('charges 2022: 2'); has('charges 2023: 2');
+  has('charges 2024: 3'); has('charges 2025: 3'); has('charges 2026: 4');
+  has('charges total: 16');
+  has('receipts: 6'); has('paid without receipt: 1'); has('unpaid: 8'); has('unknown cells: 1');
+  has('unmatched: 1'); has('ambiguous: 0');
+  assert.equal((sql.match(/insert into payments/g) || []).length, 6);
+  assert.equal((sql.match(/insert into fee_charges/g) || []).length, 16);
+  assert.ok(unmatched.includes('16/F'));
+  assert.ok(unmatched.includes('434/2802224'));
+  assert.ok(!/Anand|Bhavana/.test(report));
+});
