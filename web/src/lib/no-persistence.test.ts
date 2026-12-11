@@ -19,6 +19,8 @@ const files = [
   'src/pages/DonutChart.tsx',
   'src/pages/CollectionsTab.tsx',
   'src/lib/contrast.ts',
+  'src/components/iconData.ts',
+  'src/components/Icon.tsx',
 ]
 const banned = ['localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'voter']
 
