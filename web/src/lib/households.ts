@@ -1,0 +1,81 @@
+export type Card = {
+  house_no: string
+  main_road: string | null
+  cross_road: string | null
+  head_name: string | null
+  listed: boolean
+  names: string[]
+  phones: string[]
+}
+
+export type Member = {
+  person_id: string
+  full_name: string
+  is_head: boolean
+  confirmed: boolean
+  age: number | null
+  gender: string | null
+  relative_type: string | null
+  relative_name: string | null
+  phones: string[]
+}
+
+const CHUNK = /\d+|\D+/g
+
+/** Natural door order: 9, 10, 13, 13/1A, 91, 91/1, 227/228. */
+export function compareDoors(a: string, b: string): number {
+  const x = a.match(CHUNK) ?? []
+  const y = b.match(CHUNK) ?? []
+  const n = Math.min(x.length, y.length)
+  for (let i = 0; i < n; i++) {
+    const p = x[i]
+    const q = y[i]
+    const pNum = /^\d/.test(p)
+    const qNum = /^\d/.test(q)
+    if (pNum && qNum) {
+      const d = Number(p) - Number(q)
+      if (d !== 0) return d
+    } else if (pNum !== qNum) {
+      return pNum ? -1 : 1
+    } else {
+      const c = p.toLowerCase().localeCompare(q.toLowerCase())
+      if (c !== 0) return c
+    }
+  }
+  return x.length - y.length
+}
+
+export function normaliseDoor(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, '').replace(/-/g, '/')
+}
+
+export function roadsLine(card: Card): string {
+  return [card.main_road, card.cross_road]
+    .filter((r): r is string => !!r && r.trim() !== '')
+    .join(' · ')
+}
+
+function nameMatches(name: string, tokens: string[]): boolean {
+  const words = name.toLowerCase().split(/\s+/).filter(Boolean)
+  return tokens.every((t) => words.some((w) => w.startsWith(t)))
+}
+
+export function searchCards(cards: Card[], query: string): Card[] {
+  const q = query.trim()
+  let out: Card[]
+  if (q === '') {
+    out = cards.filter((c) => c.listed)
+  } else {
+    const door = normaliseDoor(q)
+    const tokens = q.toLowerCase().split(/\s+/).filter(Boolean)
+    const digits = q.replace(/\D/g, '')
+    const byPhone = digits.length >= 4
+    out = cards.filter((c) => {
+      if (normaliseDoor(c.house_no).startsWith(door)) return true
+      const entries = c.head_name ? [...c.names, c.head_name] : c.names
+      if (entries.some((e) => nameMatches(e, tokens))) return true
+      return byPhone && c.phones.some((p) => p.replace(/\D/g, '').includes(digits))
+    })
+  }
+  return out.slice().sort((a, b) => compareDoors(a.house_no, b.house_no))
+}
