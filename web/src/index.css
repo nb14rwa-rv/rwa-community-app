@@ -65,8 +65,11 @@ main.wide { max-width: 1100px; }
 .house-head, .house-roads { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; min-width: 0; }
 .house-head .icon, .house-roads .icon { align-self: flex-start; margin-top: 4px; }
 .house-chevron { color: var(--muted); }
-.house-card.skeleton { min-height: 64px; background: linear-gradient(90deg, #e6ecf2, #f4f8fc, #e6ecf2); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
-@keyframes shimmer { to { background-position: -200% 0; } }
+.house-card.skeleton { min-height: 64px; background: #e6ecf2; }
+/* Skeleton shimmer: a highlight sweeping via transform (compositor only, no repaint). */
+.house-card.skeleton, .member-card.skeleton { position: relative; overflow: hidden; }
+.house-card.skeleton::after, .member-card.skeleton::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: translateX(-100%); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
 @media (min-width: 600px) { .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
@@ -86,7 +89,7 @@ main.wide { max-width: 1100px; }
 .seg-tab[aria-selected="true"] { color: var(--accent); font-weight: 600; }
 .member-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 12px; }
 .member-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; font-size: 16px; overflow-wrap: anywhere; }
-.member-card.skeleton { min-height: 72px; background: linear-gradient(90deg, #e6ecf2, #f4f8fc, #e6ecf2); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+.member-card.skeleton { min-height: 72px; background: #e6ecf2; }
 .member-name .tag { font-size: 14px; }
 .head-tag { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
 .phone-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); }
