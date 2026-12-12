@@ -1,8 +1,22 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'node:child_process'
+
+// "7822b8d" or "7822b8d+" (uncommitted changes) plus the build date, shown in the footer so anyone can see which
+// version they are running. Falls back to "dev" outside a git checkout.
+function appVersion(): string {
+  try {
+    const run = (c: string) => execSync(c, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+    const dirty = run('git status --porcelain --untracked-files=no') ? '+' : ''
+    return `${run('git rev-parse --short HEAD')}${dirty} · ${new Date().toISOString().slice(0, 10)}`
+  } catch {
+    return 'dev'
+  }
+}
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
     VitePWA({

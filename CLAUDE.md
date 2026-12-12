@@ -32,6 +32,7 @@ This repo is the RWA community app for Nagarabhavi 2nd Stage 14th Block. Vinay i
 
 ## Commands
 - Web: `cd web && npm install && npm run dev` (needs `web/.env.local`, see `.env.example`). `npm run build`, `npm run lint`, `cd web && npm test` (node:test on `web/src/lib/*.test.ts`).
+- Deploy: from `main` after merging, `node scripts/deploy.mjs` (or `cd web && npm run deploy`). It refuses unless on main, clean, equal to origin/main, tests and build pass, and wrangler is the RWA account; then it deploys to `nb14-rwa` and confirms the live site serves the new build. `--check` runs the checks only. Installed copies update themselves (see `web/src/lib/updates.ts`).
 - DB test: `bash scripts/db-test.sh` (scratch Postgres in Docker, all migrations, both RLS tests; `--keep` skips the RLS tests and leaves the migrated container running). See `supabase/tests/README.md`.
 - Seed: `python scripts/export-roll.py <roll.xlsx> seed-data`, `python scripts/export-sites.py <site_list.xlsx> seed-data`, then `node scripts/build-seed.mjs seed-data/houses.csv seed-data/people.csv seed-data/sites.csv` (writes `seed.sql` and a counts-only `seed-report.txt`; no invite codes). Tests: `node --test scripts/*.test.mjs`.
 - Fee register import: `python scripts/export-fees-register.py <site_wise_list.xlsx> seed-data`, then `node scripts/build-fees-import.mjs seed-data/fees-register.csv seed-data/memberships.csv` (writes a gitignored SQL import and a counts-only report).

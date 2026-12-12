@@ -7,9 +7,11 @@ import { getTurnstileToken, type TurnstileRun } from '../lib/turnstile'
 import { isLinked, joinStep } from '../lib/joinFlow'
 import { Icon } from '../components/Icon'
 import RequestInvite from '../components/RequestInvite'
+import { detectPlatform } from '../lib/pwa'
 
 const INVALID = 'This link is no longer valid. Ask the committee for a new one.'
 const NO_TOKEN = 'Open the link from your WhatsApp message again.'
+const onIphone = typeof navigator !== 'undefined' && detectPlatform(navigator.userAgent, navigator.platform, navigator.maxTouchPoints).os === 'ios'
 const siteKey = ((import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? '').trim()
 
 type Preview = { first_name: string; surname_initial: string; house_no: string }
@@ -178,6 +180,7 @@ export default function Join() {
                   <Icon name="phone" size={20} />{busy ? 'Checking…' : 'Just this phone'}
                 </button>
                 <p className="join-hint">No account needed. You stay signed in on this phone only.</p>
+                {onIphone && <p className="join-hint">Planning to add the app to your home screen? Choose Google instead, because an iPhone home-screen app does not share this sign-in.</p>}
               </>
             ) : (
               <p className="join-hint">“Just this phone” sign-in is not available right now.</p>

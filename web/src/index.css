@@ -143,3 +143,18 @@ main.wide { max-width: 1100px; }
 .captcha-slot:empty { margin: 0; }
 .request-invite { display: grid; gap: 12px; text-align: left; }
 .request-invite p { margin: 0; }
+
+/* Install help and update stamp */
+.install-help { text-align: left; max-width: 360px; margin: 12px auto 0; }
+.install-help h2 { margin: 0 0 4px; text-align: center; }
+.install-for { margin: 0 0 12px; text-align: center; font-size: 0.85rem; }
+.install-steps { margin: 12px 0; padding-left: 1.25rem; display: grid; gap: 10px; }
+.install-note { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-ctl); background: rgba(245, 158, 11, 0.12); font-size: 0.9rem; }
+.install-note .icon { flex: none; margin-top: 2px; color: var(--warn); }
+.install-page .btn-icon { width: 100%; }
+.install-banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.install-banner > span { flex: 1; min-width: 0; font-size: 0.95rem; }
+.install-banner button, .install-banner .install-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: var(--r-ctl); }
+.install-banner .install-link { background: var(--accent); color: var(--accent-ink); text-decoration: none; }
+.install-banner button.link { padding: 0 10px; background: none; color: var(--muted); }
+.app-version { font-size: 12px; margin-top: 2px; }
