@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl } from './invite.ts'
+import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE } from './invite.ts'
 
 const T = 'abc_DEF-123xyzABC_-098'
 
@@ -64,4 +64,10 @@ test('expiryLabel', () => {
   assert.equal(expiryLabel('2026-12-13T00:00:00Z', now), 'expires in 1 day')
   assert.equal(expiryLabel('2026-12-11T00:00:00Z', now), 'expired')
   assert.equal(expiryLabel('2026-12-12T00:00:00Z', now), 'expired')
+})
+
+test('SUPPORT_MESSAGE yields a well-formed support link', () => {
+  const url = supportWhatsAppUrl('+91 90000 00000', SUPPORT_MESSAGE)
+  assert.ok(url && url.startsWith('https://wa.me/919000000000?text=Hi%2C%20I%20need'))
+  assert.equal(new URL(url).searchParams.get('text'), SUPPORT_MESSAGE)
 })

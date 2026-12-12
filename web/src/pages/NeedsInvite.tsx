@@ -1,12 +1,12 @@
 import { supabase } from '../lib/supabase'
 import type { Me } from '../lib/session'
-import { supportWhatsAppUrl } from '../lib/invite'
+import { supportWhatsAppUrl, SUPPORT_MESSAGE } from '../lib/invite'
 import { Icon } from '../components/Icon'
 
 export default function NeedsInvite({ me }: { me: Me }) {
   const support = supportWhatsAppUrl(
     import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined,
-    'Hi, I need my invite link for the NB 14th Block RWA app. House number: ',
+    SUPPORT_MESSAGE,
   )
   return (
     <section className="card surface">

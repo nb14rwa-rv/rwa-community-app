@@ -51,3 +51,5 @@ export function supportWhatsAppUrl(number: string | undefined, text: string): st
   if (digits.length === 10) digits = '91' + digits
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
 }
+
+export const SUPPORT_MESSAGE = 'Hi, I need my invite link for the NB 14th Block RWA app. House number: '
