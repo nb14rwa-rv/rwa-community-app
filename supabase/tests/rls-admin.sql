@@ -1112,5 +1112,71 @@ select t.ok('audit: no raw token appears in any audit row',
               unnest(array[:'tok_a1', :'tok_a2', :'tok_a3', :'tok_b', :'tok_c1', :'tok_c2', :'tok_d']) tok
               where strpos(coalesce(a.detail::text, '') || coalesce(a.target_id, ''), tok) > 0));
 
+-- unlink revokes live invites; the no_session and no_household failure reasons
+-- (after the audit block above so its exact counts stay valid)
+reset role;
+\set W5 '''00000000-0000-0000-0000-000000000105'''
+\set W6 '''00000000-0000-0000-0000-000000000106'''
+insert into auth.users values (:W5), (:W6);
+insert into houses (house_no, plot_no) values ('IV3', 303);
+insert into people (house_no, full_name, source, seed_id) values
+  ('IV3', 'Esha Nair', 'voter_roll_342', 'IV-E'),
+  ('IV3', 'Farid Khan', 'voter_roll_342', 'IV-F');
+select id as iv_e from people where seed_id = 'IV-E' \gset
+select id as iv_f from people where seed_id = 'IV-F' \gset
+insert into household_memberships (house_no, person_id, role) values ('IV3', :'iv_f', 'member');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select issue_invite(:'iv_e', 'link', 'owner') as tok_e \gset
+select id as inv_e from person_invites where token_hash = encode(digest(:'tok_e', 'sha256'), 'hex') \gset
+-- no role: Farid has a current membership
+select issue_invite(:'iv_f', 'link') as tok_f \gset
+select id as inv_f from person_invites where token_hash = encode(digest(:'tok_f', 'sha256'), 'hex') \gset
+
+-- no_session: an authenticated call with no auth.uid()
+set request.jwt.claim.sub = '';
+select t.ok('redeem: no session returns false', not redeem_invite(:'tok_e'));
+reset role;
+select t.ok('audit: no_session failure logged against the invite',
+  exists (select 1 from audit_log where action = 'invite_redeem_failed' and target_id = :'inv_e'
+          and actor is null and detail->>'reason' = 'no_session'));
+select t.ok('redeem: no-session attempt leaves the invite live',
+  exists (select 1 from person_invites where id = :'inv_e' and redeemed_at is null and revoked_at is null));
+
+-- no_household: membership ended after a role-less invite was issued
+update household_memberships set valid_to = current_date where person_id = :'iv_f';
+set role authenticated;
+set request.jwt.claim.sub = :W5;
+select t.ok('redeem: membership ended since a role-less issue returns false', not redeem_invite(:'tok_f'));
+reset role;
+select t.ok('audit: no_household failure logged against the invite',
+  exists (select 1 from audit_log where action = 'invite_redeem_failed' and target_id = :'inv_f'
+          and actor = :W5 and detail->>'reason' = 'no_household'));
+select t.ok('redeem: no_household leaves Farid unlinked', (select user_id from people where id = :'iv_f') is null);
+
+-- unlink revokes a live invite issued before the person was linked outside the flow
+update people set user_id = :W6 where id = :'iv_e';
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select unlink_person(:'iv_e');
+select t.ok('unlink: live invite is revoked by the admin',
+  exists (select 1 from person_invites where id = :'inv_e' and revoked_at is not null and revoked_by = :A1));
+select t.ok('unlink: invite_revoked audited with reason unlinked',
+  exists (select 1 from audit_log where action = 'invite_revoked' and target_id = :'inv_e'
+          and actor = :A1 and detail->>'reason' = 'unlinked'));
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+select t.ok('unlink: old token previews 0 rows', (select count(*) from invite_preview(:'tok_e')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :W5;
+select t.ok('unlink: old token redeem returns false', not redeem_invite(:'tok_e'));
+set request.jwt.claim.sub = :A1;
+select t.ok('unlink: person stays unlinked after the stale redeem', (select user_id from people where id = :'iv_e') is null);
+select t.ok('audit: no raw token from these cases in any audit row',
+  not exists (select 1 from audit_log a, unnest(array[:'tok_e', :'tok_f']) tok
+              where strpos(coalesce(a.detail::text, '') || coalesce(a.target_id, ''), tok) > 0));
+
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

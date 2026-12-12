@@ -188,16 +188,25 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- unlink (admin)
--- Recovery path: clears people.user_id, keeps the household membership. The admin then issues a new invite.
+-- Recovery path: clears people.user_id, keeps the household membership, and revokes any live invite for the
+-- person (one issued before they were linked some other way). The admin then issues a new invite.
 create or replace function unlink_person(p_person_id uuid)
 returns void language plpgsql security definer set search_path = public, extensions as $$
-declare v_old uuid;
+declare v_old uuid; v_inv uuid;
 begin
   if not is_admin() then raise exception 'not allowed: admins only'; end if;
   select user_id into v_old from people where id = p_person_id for update;
   if not found then raise exception 'person not found'; end if;
   if v_old is null then raise exception 'person is not linked to an account'; end if;
   update people set user_id = null where id = p_person_id;
+  for v_inv in
+    update person_invites set revoked_at = now(), revoked_by = auth.uid()
+     where person_id = p_person_id and redeemed_at is null and revoked_at is null
+    returning id
+  loop
+    perform log_action('invite_revoked', 'person_invites', v_inv::text,
+                       jsonb_build_object('person_id', p_person_id, 'reason', 'unlinked'));
+  end loop;
   perform log_action('person_unlinked', 'people', p_person_id::text, jsonb_build_object('user_id', v_old));
 end $$;
 
