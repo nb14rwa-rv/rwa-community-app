@@ -166,11 +166,17 @@ select t.ok('nominee is admin once approved', is_admin());
 -- ------------------------------------------------------------------ 3. claim moderation
 \echo == 3. claim moderation
 set request.jwt.claim.sub = :C1;
+reset role;
 select claim_house('T2', 'bbbb2222', 'owner', 'Cee One', '9111');
+set role authenticated;
 set request.jwt.claim.sub = :C2;
+reset role;
 select claim_house('T3', 'cccc3333', 'tenant', 'Cee Two');
+set role authenticated;
 set request.jwt.claim.sub = :D0;
+reset role;
 select claim_house('T1', 'aaaa1111', 'owner', 'Dee Zero');
+set role authenticated;
 
 set request.jwt.claim.sub = :A1;
 select t.ok('admin sees all claims', (select count(*) from house_claims) = 3);
@@ -181,7 +187,9 @@ select id as s1 from people where seed_id = 'T-S1' \gset
 select id as s2 from people where seed_id = 'T-S2' \gset
 
 set request.jwt.claim.sub = :C1;
+reset role;
 select t.denied($$select claim_house('T3', 'CCCC3333', 'tenant', 'Cee One again')$$, '23505', 'only one open claim per user');
+set role authenticated;
 select t.denied(format('select approve_claim(%L)', :'c2_claim'), 'P0001', 'unverified resident cannot approve a claim', 'not allowed');
 select t.denied(format('select reject_claim(%L, ''no'')', :'c2_claim'), 'P0001', 'resident cannot reject a claim', 'admins only');
 select t.ok('resident cannot see another house''s claim', (select count(*) from house_claims where house_no = 'T3') = 0);
@@ -213,10 +221,12 @@ select t.ok('approval marks the house occupied', (select status from houses wher
 select t.ok('claim is approved with reviewer', exists (select 1 from house_claims where id = :'c1_claim' and status = 'approved' and reviewed_by = :A1));
 
 -- tenant D0 and owner C2 both claim T2
+reset role;
 set request.jwt.claim.sub = :D0;
 select claim_house('T2', 'BBBB2222', 'tenant', 'Dee Zero');
 set request.jwt.claim.sub = :C2;
 select claim_house('T2', 'BBBB2222', 'owner', 'Cee Two');
+set role authenticated;
 set request.jwt.claim.sub = :A1;
 select id as d0b_claim from house_claims where full_name = 'Dee Zero' and status = 'pending' \gset
 select id as c2b_claim from house_claims where full_name = 'Cee Two' and status = 'pending' \gset
@@ -225,14 +235,42 @@ select t.denied(format('select approve_claim(%L, %L)', :'d0b_claim', :'s2'), 'P0
 
 set request.jwt.claim.sub = :C1;
 select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'primary contact cannot approve an owner claim', 'not allowed');
+select t.denied(format('select approve_claim(%L)', :'d0b_claim'), 'P0001', 'primary contact cannot approve a tenant claim either', 'not allowed');
+set request.jwt.claim.sub = :A1;
 select approve_claim(:'d0b_claim');
-select t.ok('primary contact can approve a tenant claim',
+select t.ok('admin can approve a tenant claim',
   exists (select 1 from household_memberships hm join people p on p.id = hm.person_id
           where p.full_name = 'Dee Zero' and hm.role = 'tenant' and not hm.is_primary_contact and hm.verified_at is not null));
 select t.ok('a house has exactly one primary contact',
   (select count(*) from household_memberships where house_no = 'T2' and is_primary_contact and valid_to is null) = 1);
 set request.jwt.claim.sub = :D0;
 select t.ok('approved tenant now sees their household', (select count(*) from people where house_no = 'T2') = 2);
+
+-- ------------------------------------------------------------------ 3b. write lockdown
+\echo == 3b. write lockdown (only admins write)
+-- C1 is a linked resident and the primary contact of T2; E0 has no people row.
+set request.jwt.claim.sub = :C1;
+select t.ok('lockdown: resident cannot edit own phone (RLS filters to 0 rows)',
+  t.rows_affected($$update people set phone = '1' where user_id = auth.uid()$$) = 0);
+select t.ok('lockdown: resident cannot edit show_phone (0 rows)',
+  t.rows_affected($$update people set show_phone = true where user_id = auth.uid()$$) = 0);
+select t.ok('lockdown: own phone value unchanged',
+  (select phone from people where user_id = auth.uid()) is distinct from '1');
+select t.ok('lockdown: resident cannot delete people (0 rows)',
+  t.rows_affected($$delete from people where user_id = auth.uid()$$) = 0);
+select t.denied($$select claim_house('T1', 'AAAA1111', 'owner', 'x')$$, '42501', 'lockdown: resident cannot call claim_house');
+select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'lockdown: resident cannot insert notices');
+select t.denied($$insert into house_claims (user_id, house_no, claimed_role, full_name)
+  values ('00000000-0000-0000-0000-0000000000c1', 'T3', 'owner', 'sneaky')$$, '42501', 'lockdown: resident cannot insert house_claims');
+select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'lockdown: primary contact cannot approve a pending claim', 'not allowed');
+select t.denied(format('select reject_claim(%L, ''no'')', :'c2b_claim'), 'P0001', 'lockdown: primary contact cannot reject a claim', 'admins only');
+set request.jwt.claim.sub = :E0;
+select t.ok('lockdown: unlinked user cannot update people (0 rows)',
+  t.rows_affected($$update people set phone = '1'$$) = 0);
+select t.denied($$select claim_house('T1', 'AAAA1111', 'owner', 'x')$$, '42501', 'lockdown: unlinked user cannot call claim_house');
+select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'lockdown: unlinked user cannot insert notices');
+select t.denied($$insert into house_claims (user_id, house_no, claimed_role, full_name)
+  values ('00000000-0000-0000-0000-0000000000e0', 'T3', 'owner', 'sneaky')$$, '42501', 'lockdown: unlinked user cannot insert house_claims');
 
 -- ------------------------------------------------------------------ 4. admin access, fees, payments
 \echo == 4. admin tables, fees and payments
@@ -276,9 +314,9 @@ select t.denied($$insert into people (full_name) values ('Ghost')$$, '42501', 'r
 select t.denied($$insert into household_memberships (house_no, person_id, role)
   select 'T3', id, 'owner' from people limit 1$$, '42501', 'resident cannot create memberships');
 select t.ok('resident cannot update houses (0 rows)', t.rows_affected($$update houses set status = 'vacant'$$) = 0);
-select t.denied($$update people set confirmed = false where user_id = auth.uid()$$, '42501', 'resident cannot change own confirmed flag');
-select t.denied($$update people set user_id = null where user_id = auth.uid()$$, '42501', 'resident cannot unlink own account');
-select t.denied($$update people set source = 'self' where user_id = auth.uid()$$, '42501', 'resident cannot change own source');
+select t.ok('resident cannot change own confirmed flag (0 rows)', t.rows_affected($$update people set confirmed = false where user_id = auth.uid()$$) = 0);
+select t.ok('resident cannot unlink own account (0 rows)', t.rows_affected($$update people set user_id = null where user_id = auth.uid()$$) = 0);
+select t.ok('resident cannot change own source (0 rows)', t.rows_affected($$update people set source = 'self' where user_id = auth.uid()$$) = 0);
 
 set request.jwt.claim.sub = :A1;
 insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)

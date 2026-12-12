@@ -22,8 +22,12 @@ select 'house_heads visible to resident (expect 0)', count(*) from house_heads;
 select 'person_identifiers visible to resident (expect 0)', count(*) from person_identifiers;
 select 'person_phones visible to resident (expect 0)', count(*) from person_phones;
 select 'admin_capabilities visible to resident (expect 0)', count(*) from admin_capabilities;
+do $$ begin perform claim_house('91A','abcd1234','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'resident claim_house blocked: %', sqlerrm; end $$;
+-- claim_house is owner-only now: create the claims as the table owner (the jwt sub setting survives reset role)
+reset role;
 do $$ begin perform claim_house('91A','wrong','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'bad code rejected: %', sqlerrm; end $$;
 select claim_house('91A','abcd1234','owner','C One','9999') is not null as claimed;
+set role authenticated;
 -- c1 cannot approve own owner claim
 do $$ begin perform approve_claim((select id from house_claims limit 1)); raise exception 'should have failed'; exception when others then raise notice 'self-approve blocked: %', sqlerrm; end $$;
 -- admin approves, linking seed row
@@ -32,17 +36,28 @@ select approve_claim((select id from house_claims where house_no='91A'), (select
 select 'house status', status from houses where house_no='91A';
 -- tenant c2 claims 91A; primary contact c1 approves
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+reset role;
 select claim_house('91A','ABCD1234','tenant','C Two') is not null;
+set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
-select 'c1 sees people', count(*) from people;  -- own house only: 2 (seed owner + c2 not yet)
+select 'c1 sees people', count(*) from people;  -- own house only: 1 (seed owner; c2 not yet approved)
+-- the primary contact can no longer approve a tenant claim; an admin does
+do $$ begin perform approve_claim((select id from house_claims where full_name='C Two')); raise exception 'should have failed'; exception when others then raise notice 'primary-contact approve blocked: %', sqlerrm; end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select approve_claim((select id from house_claims where full_name='C Two'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'c1 sees people after', count(*), string_agg(full_name, ',') from people;
 select 'neighbour age visible to c1 (expect 0)', count(*) from people where house_no='92';
 select 'directory', * from directory();
--- c1 cannot move themselves to another house
-do $$ begin update people set house_no='92' where user_id=auth.uid(); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'house change blocked'; end $$;
-update people set show_phone = true where user_id = auth.uid();
-select 'directory after opt-in', * from directory();
+-- residents cannot edit people at all: RLS filters every update to 0 rows
+do $$ declare n int; begin
+  update people set house_no='92' where user_id=auth.uid(); get diagnostics n = row_count;
+  assert n = 0, 'resident house change must affect 0 rows';
+  update people set show_phone = true where user_id = auth.uid(); get diagnostics n = row_count;
+  assert n = 0, 'resident show_phone update must affect 0 rows';
+  raise notice 'resident people updates blocked (0 rows)';
+end $$;
+select 'directory after blocked opt-in (phone hidden)', * from directory();
 -- fees: admin charges, resident sees paid/unpaid only
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
@@ -115,5 +130,17 @@ do $$ begin
   assert not has_function_privilege('anon', 'can_view_house_fees(text)', 'execute'), 'anon no can_view_house_fees';
   assert not has_function_privilege('anon', 'fees_recorded_until()', 'execute'), 'anon no fees_recorded_until';
 end $$;
+-- unlinked user (no people row): sees nothing personal; record what the open-read tables show
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select 'unlinked people (expect 0)', count(*) from people;
+select 'unlinked house_claims (expect 0)', count(*) from house_claims;
+select 'unlinked fee_charges (expect 0)', count(*) from fee_charges;
+select 'unlinked payments (expect 0)', count(*) from payments;
+select 'unlinked household_memberships (expect 0)', count(*) from household_memberships;
+select 'unlinked person_phones (expect 0)', count(*) from person_phones;
+select 'unlinked person_identifiers (expect 0)', count(*) from person_identifiers;
+select 'unlinked houses (open read)', count(*) from houses;
+select 'unlinked committee_roles (open read)', count(*) from committee_roles;
+select 'unlinked notices (verified residents only)', count(*) from notices;
 reset role;
 select 'audit entries', count(*) from audit_log;
