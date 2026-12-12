@@ -865,4 +865,252 @@ select t.ok('function results mention neither voter nor identifier',
   and pg_get_function_result('household_detail(text)'::regprocedure) !~* '(voter|identifier)');
 
 reset role;
+
+-- ------------------------------------------------------------------ 10. person invites
+\echo == 10. person invites (issue, preview, redeem, revoke, unlink)
+-- Own fixtures. W1..W4 are plain signed-in accounts; W9 is linked to 'Linked Lata' outside the invite flow.
+\set W1 '''00000000-0000-0000-0000-000000000101'''
+\set W2 '''00000000-0000-0000-0000-000000000102'''
+\set W3 '''00000000-0000-0000-0000-000000000103'''
+\set W4 '''00000000-0000-0000-0000-000000000104'''
+\set W9 '''00000000-0000-0000-0000-000000000109'''
+insert into auth.users values (:W1), (:W2), (:W3), (:W4), (:W9);
+insert into houses (house_no, plot_no) values ('IV1', 301), ('IV2', 302);
+insert into people (house_no, user_id, full_name, age, gender, source, confirmed, seed_id) values
+  ('IV1', null, 'Anil  Kumar', 41, 'M', 'voter_roll_342', false, 'IV-A'),
+  ('IV1', null, 'Bina M Rao',  39, 'F', 'voter_roll_342', false, 'IV-B'),
+  ('IV2', null, 'Chandra',     70, 'M', 'voter_roll_342', false, 'IV-C'),
+  ('IV2', null, 'Dev Shetty',  30, 'M', 'voter_roll_342', false, 'IV-D'),
+  ('IV2', :W9,  'Linked Lata', 55, 'F', 'self',           true,  'IV-L');
+select id as iv_a from people where seed_id = 'IV-A' \gset
+select id as iv_b from people where seed_id = 'IV-B' \gset
+select id as iv_c from people where seed_id = 'IV-C' \gset
+select id as iv_d from people where seed_id = 'IV-D' \gset
+select id as iv_l from people where seed_id = 'IV-L' \gset
+-- Bina already has a current (imported, unverified) membership, so her invite needs no role.
+insert into household_memberships (house_no, person_id, role) values ('IV1', :'iv_b', 'member');
+
+set role authenticated;
+
+-- who may issue, and what issue refuses
+set request.jwt.claim.sub = :W1;
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_a'), 'P0001', 'invite: resident cannot issue', 'not allowed');
+set request.jwt.claim.sub = :A3;
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_a'), 'P0001', 'invite: auditor cannot issue', 'not allowed');
+set request.jwt.claim.sub = :A1;
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_l'), 'P0001', 'invite: refused for an already-linked person', 'already linked');
+select t.denied(format('select issue_invite(%L, ''link'')', :'iv_a'), 'P0001', 'invite: person with no membership needs a role', 'role');
+select t.denied(format('select issue_invite(%L, ''sms'', ''owner'')', :'iv_a'), 'P0001', 'invite: channel must be link or qr', 'channel');
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', gen_random_uuid()), 'P0001', 'invite: unknown person', 'not found');
+
+select issue_invite(:'iv_a', 'link', 'owner') as tok_a1 \gset
+select t.ok('invite: token is 22 url-safe characters', :'tok_a1' ~ '^[A-Za-z0-9_-]{22}$');
+select t.ok('invite: only the sha256 of the token is stored',
+  exists (select 1 from person_invites where token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex'))
+  and not exists (select 1 from person_invites where token_hash = :'tok_a1'));
+select t.ok('invite: a link expires 7 days after issue',
+  (select expires_at - issued_at from person_invites where token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex')) = interval '7 days');
+select issue_invite(:'iv_c', 'qr', 'tenant') as tok_c1 \gset
+select t.ok('invite: a qr expires 15 minutes after issue',
+  (select expires_at - issued_at from person_invites where token_hash = encode(digest(:'tok_c1', 'sha256'), 'hex')) = interval '15 minutes');
+select issue_invite(:'iv_b', 'link') as tok_b \gset
+select issue_invite(:'iv_d', 'link', 'member') as tok_d \gset
+select issue_invite(:'iv_a', 'link', 'owner') as tok_a2 \gset
+select t.ok('invite: reissue revokes the previous invite',
+  (select revoked_at is not null and revoked_by = :A1 from person_invites where token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex')));
+select t.ok('invite: one live invite per person',
+  (select count(*) from person_invites where person_id = :'iv_a' and redeemed_at is null and revoked_at is null) = 1);
+select t.ok('list_person_invites: issued invite shows sent, person not linked',
+  exists (select 1 from list_person_invites('IV1') where person_id = :'iv_a' and status = 'sent' and not linked and channel = 'link'));
+select t.ok('list_person_invites: person linked outside the invite flow shows linked, status none',
+  exists (select 1 from list_person_invites('IV2') where person_id = :'iv_l' and linked and status = 'none' and invite_id is null));
+select t.ok('list_person_invites: house filter returns only that house',
+  (select count(*) from list_person_invites('IV2')) = 3 and not exists (select 1 from list_person_invites('IV2') where house_no <> 'IV2'));
+select t.ok('list_person_invites: no filter lists every person',
+  (select count(*) from list_person_invites()) = (select count(*) from people));
+select t.denied(format('insert into person_invites (person_id, token_hash, channel, expires_at) values (%L, ''x'', ''link'', now())', :'iv_a'),
+  '42501', 'invite: even an admin cannot insert person_invites directly');
+select t.denied($$update person_invites set revoked_at = null$$, '42501', 'invite: even an admin cannot update person_invites directly');
+
+-- non-admins: no rows, no writes, no admin functions
+set request.jwt.claim.sub = :W1;
+select t.ok('invite: resident reads 0 person_invites', (select count(*) from person_invites) = 0);
+select t.denied(format('insert into person_invites (person_id, token_hash, channel, expires_at) values (%L, ''x'', ''link'', now())', :'iv_a'),
+  '42501', 'invite: resident cannot insert person_invites');
+select t.denied($$update person_invites set revoked_at = now()$$, '42501', 'invite: resident cannot update person_invites');
+select t.denied($$delete from person_invites$$, '42501', 'invite: resident cannot delete person_invites');
+select t.denied($$select * from list_person_invites()$$, 'P0001', 'invite: resident cannot list invites', 'not allowed');
+select t.denied(format('select revoke_invite(%L)', gen_random_uuid()), 'P0001', 'invite: resident cannot revoke', 'not allowed');
+select t.denied(format('select unlink_person(%L)', :'iv_l'), 'P0001', 'invite: resident cannot unlink', 'not allowed');
+set request.jwt.claim.sub = :A3;
+select t.ok('invite: auditor reads 0 person_invites', (select count(*) from person_invites) = 0);
+select t.denied($$select * from list_person_invites()$$, 'P0001', 'invite: auditor cannot list invites', 'not allowed');
+
+-- anon: preview only, exact contract
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+select t.ok('preview: valid token gives exactly one row', (select count(*) from invite_preview(:'tok_a2')) = 1);
+select t.ok('preview: row has only first_name, surname_initial, house_no',
+  (select array_agg(k order by k) from invite_preview(:'tok_a2') p, jsonb_object_keys(to_jsonb(p)) k)
+    = array['first_name', 'house_no', 'surname_initial']);
+select t.ok('preview: declared result is exactly the three contract columns',
+  pg_get_function_result('invite_preview(text)'::regprocedure) = 'TABLE(first_name text, surname_initial text, house_no text)');
+select t.ok('preview: first name, surname initial, house',
+  (select first_name = 'Anil' and surname_initial = 'K' and house_no = 'IV1' from invite_preview(:'tok_a2')));
+select t.ok('preview: surname initial comes from the last word',
+  (select first_name = 'Bina' and surname_initial = 'R' from invite_preview(:'tok_b')));
+select t.ok('preview: single-word name gives an empty surname initial',
+  (select first_name = 'Chandra' and surname_initial = '' from invite_preview(:'tok_c1')));
+select t.ok('preview: token is trimmed', (select count(*) from invite_preview('  ' || :'tok_a2' || '  ')) = 1);
+select t.ok('preview: revoked (reissued) token gives 0 rows', (select count(*) from invite_preview(:'tok_a1')) = 0);
+select t.ok('preview: unknown, empty and null tokens give 0 rows',
+  (select count(*) from invite_preview('not-a-real-token')) + (select count(*) from invite_preview(''))
+  + (select count(*) from invite_preview(null)) = 0);
+select t.denied(format('select redeem_invite(%L)', :'tok_a2'), '42501', 'anon cannot call redeem_invite');
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_a'), '42501', 'anon cannot call issue_invite');
+select t.denied(format('select revoke_invite(%L)', gen_random_uuid()), '42501', 'anon cannot call revoke_invite');
+select t.denied(format('select unlink_person(%L)', :'iv_l'), '42501', 'anon cannot call unlink_person');
+select t.denied($$select * from list_person_invites()$$, '42501', 'anon cannot call list_person_invites');
+select t.denied($$select count(*) from person_invites$$, '42501', 'anon cannot read person_invites');
+reset role;
+
+-- expiry
+update person_invites set expires_at = now() - interval '1 second'
+  where token_hash = encode(digest(:'tok_c1', 'sha256'), 'hex');
+set role anon;
+select t.ok('preview: expired token gives 0 rows', (select count(*) from invite_preview(:'tok_c1')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('list_person_invites: expired invite shows expired',
+  exists (select 1 from list_person_invites('IV2') where person_id = :'iv_c' and status = 'expired'));
+set request.jwt.claim.sub = :W3;
+select t.ok('redeem: expired token returns false', not redeem_invite(:'tok_c1'));
+
+-- a valid redeem, then single use
+set request.jwt.claim.sub = :W1;
+select t.ok('redeem: valid token returns true', redeem_invite(:'tok_a2'));
+set request.jwt.claim.sub = :W2;
+select t.ok('redeem: the same token from a second account returns false', not redeem_invite(:'tok_a2'));
+set request.jwt.claim.sub = :W1;
+select t.ok('redeem: the same token again from the same account returns false', not redeem_invite(:'tok_a2'));
+select t.ok('redeem: the linked resident sees their own confirmed row',
+  exists (select 1 from people where id = :'iv_a' and user_id = auth.uid() and confirmed));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: exactly one of the two accounts got the person',
+  (select user_id from people where id = :'iv_a') = :W1);
+select t.ok('redeem: one verified current membership with the invite role, not primary contact',
+  (select count(*) from household_memberships where person_id = :'iv_a') = 1
+  and exists (select 1 from household_memberships where person_id = :'iv_a' and house_no = 'IV1' and role = 'owner'
+              and valid_to is null and verified_at is not null and not is_primary_contact));
+select t.ok('redeem: no primary contact created on the house',
+  not exists (select 1 from household_memberships where house_no = 'IV1' and is_primary_contact));
+select t.ok('redeem: invite records when and by whom',
+  exists (select 1 from person_invites where token_hash = encode(digest(:'tok_a2', 'sha256'), 'hex')
+          and redeemed_at is not null and redeemed_by = :W1));
+select t.ok('list_person_invites: redeemed person shows redeemed and linked',
+  exists (select 1 from list_person_invites('IV1') where person_id = :'iv_a' and status = 'redeemed' and linked and redeemed_at is not null));
+select t.ok('redeem_invite locks the invite row for update',
+  pg_get_functiondef('redeem_invite(text)'::regprocedure) ~* 'from person_invites[^;]*for update');
+select t.ok('redeem_invite never references is_primary_contact',
+  pg_get_functiondef('redeem_invite(text)'::regprocedure) !~* 'is_primary_contact');
+reset role;
+set role anon;
+select t.ok('preview: redeemed token gives 0 rows', (select count(*) from invite_preview(:'tok_a2')) = 0);
+reset role;
+set role authenticated;
+
+-- an already-linked account cannot take a second person
+set request.jwt.claim.sub = :W1;
+select t.ok('redeem: an already-linked account gets false for another person''s token', not redeem_invite(:'tok_b'));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: that person stays unlinked', (select user_id from people where id = :'iv_b') is null);
+set request.jwt.claim.sub = :W2;
+select t.ok('redeem: token with surrounding spaces is trimmed and links', redeem_invite('  ' || :'tok_b' || '  '));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: an existing current membership is reused (not duplicated) and verified',
+  (select count(*) from household_memberships where person_id = :'iv_b') = 1
+  and exists (select 1 from household_memberships where person_id = :'iv_b' and role = 'member'
+              and verified_at is not null and not is_primary_contact));
+
+-- a person linked after the invite was issued cannot be redeemed
+update people set user_id = :W4 where id = :'iv_d';
+reset role;
+set role anon;
+select t.ok('preview: token for a person linked since issue gives 0 rows', (select count(*) from invite_preview(:'tok_d')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :W3;
+select t.ok('redeem: already-linked person returns false', not redeem_invite(:'tok_d'));
+select t.ok('redeem: unknown, empty and null tokens return false',
+  not redeem_invite('not-a-real-token') and not redeem_invite('') and not redeem_invite(null));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: the person keeps its existing link', (select user_id from people where id = :'iv_d') = :W4);
+select t.ok('list_person_invites: linked column is true for the redeemed and the separately linked',
+  (select bool_and(linked) from list_person_invites() where person_id in (:'iv_a', :'iv_b', :'iv_d', :'iv_l'))
+  and (select count(*) from list_person_invites() where person_id in (:'iv_a', :'iv_b', :'iv_d', :'iv_l')) = 4);
+
+-- revoke
+select issue_invite(:'iv_c', 'link', 'tenant') as tok_c2 \gset
+select id as inv_c2 from person_invites where token_hash = encode(digest(:'tok_c2', 'sha256'), 'hex') \gset
+select revoke_invite(:'inv_c2');
+select t.ok('revoke: revoked_at and revoked_by recorded',
+  exists (select 1 from person_invites where id = :'inv_c2' and revoked_at is not null and revoked_by = :A1));
+select t.ok('list_person_invites: revoked invite shows revoked',
+  exists (select 1 from list_person_invites('IV2') where person_id = :'iv_c' and status = 'revoked' and invite_id = :'inv_c2'));
+select t.denied(format('select revoke_invite(%L)', :'inv_c2'), 'P0001', 'revoke: cannot revoke twice', 'no longer live');
+reset role;
+set role anon;
+select t.ok('preview: revoked token gives 0 rows (explicit revoke)', (select count(*) from invite_preview(:'tok_c2')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :W3;
+select t.ok('redeem: revoked token returns false', not redeem_invite(:'tok_c2'));
+
+-- unlink and recover
+set request.jwt.claim.sub = :W1;
+select t.denied(format('select unlink_person(%L)', :'iv_a'), 'P0001', 'unlink: the linked resident cannot unlink themselves', 'not allowed');
+set request.jwt.claim.sub = :A1;
+select unlink_person(:'iv_a');
+select t.ok('unlink: user_id cleared, membership kept',
+  (select user_id from people where id = :'iv_a') is null
+  and (select count(*) from household_memberships where person_id = :'iv_a' and valid_to is null and verified_at is not null) = 1);
+select t.denied(format('select unlink_person(%L)', :'iv_a'), 'P0001', 'unlink: refused for a person who is not linked', 'not linked');
+set request.jwt.claim.sub = :W1;
+select t.ok('unlink: the old account now sees zero people rows', (select count(*) from people) = 0);
+set request.jwt.claim.sub = :A1;
+select issue_invite(:'iv_a', 'qr') as tok_a3 \gset
+set request.jwt.claim.sub = :W3;
+select t.ok('unlink: a fresh invite (no role needed, membership kept) redeems for a new account', redeem_invite(:'tok_a3'));
+set request.jwt.claim.sub = :A1;
+select t.ok('unlink: new account linked, still exactly one membership',
+  (select user_id from people where id = :'iv_a') = :W3
+  and (select count(*) from household_memberships where person_id = :'iv_a') = 1);
+
+-- audit
+select t.ok('audit: every issue logged as invite_issued by the admin',
+  (select count(*) from audit_log where action = 'invite_issued' and actor = :A1 and target_table = 'person_invites') = 7);
+select t.ok('audit: successful redeems logged as invite_redeemed by the redeeming account',
+  (select count(*) from audit_log where action = 'invite_redeemed') = 3
+  and exists (select 1 from audit_log a join person_invites i on i.id::text = a.target_id
+              where a.action = 'invite_redeemed' and a.actor = :W1 and i.token_hash = encode(digest(:'tok_a2', 'sha256'), 'hex')));
+select t.ok('audit: explicit revoke logged as invite_revoked',
+  exists (select 1 from audit_log where action = 'invite_revoked' and actor = :A1 and target_id = :'inv_c2'));
+select t.ok('audit: reissue logs the superseded invite as invite_revoked',
+  exists (select 1 from audit_log a join person_invites i on i.id::text = a.target_id
+          where a.action = 'invite_revoked' and i.token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex')));
+select t.ok('audit: unlink logged as person_unlinked',
+  exists (select 1 from audit_log where action = 'person_unlinked' and actor = :A1 and target_id = :'iv_a'));
+select t.ok('audit: failed redeems are logged with a reason for every cause',
+  (select array_agg(distinct detail->>'reason' order by detail->>'reason') from audit_log where action = 'invite_redeem_failed')
+    @> array['caller_already_linked', 'expired', 'person_already_linked', 'redeemed', 'revoked', 'unknown']);
+select t.ok('audit: failed redeem rows name the caller',
+  exists (select 1 from audit_log where action = 'invite_redeem_failed' and actor = :W2 and detail->>'reason' = 'redeemed'));
+select t.ok('audit: no raw token appears in any audit row',
+  not exists (select 1 from audit_log a,
+              unnest(array[:'tok_a1', :'tok_a2', :'tok_a3', :'tok_b', :'tok_c1', :'tok_c2', :'tok_d']) tok
+              where strpos(coalesce(a.detail::text, '') || coalesce(a.target_id, ''), tok) > 0));
+
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

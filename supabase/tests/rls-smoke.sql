@@ -22,6 +22,19 @@ select 'house_heads visible to resident (expect 0)', count(*) from house_heads;
 select 'person_identifiers visible to resident (expect 0)', count(*) from person_identifiers;
 select 'person_phones visible to resident (expect 0)', count(*) from person_phones;
 select 'admin_capabilities visible to resident (expect 0)', count(*) from admin_capabilities;
+select 'person_invites visible to resident (expect 0)', count(*) from person_invites;
+do $$ begin
+  assert (select count(*) from person_invites) = 0, 'resident reads no person_invites';
+  assert not has_table_privilege('anon', 'person_invites', 'select,insert,update,delete'), 'anon has no table privilege on person_invites';
+  assert not has_table_privilege('authenticated', 'person_invites', 'insert,update,delete'), 'authenticated cannot write person_invites directly';
+  assert has_function_privilege('anon', 'invite_preview(text)', 'execute'), 'anon can call invite_preview';
+  assert not has_function_privilege('anon', 'redeem_invite(text)', 'execute'), 'anon cannot call redeem_invite';
+  assert not has_function_privilege('anon', 'issue_invite(uuid,text,household_role)', 'execute'), 'anon cannot call issue_invite';
+  assert not has_function_privilege('anon', 'revoke_invite(uuid)', 'execute'), 'anon cannot call revoke_invite';
+  assert not has_function_privilege('anon', 'unlink_person(uuid)', 'execute'), 'anon cannot call unlink_person';
+  assert not has_function_privilege('anon', 'list_person_invites(text)', 'execute'), 'anon cannot call list_person_invites';
+  assert (select count(*) from invite_preview('no-such-token')) = 0, 'invite_preview: unknown token gives no row';
+end $$;
 do $$ begin perform claim_house('91A','abcd1234','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'resident claim_house blocked: %', sqlerrm; end $$;
 -- claim_house is owner-only now: create the claims as the table owner (the jwt sub setting survives reset role)
 reset role;
