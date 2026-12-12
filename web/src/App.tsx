@@ -5,7 +5,7 @@ import { isActive, navItems } from './lib/nav'
 import { Icon } from './components/Icon'
 import TabBar from './components/TabBar'
 import SignIn from './pages/SignIn'
-import ClaimHouse from './pages/ClaimHouse'
+import NeedsInvite from './pages/NeedsInvite'
 import Home from './pages/Home'
 import Households from './pages/Households'
 import HouseholdDetail from './pages/HouseholdDetail'
@@ -69,7 +69,7 @@ function Signed() {
       </header>
       <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
         <Routes>
-          <Route path="/" element={verified || me.isAdmin ? <Households /> : <ClaimHouse me={me} />} />
+          <Route path="/" element={verified || me.isAdmin ? <Households /> : <NeedsInvite me={me} />} />
           <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail /> : <Navigate to="/" />} />
           <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />

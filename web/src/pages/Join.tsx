@@ -59,9 +59,14 @@ export default function Join() {
     setBusy(true); setError(null)
     try {
       const captcha = await getTurnstileToken(siteKey, widget.current)
-      await signInAnonymously(captcha)
-      const { data, error } = await supabase.rpc('redeem_invite', { p_token: token.current })
-      if (error || data !== true) { await supabase.auth.signOut(); setState({ kind: 'invalid' }); return }
+      // Stash first so the session loader redeems it, exactly like the Google path.
+      stashInvite(token.current)
+      try {
+        await signInAnonymously(captcha)
+      } catch (e) {
+        clearPendingInvite()
+        throw e
+      }
       navigate('/')
     } catch (e) {
       setError((e as Error).message)
