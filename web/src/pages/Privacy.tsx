@@ -36,6 +36,13 @@ export default function Privacy() {
             references and dates. For cash payments, a photo of the receipt.
           </li>
           <li>
+            <strong>Changes to your details:</strong> residents' details are changed by the committee on request.
+          </li>
+          <li>
+            <strong>"Just this phone" sign-in:</strong> keeps you signed in on that phone only. Clearing the browser's
+            data on that phone signs you out, and you will need a new invite link.
+          </li>
+          <li>
             <strong>Activity log:</strong> a record of important actions, such as house claims being approved or
             rejected, so the committee can be held to account.
           </li>

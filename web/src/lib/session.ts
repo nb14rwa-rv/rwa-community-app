@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
+import { takePendingInvite } from './pendingInvite'
 
 export type Me = {
   session: Session | null
@@ -8,6 +9,7 @@ export type Me = {
   houses: string[]          // verified houses of the signed-in user
   isAdmin: boolean
   pendingClaim: { house_no: string; status: string } | null
+  inviteFailed: boolean     // a Google sign-in carried an invite link that could not be redeemed
   refresh: () => Promise<void>
 }
 
@@ -17,12 +19,19 @@ export function useMe(): Me {
   const [houses, setHouses] = useState<string[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
   const [pendingClaim, setPendingClaim] = useState<Me['pendingClaim']>(null)
+  const [inviteFailed, setInviteFailed] = useState(false)
 
   async function load(s: Session | null) {
     setSession(s)
     if (!s) {
       setHouses([]); setIsAdmin(false); setPendingClaim(null); setLoading(false)
       return
+    }
+    const token = takePendingInvite()
+    if (token) {
+      const r = await supabase.rpc('redeem_invite', { p_token: token })
+      if (r.error || r.data !== true) setInviteFailed(true)
+      else setInviteFailed(false)
     }
     const [h, a, c] = await Promise.all([
       supabase.rpc('my_house_nos'),
@@ -42,5 +51,5 @@ export function useMe(): Me {
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  return { session, loading, houses, isAdmin, pendingClaim, refresh: () => load(session) }
+  return { session, loading, houses, isAdmin, pendingClaim, inviteFailed, refresh: () => load(session) }
 }

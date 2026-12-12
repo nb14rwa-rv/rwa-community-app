@@ -13,6 +13,7 @@ import Directory from './pages/Directory'
 import Dashboard from './pages/Dashboard'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
+import Join from './pages/Join'
 
 function Footer() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
       <Routes>
         {/* Public: must load without signing in (Google's OAuth review needs to reach it). */}
         <Route path="/privacy" element={<main><Privacy /></main>} />
+        <Route path="/join" element={<main><Join /></main>} />
         <Route path="*" element={<Signed />} />
       </Routes>
     </BrowserRouter>

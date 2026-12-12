@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, linkGoogle } from '../lib/supabase'
 import type { Me } from '../lib/session'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
@@ -12,6 +12,7 @@ export default function Home({ me }: { me: Me }) {
   const [people, setPeople] = useState<Person[]>([])
   const [fees, setFees] = useState<Fee[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   useEffect(() => {
     supabase.from('people').select('id,house_no,full_name,age,gender,relative_type,relative_name,confirmed,user_id')
@@ -62,6 +63,17 @@ export default function Home({ me }: { me: Me }) {
           ))}
         </ul>
       </section>
+
+      {me.session?.user.is_anonymous && (
+        <section className="card surface">
+          <h2>Add Google to this account</h2>
+          <p className="muted">You are signed in on this phone only. If you clear this browser's data, you will need a new invite link. Adding Google lets you sign in from anywhere.</p>
+          <button className="btn-icon press" onClick={() => { setLinkError(null); linkGoogle().catch((e: Error) => setLinkError(e.message)) }}>
+            <Icon name="log-in" size={20} />Add Google
+          </button>
+          {linkError && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{linkError}</span></p>}
+        </section>
+      )}
     </>
   )
 }

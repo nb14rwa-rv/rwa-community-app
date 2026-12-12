@@ -38,6 +38,9 @@ export default function ClaimHouse({ me }: { me: Me }) {
   return (
     <section className="card surface">
       <h2>Claim your house</h2>
+      {me.inviteFailed && (
+        <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>That invite link is no longer valid. Ask the committee for a new one.</span></p>
+      )}
       <p className="muted">Use the invite code the committee sent you privately.</p>
       {me.pendingClaim && me.pendingClaim.status !== 'approved' && (
         <p className="warn">Your last claim was {me.pendingClaim.status}. Contact the secretary if this is wrong.</p>
