@@ -152,7 +152,7 @@ set request.jwt.claim.sub = :D0;
 select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
   values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000d0')$$,
   '42501', 'non-admin cannot propose');
-select t.ok('everyone can see the committee', (select count(*) from committee_roles) = 5);
+select t.ok('a plain signed-in user cannot see the committee', (select count(*) from committee_roles) = 0);
 
 set request.jwt.claim.sub = :A2;
 select approve_committee_role((select id from committee_roles where user_id = :B1));
@@ -787,6 +787,7 @@ select t.denied($$select * from household_cards()$$, '42501', 'anon cannot execu
 select t.denied($$select * from household_detail('HP1')$$, '42501', 'anon cannot execute household_detail');
 reset role;
 
+select count(*) as houses_total from houses \gset
 set role authenticated;
 
 -- signed-in outsider (V3: no household, not admin)
@@ -796,7 +797,7 @@ select t.ok('outsider gets 0 rows from household_detail', (select count(*) from 
 
 -- another resident (V2)
 set request.jwt.claim.sub = :V2;
-select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = (select count(*) from houses));
+select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = :houses_total);
 select t.ok('resident sees the confirmed head as head_name',
   (select head_name from household_cards() where house_no = 'HP1') = 'Head Hana');
 select t.ok('unconfirmed head row gives null head_name',
@@ -1177,6 +1178,61 @@ select t.ok('unlink: person stays unlinked after the stale redeem', (select user
 select t.ok('audit: no raw token from these cases in any audit row',
   not exists (select 1 from audit_log a, unnest(array[:'tok_e', :'tok_f']) tok
               where strpos(coalesce(a.detail::text, '') || coalesce(a.target_id, ''), tok) > 0));
+
+reset role;
+
+-- ------------------------------------------------------------------ 11. closed reads, failed-redeem cap
+\echo == 11. houses / committee_roles reads, failed-redeem audit cap
+-- Own fixtures: X1 is a verified resident of CL1; X2, X3, X4 are signed-in accounts with no people row.
+\set X1 '''00000000-0000-0000-0000-000000000201'''
+\set X2 '''00000000-0000-0000-0000-000000000202'''
+\set X3 '''00000000-0000-0000-0000-000000000203'''
+\set X4 '''00000000-0000-0000-0000-000000000204'''
+insert into auth.users values (:X1), (:X2), (:X3), (:X4);
+insert into houses (house_no, plot_no) values ('CL1', 401), ('CL2', 402);
+insert into people (house_no, user_id, full_name, source, confirmed, seed_id) values
+  ('CL1', :X1, 'Cee Ell', 'self', true, 'CL-1'),
+  ('CL2', null, 'Cee Two Ell', 'voter_roll_342', false, 'CL-2');
+select id as cl1 from people where seed_id = 'CL-1' \gset
+select id as cl2 from people where seed_id = 'CL-2' \gset
+insert into household_memberships (house_no, person_id, role, verified_by, verified_at)
+  values ('CL1', :'cl1', 'owner', :A1, now());
+select count(*) as houses_all from houses \gset
+select count(*) as committee_all from committee_roles \gset
+set role authenticated;
+
+set request.jwt.claim.sub = :X2;
+select t.ok('closed reads: unlinked user sees 0 houses', (select count(*) from houses) = 0);
+select t.ok('closed reads: unlinked user sees 0 committee_roles', (select count(*) from committee_roles) = 0);
+set request.jwt.claim.sub = :X1;
+select t.ok('closed reads: verified resident sees only their own house row',
+  (select array_agg(house_no) from houses) = array['CL1']);
+select t.ok('closed reads: verified resident still sees the committee',
+  (select count(*) from committee_roles) = :committee_all);
+set request.jwt.claim.sub = :A1;
+select t.ok('closed reads: admin sees every house', (select count(*) from houses) = :houses_all);
+select t.ok('closed reads: admin sees the committee', (select count(*) from committee_roles) = :committee_all);
+set request.jwt.claim.sub = :A3;
+select t.ok('closed reads: auditor sees every house', (select count(*) from houses) = :houses_all);
+select t.ok('closed reads: auditor sees the committee', (select count(*) from committee_roles) = :committee_all);
+
+-- failed-redeem cap: at most 20 invite_redeem_failed rows per account per hour
+set request.jwt.claim.sub = :X3;
+select t.ok('redeem cap: 25 bad tokens from one account all return false',
+  (select bool_and(not redeem_invite('cap-bad-' || i)) from generate_series(1, 25) i));
+set request.jwt.claim.sub = :X4;
+select t.ok('redeem cap: another account''s bad token still returns false', not redeem_invite('cap-other'));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem cap: the capped account has exactly 20 failure rows',
+  (select count(*) from audit_log where actor = :X3 and action = 'invite_redeem_failed') = 20);
+select t.ok('redeem cap: a different account is unaffected (1 failure row)',
+  (select count(*) from audit_log where actor = :X4 and action = 'invite_redeem_failed') = 1);
+select t.ok('redeem cap: audit_log has an index on (actor, action, at)',
+  exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'audit_log'
+          and indexdef ilike '%(actor, action, at)%'));
+select issue_invite(:'cl2', 'link', 'owner') as tok_cl2 \gset
+set request.jwt.claim.sub = :X3;
+select t.ok('redeem cap: a capped account can still redeem a valid token', redeem_invite(:'tok_cl2'));
 
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

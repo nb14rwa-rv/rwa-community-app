@@ -13,7 +13,11 @@ values ('00000000-0000-0000-0000-00000000000a','secretary','2026-01-01','2027-12
 set role authenticated;
 -- resident c1 claims 91A as owner
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
-select 'houses visible', count(*) from houses;
+select 'houses visible to unlinked user (expect 0)', count(*) from houses;
+do $$ begin
+  assert (select count(*) from houses) = 0, 'unlinked user reads no houses';
+  assert (select count(*) from committee_roles) = 0, 'unlinked user reads no committee_roles';
+end $$;
 select 'invites visible to resident (expect 0)', count(*) from house_invites;
 select 'people visible before verify (expect 0)', count(*) from people;
 select 'house_import_info visible to resident (expect 0)', count(*) from house_import_info;
@@ -152,8 +156,18 @@ select 'unlinked payments (expect 0)', count(*) from payments;
 select 'unlinked household_memberships (expect 0)', count(*) from household_memberships;
 select 'unlinked person_phones (expect 0)', count(*) from person_phones;
 select 'unlinked person_identifiers (expect 0)', count(*) from person_identifiers;
-select 'unlinked houses (open read)', count(*) from houses;
-select 'unlinked committee_roles (open read)', count(*) from committee_roles;
+select 'unlinked houses (expect 0)', count(*) from houses;
+select 'unlinked committee_roles (expect 0)', count(*) from committee_roles;
+do $$ begin
+  assert (select count(*) from houses) = 0, 'unlinked user reads no houses';
+  assert (select count(*) from committee_roles) = 0, 'unlinked user reads no committee_roles';
+end $$;
+-- a verified resident (c1, 91A) sees only their own house row and still sees the committee
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select array_agg(house_no) from houses) = array['91A'], 'verified resident reads only their own house';
+  assert (select count(*) from committee_roles) = 1, 'verified resident reads the committee';
+end $$;
 select 'unlinked notices (verified residents only)', count(*) from notices;
 reset role;
 select 'audit entries', count(*) from audit_log;
