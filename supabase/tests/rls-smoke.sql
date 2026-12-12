@@ -87,8 +87,7 @@ insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind
 insert into rwa_memberships (person_id, house_no, type, registered_on)
   select id, '91A', case full_name when 'Seed Owner' then 'LM' else 'AM' end::rwa_membership_type, '2026-01-01'
   from people where full_name in ('Seed Owner','C Two');
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by, receipt_no, receipt_date)
-  select fc.id, 1000, 'upi', 'RWA-91A-O-2026', current_date, auth.uid(), 'R-363', current_date from fee_charges fc join people p on p.id=fc.person_id where p.full_name='Seed Owner';
+select record_payment((select id from people where full_name = 'Seed Owner'), 1000, 'upi', current_date, 'RWA-91A-O-2026', 'R-363');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'charges visible to resident (expect 0)', count(*) from fee_charges;
 select 'my fees', * from my_fee_status();
@@ -153,6 +152,8 @@ select 'unlinked people (expect 0)', count(*) from people;
 select 'unlinked house_claims (expect 0)', count(*) from house_claims;
 select 'unlinked fee_charges (expect 0)', count(*) from fee_charges;
 select 'unlinked payments (expect 0)', count(*) from payments;
+select 'unlinked business_listings (expect 0)', count(*) from business_listings;
+select 'public_door_numbers returns door numbers only (expect SETOF text)', pg_get_function_result('public_door_numbers'::regproc);
 select 'unlinked household_memberships (expect 0)', count(*) from household_memberships;
 select 'unlinked person_phones (expect 0)', count(*) from person_phones;
 select 'unlinked person_identifiers (expect 0)', count(*) from person_identifiers;

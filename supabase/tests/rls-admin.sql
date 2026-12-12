@@ -282,16 +282,10 @@ select t.ok('admin sees the directory without living in a house', (select count(
 
 insert into fee_charges (person_id, house_no, fee_type, year, amount)
   select id, 'T2', 'subscription', 2026, 1000 from people where house_no = 'T2';
-select t.denied($$insert into payments (charge_id, amount, method, paid_on)
-  select id, 500, 'cash', current_date from fee_charges limit 1$$, '23514', 'cash payment needs a receipt photo');
-select t.denied($$insert into payments (charge_id, amount, method, reference, paid_on)
-  select id, 0, 'upi', 'x', current_date from fee_charges limit 1$$, '23514', 'payment amount must be positive');
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
-  select fc.id, 1000, 'upi', 'RWA-T2-O-2026', current_date, auth.uid()
-  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Seed Two';
-insert into payments (charge_id, amount, method, receipt_photo_path, paid_on, recorded_by)
-  select fc.id, 500, 'cash', 'receipts/t2-dee.jpg', current_date, auth.uid()
-  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Dee Zero';
+select t.denied($$select record_payment((select id from people where full_name = 'Dee Zero'), 500, 'cash', current_date)$$, 'P0001', 'cash payment needs a receipt number and received-by name');
+select t.denied($$select record_payment((select id from people where full_name = 'Dee Zero'), 0, 'upi', current_date, 'x')$$, 'P0001', 'payment amount must be positive');
+select record_payment((select id from people where full_name = 'Seed Two'), 1000, 'upi', current_date, 'RWA-T2-O-2026');
+select record_payment((select id from people where full_name = 'Dee Zero'), 500, 'cash', current_date, null, 'R-T2-1', 'Treasurer');
 select t.ok('admin updates a fee rate', t.rows_affected($$update fee_rates set amount = 1200 where fee_type = 'subscription' and year = 2027$$) = 1);
 insert into notices (title, body, created_by) values ('AGM', 'Sunday 10am', auth.uid());
 
@@ -319,9 +313,7 @@ select t.ok('resident cannot unlink own account (0 rows)', t.rows_affected($$upd
 select t.ok('resident cannot change own source (0 rows)', t.rows_affected($$update people set source = 'self' where user_id = auth.uid()$$) = 0);
 
 set request.jwt.claim.sub = :A1;
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
-  select fc.id, 500, 'upi', 'RWA-T2-T-2026', current_date, auth.uid()
-  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Dee Zero';
+select record_payment((select id from people where full_name = 'Dee Zero'), 500, 'upi', current_date, 'RWA-T2-T-2026');
 set request.jwt.claim.sub = :C1;
 select t.ok('my_fee_status: part payments add up to paid', (select paid from my_fee_status() where full_name = 'Dee Zero'));
 
@@ -1233,6 +1225,222 @@ select t.ok('redeem cap: audit_log has an index on (actor, action, at)',
 select issue_invite(:'cl2', 'link', 'owner') as tok_cl2 \gset
 set request.jwt.claim.sub = :X3;
 select t.ok('redeem cap: a capped account can still redeem a valid token', redeem_invite(:'tok_cl2'));
+
+
+-- ------------------------------------------------------------------ record payments and new members
+\echo == record payments and new members
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into people (house_no, full_name, source, seed_id) values ('T2', 'New Owner', 'self', 'pay-new-owner');
+select id as np from people where full_name = 'New Owner' \gset
+
+-- who may call what
+set request.jwt.claim.sub = :C1;
+select t.denied($$select admin_add_new_member('$$ || :'np' || $$', 'owner')$$, 'P0001', 'resident cannot add a new member', 'admins only');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date, 'x')$$, 'P0001', 'resident cannot record a payment', 'admins only');
+select t.denied($$select reverse_payment(gen_random_uuid(), 'x')$$, 'P0001', 'resident cannot reverse a payment', 'admins only');
+set request.jwt.claim.sub = :A3;
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date, 'x')$$, 'P0001', 'auditor cannot record a payment', 'admins only');
+reset role;
+set role anon;
+select t.denied($$select record_payment(gen_random_uuid(), 100, 'upi', current_date, 'x')$$, '42501', 'anon cannot execute record_payment');
+select t.denied($$select reverse_payment(gen_random_uuid(), 'x')$$, '42501', 'anon cannot execute reverse_payment');
+select t.denied($$select admin_add_new_member(gen_random_uuid(), 'owner')$$, '42501', 'anon cannot execute admin_add_new_member');
+reset role;
+set role authenticated;
+
+-- adding a new owner: membership + subscription at the current rate, no membership row yet
+set request.jwt.claim.sub = :A1;
+select admin_add_new_member(:'np', 'owner');
+select t.ok('new owner gets a membership and a subscription charge at the fee_rates amounts',
+  (select count(*) from fee_charges where person_id = :'np' and year = current_fy()) = 2
+  and (select amount from fee_charges where person_id = :'np' and fee_type = 'membership')
+      = (select amount from fee_rates where fee_type = 'membership' and year = current_fy())
+  and (select amount from fee_charges where person_id = :'np' and fee_type = 'subscription')
+      = (select amount from fee_rates where fee_type = 'subscription' and year = current_fy()));
+select t.ok('new owner is not a member until paid (no rwa_memberships row)',
+  (select count(*) from rwa_memberships where person_id = :'np') = 0);
+select t.denied($$select admin_add_new_member('$$ || :'np' || $$', 'owner')$$, 'P0001', 'cannot add the same new member twice', 'already has charges');
+select t.ok('an adding is audited with the admin who did it',
+  (select count(*) from audit_log where action = 'new_member_added' and target_id = :'np' and actor = :A1) = 1);
+
+-- a resident of the same door sees the new member's unpaid charge; a stranger to the door does not
+set request.jwt.claim.sub = :C1;
+select t.ok('resident of the door sees the new member''s unpaid membership charge',
+  (select count(*) from household_fees('T2') where full_name = 'New Owner' and fee_type = 'membership' and not paid) = 1);
+set request.jwt.claim.sub = :A1;
+
+-- recording: rules by mode
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date)$$, 'P0001', 'upi needs a reference', 'reference is required');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'cash', current_date, null, 'R-9')$$, 'P0001', 'cash needs received-by', 'received-by');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'cash', current_date, null, null, 'Treasurer')$$, 'P0001', 'cash needs a receipt number', 'receipt number');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date + 1, 'FUT-1')$$, 'P0001', 'future date refused', 'future');
+select t.denied($$select record_payment('$$ || :'np' || $$', 99999999, 'upi', current_date, 'BIG-1')$$, 'P0001', 'more than the dues is refused', 'more than the dues');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'legacy_receipt', current_date, 'x')$$, 'P0001', 'legacy_receipt cannot be recorded in the app', 'choose');
+
+-- cash covering exactly the membership fee: allocated to the membership first, creates one LM row
+select (select amount from fee_charges where person_id = :'np' and fee_type = 'membership') as mem_amt \gset
+select (select amount from fee_charges where person_id = :'np' and fee_type = 'subscription') as sub_amt \gset
+select record_payment(:'np', :mem_amt, 'cash', current_date, null, 'R-NEW-1', 'Secretary') as b1 \gset
+select t.ok('cash payment went to the membership charge first',
+  (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'membership')
+  and not (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'subscription'));
+select t.ok('paying the membership fee created exactly one open LM row',
+  (select count(*) from rwa_memberships where person_id = :'np' and type = 'LM' and ended_on is null) = 1);
+select t.denied($$select record_payment('$$ || :'np' || $$', 10, 'cash', current_date, null, 'R-NEW-1', 'Secretary')$$, 'P0001', 'the same cash receipt number cannot be recorded twice', 'already recorded');
+
+-- UPI for the rest, then a duplicate reference, then a second payment does not add another LM row
+select record_payment(:'np', :sub_amt, 'upi', current_date, 'UTR-NEW-1') as b2 \gset
+select t.ok('the subscription is paid and there is still exactly one LM row',
+  (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'subscription')
+  and (select count(*) from rwa_memberships where person_id = :'np') = 1);
+select t.denied($$select record_payment('$$ || :'np' || $$', 10, 'upi', current_date, 'UTR-NEW-1')$$, 'P0001', 'the same bank reference cannot be recorded twice', 'already recorded');
+select t.ok('every recorded payment is audited with the admin who did it',
+  (select count(*) from audit_log where action = 'payment_recorded' and actor = :A1
+     and target_id in (:'b1', :'b2')) = 2);
+select t.ok('payments keep who recorded them',
+  (select bool_and(recorded_by = :A1) from payments where batch_id in (:'b1'::uuid, :'b2'::uuid)));
+
+-- reversal: undoes the whole payment, only once, and frees the reference
+select t.denied($$select reverse_payment('$$ || :'b2' || $$', '  ')$$, 'P0001', 'a reversal needs a reason', 'reason');
+select reverse_payment(:'b2'::uuid, 'wrong person');
+select t.ok('after the reversal the subscription is unpaid again',
+  not (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'subscription'));
+select t.denied($$select reverse_payment('$$ || :'b2' || $$', 'again')$$, 'P0001', 'a payment can be reversed only once', 'nothing to reverse');
+select t.ok('the reversed reference can be recorded again',
+  record_payment(:'np', :sub_amt, 'upi', current_date, 'UTR-NEW-1') is not null);
+select t.ok('the reversal is audited with its reason',
+  (select count(*) from audit_log where action = 'payment_reversed' and target_id = :'b2'
+     and detail->>'reason' = 'wrong person' and actor = :A1) = 1);
+
+-- a payment spanning two years goes to the oldest year first
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
+  values (:'np', 'T2', 'subscription', current_fy() - 1, 500, 'O');
+select record_payment(:'np', 300, 'upi', current_date, 'UTR-OLD-1');
+select t.ok('partial payment went to the oldest year',
+  (select paid_amount from household_fees('T2') where full_name = 'New Owner' and year = current_fy() - 1) = 300);
+
+-- append-only: no direct writes for any signed-in role
+select t.denied($$update payments set amount = 1$$, '42501', 'admin cannot update payments directly');
+select t.denied($$delete from payments$$, '42501', 'admin cannot delete payments directly');
+select t.denied($$insert into payments (charge_id, amount, method, reference, paid_on) select id, 5, 'upi', 'DIRECT', current_date from fee_charges limit 1$$, '42501', 'admin cannot insert payments directly');
+select t.ok('admin can still read payments', (select count(*) from payments) > 0);
+
+-- a tenant: subscription only, AM row on first full payment
+insert into people (house_no, full_name, source, seed_id) values ('T3', 'New Tenant', 'self', 'pay-new-tenant');
+select id as nt from people where full_name = 'New Tenant' \gset
+select admin_add_new_member(:'nt', 'tenant');
+select t.ok('new tenant gets only a subscription charge',
+  (select count(*) from fee_charges where person_id = :'nt') = 1
+  and (select fee_type from fee_charges where person_id = :'nt') = 'subscription');
+select record_payment(:'nt', (select amount from fee_charges where person_id = :'nt'), 'upi', current_date, 'UTR-TEN-1');
+select t.ok('a tenant''s full subscription creates an AM row',
+  (select count(*) from rwa_memberships where person_id = :'nt' and type = 'AM' and ended_on is null) = 1);
+
+-- regression: a person whose membership ended and who has a fully paid membership charge is not re-exposed
+update rwa_memberships set ended_on = current_date where person_id = :'np';
+set request.jwt.claim.sub = :C1;
+select t.ok('an ended member with only paid membership charges is not shown to the door',
+  (select count(*) from household_fees('T2') where full_name = 'New Owner' and fee_type = 'membership') = 0);
+set request.jwt.claim.sub = :A1;
+
+
+-- ------------------------------------------------------------------ business listings (services directory)
+\echo == business listings
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select my_person_id() as c1p \gset
+
+-- anon and unverified users get nothing and cannot call anything
+reset role;
+set role anon;
+select t.denied($$select * from list_services()$$, '42501', 'anon cannot list services');
+select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', null, '9876543210')$$, '42501', 'anon cannot save a listing');
+select t.denied($$select * from business_listings$$, '42501', 'anon cannot read the table');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C2;
+select t.ok('an unverified signed-in user sees no services', (select count(*) from list_services()) = 0);
+select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', null, '9876543210')$$, 'P0001', 'an unverified user cannot save a listing', 'residents only');
+
+-- a verified resident creates, edits and lists their own listing
+set request.jwt.claim.sub = :C1;
+select save_listing(null, null, 'software_it', 'Avadhuta Tech', 'Custom software for small businesses', 'Nagarabhavi and online', '+91 98765 43210') as l1 \gset
+select t.ok('the contact number is normalised to digits with country code',
+  (select contact_phone from person_listings(:'c1p') where id = :'l1') = '919876543210');
+select t.denied($$select save_listing(null, null, 'plumber', 'X', 'Pipes and taps', null, '9876543210')$$, '23514', 'business name must be at least 2 characters');
+select t.denied($$select save_listing(null, null, 'astronaut', 'Moon Co', 'Trips to the moon', null, '9876543210')$$, '23514', 'category must be from the list');
+select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', null, '12345')$$, 'P0001', 'phone must be valid', 'valid contact phone');
+select save_listing(:'l1'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', '9876543210');
+select t.ok('editing own listing updates it', (select description from person_listings(:'c1p') where id = :'l1') = 'Custom software and apps');
+select save_listing(null, null, 'doctor', 'Home Clinic', 'General physician, evenings', null, '9876500000');
+select save_listing(null, null, 'tutor', 'Maths Tuition', 'Class 8 to 12 maths', null, '9876500001');
+select t.denied($$select save_listing(null, null, 'painter', 'Walls', 'Interior painting jobs', null, '9876500002')$$, 'P0001', 'at most 3 listings per person', 'at most 3');
+
+-- a resident cannot touch another person's listing, and cannot write the table directly
+select (select id from people where full_name = 'Dee Zero') as s2p \gset
+select t.denied($$select save_listing(null, '$$ || :'s2p' || $$', 'doctor', 'Fake', 'Listing for someone else', null, '9876543210')$$, 'P0001', 'a resident cannot create a listing for someone else', 'your own');
+select t.denied($$insert into business_listings (person_id, category, business_name, description, contact_phone) values ('$$ || :'c1p' || $$', 'doctor', 'Direct', 'Direct insert attempt', '9876543210')$$, '42501', 'a resident cannot insert into the table directly');
+select t.ok('a resident cannot read the table directly (RLS)', (select count(*) from business_listings) = 0);
+
+-- the directory: visible to verified residents, searchable, respects hidden_from_directory
+set request.jwt.claim.sub = :A1;
+select save_listing(null, :'s2p'::uuid, 'electrician', 'Dee Electric', 'Wiring and repairs', 'Block 14', '9811111111') as l2 \gset
+select t.ok('an admin can create a listing on behalf of a resident', :'l2' is not null);
+set request.jwt.claim.sub = :C1;
+select t.ok('a verified resident sees everyone''s visible listings', (select count(*) from list_services()) = 4);
+select t.ok('category filter works', (select count(*) from list_services('electrician')) = 1);
+select t.ok('text search matches description', (select count(*) from list_services(null, 'wiring')) = 1);
+select t.ok('listing carries the owner name and door', (select owner_name || ' ' || house_no from list_services('electrician')) = 'Dee Zero T2');
+select t.denied($$select delete_listing('$$ || :'l2' || $$')$$, 'P0001', 'a resident cannot delete someone else''s listing', 'your own');
+
+-- admin moderation: hide a listing, residents stop seeing it, admin still does
+set request.jwt.claim.sub = :A1;
+select set_listing_hidden(:'l2'::uuid, true);
+set request.jwt.claim.sub = :C1;
+select t.ok('a hidden listing disappears for residents', (select count(*) from list_services('electrician')) = 0);
+select t.denied($$select set_listing_hidden('$$ || :'l2' || $$', false)$$, 'P0001', 'a resident cannot unhide', 'admins only');
+set request.jwt.claim.sub = :A1;
+select t.ok('an admin still sees the hidden listing, flagged', (select hidden from list_services('electrician')));
+select set_listing_hidden(:'l2'::uuid, false);
+
+-- a person hidden from the directory is not listed
+update people set hidden_from_directory = true where id = :'s2p';
+set request.jwt.claim.sub = :C1;
+select t.ok('a person hidden from the directory is not in services', (select count(*) from list_services('electrician')) = 0);
+set request.jwt.claim.sub = :A1;
+update people set hidden_from_directory = false where id = :'s2p';
+
+-- owner deletes own listing; everything is audited with who did it
+set request.jwt.claim.sub = :C1;
+select delete_listing(:'l1'::uuid);
+select t.ok('the owner can delete their own listing', (select count(*) from person_listings(:'c1p') where id = :'l1') = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('create, update, delete and hide are audited with the actor',
+  (select count(*) from audit_log where action in ('listing_created', 'listing_updated', 'listing_deleted', 'listing_hidden')
+     and target_table = 'business_listings' and actor is not null) >= 6);
+
+
+-- ------------------------------------------------------------------ public door numbers
+\echo == public door numbers
+reset role;
+select count(*) as houses_n from houses \gset
+set role anon;
+select t.ok('anon can list door numbers', (select count(*) from public_door_numbers()) = :houses_n);
+select t.ok('the function returns one text column and nothing else',
+  pg_get_function_result('public_door_numbers'::regproc) = 'SETOF text');
+select t.ok('anon still cannot read the houses table', not has_table_privilege('anon', 'public.houses', 'select'));
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :E0;
+select t.ok('a signed-in unlinked user can list door numbers', (select count(*) from public_door_numbers()) = :houses_n);
+reset role;
+select t.ok('anon has execute on public_door_numbers',
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_door_numbers'
+      and has_function_privilege('anon', p.oid, 'execute')) = 1);
 
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
