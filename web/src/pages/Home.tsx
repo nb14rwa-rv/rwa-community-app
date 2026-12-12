@@ -58,7 +58,7 @@ export default function Home({ me }: { me: Me }) {
         <ul className="plain">
           {fees.map((f) => (
             <li key={`${f.full_name}-${f.fee_type}-${f.year}`}>
-              {f.year} {f.fee_type} · {f.full_name} · <span className={f.paid ? 'paid' : 'unpaid'}><Icon name={f.paid ? 'circle-check' : 'clock'} size={16} />{f.paid ? 'Paid' : 'Unpaid'}</span>
+              {f.year} {f.fee_type} · {f.full_name} · <span className={f.paid ? 'paid' : 'unpaid'}><Icon name={f.paid ? 'circle-check' : 'clock'} size={16} />{f.paid ? 'Paid' : 'To Pay'}</span>
             </li>
           ))}
         </ul>

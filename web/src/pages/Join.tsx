@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase, signInWithGoogle, signInAnonymously } from '../lib/supabase'
-import { parseInviteToken, supportWhatsAppUrl, SUPPORT_MESSAGE } from '../lib/invite'
+import { parseInviteToken } from '../lib/invite'
 import { stashInvite, clearPendingInvite } from '../lib/pendingInvite'
 import { getTurnstileToken, type TurnstileRun } from '../lib/turnstile'
 import { isLinked, joinStep } from '../lib/joinFlow'
 import { Icon } from '../components/Icon'
+import RequestInvite from '../components/RequestInvite'
 
 const INVALID = 'This link is no longer valid. Ask the committee for a new one.'
 const NO_TOKEN = 'Open the link from your WhatsApp message again.'
@@ -17,6 +18,15 @@ type State =
   | { kind: 'signedin' }
   | { kind: 'invalid'; message: string }
   | { kind: 'ready'; preview: Preview; signedIn: boolean }
+
+function Brand() {
+  return (
+    <>
+      <img className="signin-logo" src="/brand/rwa-logo-192.png" width={96} height={96} alt="NB 14th Block RWA logo" />
+      <h1>NB 14th Block RWA</h1>
+    </>
+  )
+}
 
 function PrivacyFooter() {
   return (
@@ -109,30 +119,27 @@ export default function Join() {
   if (state.kind === 'signedin') {
     return (
       <>
-        <section className="card surface">
-          <h1>NB 14th Block RWA</h1>
+        <section className="glass-hero signin">
+          <Brand />
           <p>You're already signed in.</p>
-          <p><Link to="/">Go to the app</Link></p>
+          <div className="signin-actions">
+            <Link className="btn-icon press link-btn" to="/">Go to the app</Link>
+          </div>
         </section>
         <PrivacyFooter />
       </>
     )
   }
   if (state.kind === 'invalid') {
-    const support = supportWhatsAppUrl(import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined, SUPPORT_MESSAGE)
     return (
       <>
-        <section className="card surface">
-          <h1>NB 14th Block RWA</h1>
-          <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{state.message}</span></p>
-          <div className="row">
-            {support && (
-              <a className="btn-icon press" href={support} target="_blank" rel="noopener noreferrer">
-                <Icon name="external-link" size={18} />Message the committee on WhatsApp
-              </a>
-            )}
+        <section className="glass-hero signin">
+          <Brand />
+          <p className="error form-error join-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{state.message}</span></p>
+          <div className="signin-actions">
+            <RequestInvite />
+            <Link className="btn-icon press link-btn secondary" to="/">Go to the app</Link>
           </div>
-          <p><Link to="/">Go to the app</Link></p>
         </section>
         <PrivacyFooter />
       </>
@@ -142,24 +149,45 @@ export default function Join() {
   const p = state.preview
   return (
     <>
-      <section className="glass-hero signin">
-        <h1>NB 14th Block RWA</h1>
-        <p>Hi {p.first_name} {p.surname_initial}., house {p.house_no}. Is this you?</p>
+      <section className="glass-hero signin join">
+        <Brand />
+        <p className="join-eyebrow">You have been invited to join</p>
+        <div className="invitee surface">
+          <Icon name="user" size={28} />
+          <div>
+            <strong>Hi {p.first_name} {p.surname_initial}.</strong>
+            <span className="muted">Door {p.house_no}</span>
+          </div>
+        </div>
+        <p className="muted">Is this you? Choose how you would like to sign in.</p>
+
         {state.signedIn ? (
-          <button className="btn-icon press" onClick={redeemHere}><Icon name="log-in" size={20} />Use this link</button>
+          <div className="signin-actions">
+            <button className="btn-icon press" onClick={redeemHere}><Icon name="log-in" size={20} />Yes, this is me</button>
+          </div>
         ) : (
-          <>
-            <button className="btn-icon press" onClick={google} disabled={busy}><Icon name="log-in" size={20} />Continue with Google</button>
+          <div className="signin-actions">
+            <button className="btn-icon press" onClick={google} disabled={busy}>
+              <Icon name="log-in" size={20} />Continue with Google
+            </button>
+            <p className="join-hint">Works on any device and keeps you signed in.</p>
             {siteKey ? (
-              <button className="btn-icon press" onClick={phoneOnly} disabled={busy}>{busy ? 'Checking…' : 'Just this phone'}</button>
+              <>
+                <div className="or-divider" aria-hidden="true"><span>or</span></div>
+                <button className="btn-icon press secondary" onClick={phoneOnly} disabled={busy}>
+                  <Icon name="phone" size={20} />{busy ? 'Checking…' : 'Just this phone'}
+                </button>
+                <p className="join-hint">No account needed. You stay signed in on this phone only.</p>
+              </>
             ) : (
-              <p className="muted">“Just this phone” sign-in is not available right now (human check is not configured).</p>
+              <p className="join-hint">“Just this phone” sign-in is not available right now.</p>
             )}
-            <div ref={widget} />
-          </>
+          </div>
         )}
-        {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
-        {!state.signedIn && <p className="muted">“Just this phone” keeps you signed in on this phone only.</p>}
+
+        <div ref={widget} className="captcha-slot" />
+        {error && <p className="error form-error join-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
+        <p className="join-hint join-foot"><Icon name="lock" size={14} /> Your invite is personal and works once. Not you? Ask the committee for a new one.</p>
       </section>
       <PrivacyFooter />
     </>

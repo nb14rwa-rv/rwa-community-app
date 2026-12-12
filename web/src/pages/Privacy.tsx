@@ -63,7 +63,13 @@ export default function Privacy() {
             RWA administrators.
           </li>
           <li>
-            <strong>Fees:</strong> residents see only whether their own house is paid or unpaid, never amounts. Unpaid
+            <strong>Services directory:</strong> optional. If you list what you do (for example a doctor, electrician or
+            software company), your business name, description and the contact number you type are shown to signed-in
+            residents of this community only, never to the public. You can edit or remove your listing at any time, and
+            the committee can hide a listing that breaks the rules.
+          </li>
+          <li>
+            <strong>Fees:</strong> residents see only whether their own house is paid or to pay, never amounts. To-pay
             status is not shown in the directory.
           </li>
           <li>

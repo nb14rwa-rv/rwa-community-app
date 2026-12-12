@@ -49,6 +49,13 @@ export function normaliseDoor(s: string): string {
   return s.toLowerCase().replace(/\s+/g, '').replace(/-/g, '/')
 }
 
+/** The canonical door from a typed one ("91 a", "13-5c" -> "91A", "13/5C"), or null if no such door exists. */
+export function matchDoor(input: string, doors: readonly string[]): string | null {
+  const want = normaliseDoor(input)
+  if (!want) return null
+  return doors.find((d) => normaliseDoor(d) === want) ?? null
+}
+
 export function roadsLine(card: Card): string {
   return [card.main_road, card.cross_road]
     .filter((r): r is string => !!r && r.trim() !== '')

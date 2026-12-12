@@ -44,6 +44,11 @@ export function expiryLabel(expiresAt: string, now: Date = new Date()): string {
   return `expires in ${plural(Math.max(minutes, 1), 'minute')}`
 }
 
+/** WhatsApp Web with the text pre-filled; the admin picks the chat (no phone number is stored for invites). */
+export function whatsAppWebUrl(text: string): string {
+  return `https://web.whatsapp.com/send?text=${encodeURIComponent(text)}`
+}
+
 export function supportWhatsAppUrl(number: string | undefined, text: string): string | null {
   if (!number) return null
   let digits = number.replace(/\D/g, '')
@@ -53,3 +58,22 @@ export function supportWhatsAppUrl(number: string | undefined, text: string): st
 }
 
 export const SUPPORT_MESSAGE = 'Hi, I need my invite link for the NB 14th Block RWA app. House number: '
+
+/** The message a person sends to ask for an invite. Door is required; name and mobile are optional. */
+export function inviteRequestMessage(o: { name?: string; door: string; mobile?: string }): string {
+  const clean = (v: string | undefined) => (v ?? '').replace(/\s+/g, ' ').trim()
+  const lines = ['Hi, I need my invite link for the NB 14th Block RWA app.']
+  if (clean(o.name)) lines.push(`Name: ${clean(o.name)}`)
+  lines.push(`Door number: ${clean(o.door)}`)
+  if (clean(o.mobile)) lines.push(`Mobile: ${clean(o.mobile)}`)
+  return lines.join('\n')
+}
+
+export function validateInviteRequest(o: { door: string; mobile: string }): string | null {
+  const door = o.door.trim()
+  if (!door) return 'Enter your door number.'
+  if (door.length > 20) return 'That door number looks too long.'
+  const m = o.mobile.replace(/\D/g, '')
+  if (m && !/^(91)?\d{10}$/.test(m)) return 'Enter a 10-digit mobile number, or leave it empty.'
+  return null
+}

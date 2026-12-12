@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE } from './invite.ts'
+import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE, whatsAppWebUrl, inviteRequestMessage, validateInviteRequest } from './invite.ts'
 
 const T = 'abc_DEF-123xyzABC_-098'
 
@@ -45,6 +45,10 @@ test('inviteMessage mentions name, url and single use; qr throws', () => {
   assert.throws(() => inviteMessage({ firstName: 'Asha', url: 'u', channel: 'qr' }))
 })
 
+test('whatsAppWebUrl pre-fills the encoded text without a phone', () => {
+  assert.equal(whatsAppWebUrl('Hi a&b #x'), 'https://web.whatsapp.com/send?text=Hi%20a%26b%20%23x')
+})
+
 test('supportWhatsAppUrl builds a wa.me link', () => {
   assert.equal(supportWhatsAppUrl('+91 98765 43210', 'Hi'), 'https://wa.me/919876543210?text=Hi')
   assert.equal(supportWhatsAppUrl('+91 98765 43210', 'Hi there'), 'https://wa.me/919876543210?text=Hi%20there')
@@ -70,4 +74,20 @@ test('SUPPORT_MESSAGE yields a well-formed support link', () => {
   const url = supportWhatsAppUrl('+91 90000 00000', SUPPORT_MESSAGE)
   assert.ok(url && url.startsWith('https://wa.me/919000000000?text=Hi%2C%20I%20need'))
   assert.equal(new URL(url).searchParams.get('text'), SUPPORT_MESSAGE)
+})
+
+test('inviteRequestMessage includes door and the optional name and mobile', () => {
+  assert.equal(inviteRequestMessage({ door: ' 91A ' }), 'Hi, I need my invite link for the NB 14th Block RWA app.\nDoor number: 91A')
+  assert.equal(
+    inviteRequestMessage({ name: 'Asha  Rao', door: '91A', mobile: '98765 43210' }),
+    'Hi, I need my invite link for the NB 14th Block RWA app.\nName: Asha Rao\nDoor number: 91A\nMobile: 98765 43210',
+  )
+})
+
+test('validateInviteRequest needs a door and a sane mobile if given', () => {
+  assert.equal(validateInviteRequest({ door: '91A', mobile: '' }), null)
+  assert.equal(validateInviteRequest({ door: '91A', mobile: '+91 98765 43210' }), null)
+  assert.match(validateInviteRequest({ door: ' ', mobile: '' }) ?? '', /door number/)
+  assert.match(validateInviteRequest({ door: 'x'.repeat(21), mobile: '' }) ?? '', /too long/)
+  assert.match(validateInviteRequest({ door: '91A', mobile: '12345' }) ?? '', /10-digit/)
 })

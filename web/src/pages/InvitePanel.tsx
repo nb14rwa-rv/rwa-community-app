@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { supabase } from '../lib/supabase'
-import { inviteUrl, inviteMessage, expiryLabel } from '../lib/invite'
+import { inviteUrl, inviteMessage, expiryLabel, whatsAppWebUrl } from '../lib/invite'
 import type { InvitePerson } from '../lib/inviteTypes'
 import { Icon } from '../components/Icon'
 
@@ -129,6 +129,10 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
             <button className="btn-icon press" onClick={copy}>
               <Icon name={copied ? 'check' : 'copy'} size={18} />{copied ? 'Copied' : 'Copy'}
             </button>
+            <a className="btn-icon press" target="_blank" rel="noopener noreferrer"
+              href={whatsAppWebUrl(inviteMessage({ firstName: person.full_name.split(' ')[0], url, channel: 'link' }))}>
+              <Icon name="external-link" size={18} />Open in WhatsApp Web
+            </a>
             <button className="secondary press" onClick={dismiss}>Hide</button>
           </div>
         </div>

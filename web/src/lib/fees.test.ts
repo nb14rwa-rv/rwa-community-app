@@ -87,3 +87,50 @@ test('paidDetail combines receipt and date', () => {
   assert.equal(paidDetail(row({ paid_on: '2023-02-10' })), 'Paid on 10 Feb 2023')
   assert.equal(paidDetail(row({})), null)
 })
+
+test('reminderUrl: phone uses wa.me, desktop uses WhatsApp Web, numbers normalised', async () => {
+  const { reminderUrl, reminderMessage, isMobileDevice, personOutstanding } = await import('./fees.ts')
+  assert.equal(reminderUrl('98765 43210', 'Hi a&b', true), 'https://wa.me/919876543210?text=Hi%20a%26b')
+  assert.equal(reminderUrl('+91 98765 43210', 'Hi', false), 'https://web.whatsapp.com/send?phone=919876543210&text=Hi')
+  assert.equal(reminderUrl(null, 'Hi', false), 'https://web.whatsapp.com/send?text=Hi')
+  assert.equal(reminderUrl('12345', 'Hi', true), 'https://wa.me/?text=Hi')
+  assert.match(reminderMessage({ firstName: 'Asha', houseNo: '91A', due: 1500, appUrl: 'https://x.y' }), /Rs 1500 for door 91A/)
+  assert.equal(isMobileDevice('Mozilla/5.0 (Linux; Android 14)'), true)
+  assert.equal(isMobileDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), false)
+  assert.equal(personOutstanding([]), 0)
+})
+
+test('combinedPaymentNote lists years and marks life membership', async () => {
+  const { combinedPaymentNote } = await import('./fees.ts')
+  assert.equal(combinedPaymentNote('91A', 'O', [{ year: 2026, fee_type: 'subscription' }]), 'RWA-91A-O-2026')
+  assert.equal(combinedPaymentNote('91A', 'O', [{ year: 2026, fee_type: 'subscription' }, { year: 2025, fee_type: 'subscription' }]), 'RWA-91A-O-2025-2026')
+  assert.equal(combinedPaymentNote(' 5/1 ', 'T', [{ year: 2026, fee_type: 'membership' }, { year: 2026, fee_type: 'subscription' }]), 'RWA-5-1-T-LM-2026')
+})
+
+test('validatePayment mirrors the server rules', async () => {
+  const { validatePayment } = await import('./fees.ts')
+  const base = { amount: '500', mode: 'upi' as const, paidOn: '2026-12-01', reference: 'UTR1', receiptNo: '', receivedBy: '' }
+  assert.equal(validatePayment(base, 1000, '2026-12-12'), null)
+  assert.match(validatePayment({ ...base, amount: '0' }, 1000, '2026-12-12') ?? '', /whole rupees/)
+  assert.match(validatePayment({ ...base, amount: '12.5' }, 1000, '2026-12-12') ?? '', /whole rupees/)
+  assert.match(validatePayment({ ...base, amount: '1500' }, 1000, '2026-12-12') ?? '', /more than the dues/)
+  assert.match(validatePayment({ ...base, paidOn: '2026-12-20' }, 1000, '2026-12-12') ?? '', /future/)
+  assert.match(validatePayment({ ...base, reference: ' ' }, 1000, '2026-12-12') ?? '', /bank reference/)
+  assert.match(validatePayment({ ...base, mode: 'cash' }, 1000, '2026-12-12') ?? '', /receipt number/)
+  assert.match(validatePayment({ ...base, mode: 'cash', receiptNo: 'R1' }, 1000, '2026-12-12') ?? '', /received the cash/)
+  assert.equal(validatePayment({ ...base, mode: 'cash', receiptNo: 'R1', receivedBy: 'Sec' }, 1000, '2026-12-12'), null)
+})
+
+test('groupPaymentBatches sums rows of one payment and flags reversed ones', async () => {
+  const { groupPaymentBatches } = await import('./fees.ts')
+  const rows = [
+    { id: 'a', batch_id: 'b1', amount: 300, method: 'upi', reference: 'U1', receipt_no: null, received_by_name: null, paid_on: '2026-12-01', reverses_payment_id: null },
+    { id: 'b', batch_id: 'b1', amount: 200, method: 'upi', reference: 'U1', receipt_no: null, received_by_name: null, paid_on: '2026-12-01', reverses_payment_id: null },
+    { id: 'c', batch_id: 'b2', amount: 500, method: 'cash', reference: null, receipt_no: 'R9', received_by_name: 'Sec', paid_on: '2026-12-05', reverses_payment_id: null },
+    { id: 'd', batch_id: 'b3', amount: -500, method: 'cash', reference: null, receipt_no: 'R9', received_by_name: 'Sec', paid_on: '2026-12-06', reverses_payment_id: 'c' },
+  ]
+  const out = groupPaymentBatches(rows)
+  assert.equal(out.length, 2)
+  assert.equal(out[0].batch_id, 'b2'); assert.equal(out[0].reversed, true); assert.equal(out[0].detail, 'Receipt R9, received by Sec')
+  assert.equal(out[1].amount, 500); assert.equal(out[1].reversed, false); assert.equal(out[1].detail, 'Ref U1')
+})

@@ -110,3 +110,13 @@ test('a card with no roads, head or names contributes no empty text', () => {
   assert.deepEqual(doors(searchCards([bare], 'a')), [])
   assert.deepEqual(doors(searchCards([bare], '7')), ['7'])
 })
+
+test('matchDoor finds the canonical door from a loosely typed one', async () => {
+  const { matchDoor } = await import('./households.ts')
+  const doors = ['91A', '13/5C', '7']
+  assert.equal(matchDoor('91 a', doors), '91A')
+  assert.equal(matchDoor('13-5c', doors), '13/5C')
+  assert.equal(matchDoor(' 7 ', doors), '7')
+  assert.equal(matchDoor('92', doors), null)
+  assert.equal(matchDoor('', doors), null)
+})
