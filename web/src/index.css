@@ -57,9 +57,14 @@ main.wide { max-width: 1100px; }
 .search-clear.show { opacity: 1; pointer-events: auto; }
 .card-grid { display: grid; grid-template-columns: 1fr; gap: 12px; list-style: none; padding: 0; margin: 8px 0 0; }
 .card-grid > li { min-width: 0; }
-.house-card { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 10px 14px; color: inherit; text-decoration: none; }
+.house-card { display: flex; flex-direction: row; align-items: stretch; gap: 12px; min-width: 0; min-height: 64px; padding: 0 14px 0 0; overflow: hidden; color: inherit; text-decoration: none; }
 .house-card:hover, .house-card:focus-visible { border-color: var(--accent); }
-.house-main { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1; min-width: 0; }
+.house-main { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1; min-width: 0; padding: 10px 0; }
+/* Door number as an avatar-style tile that runs the full height of the card. */
+.door-tile { display: flex; align-items: center; justify-content: center; flex: none; width: 4.75rem; padding: 8px 6px; text-align: center; background: linear-gradient(160deg, var(--accent), #2f7fb1); color: var(--accent-ink); overflow-wrap: anywhere; }
+.door-tile .house-no { color: inherit; font-size: 20px; line-height: 1.15; }
+.door-tile .house-no[data-long] { font-size: 15px; }
+.house-card .house-chevron { align-self: center; }
 .house-line { display: flex; gap: 10px; align-items: baseline; min-width: 0; flex-wrap: wrap; }
 .house-no { font-size: 22px; line-height: 1.2; color: var(--ink); }
 .house-head, .house-roads { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; min-width: 0; }
@@ -96,8 +101,8 @@ main.wide { max-width: 1100px; }
 
 /* Directory, sign-in, privacy */
 .dir-list { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
-.dir-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 44px; padding: 8px 14px; overflow-wrap: anywhere; }
-.dir-no { min-width: 3.5ch; }
+.dir-row { display: flex; align-items: stretch; gap: 12px; min-height: 56px; padding: 0 14px 0 0; overflow: hidden; overflow-wrap: anywhere; }
+.dir-body { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; flex: 1; min-width: 0; padding: 8px 0; }
 .dir-name, .dir-phone { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .dir-name .icon, .dir-phone .icon { flex: none; color: var(--muted); }
 .dir-row .tag { margin-left: 0; }

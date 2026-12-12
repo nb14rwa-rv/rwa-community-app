@@ -78,13 +78,13 @@ export default function Households() {
                   style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
                   to={`/door?no=${encodeURIComponent(c.house_no)}`}
                 >
+                  <span className="door-tile" aria-label={`Door ${c.house_no}`}>
+                    <strong className="house-no" data-long={c.house_no.length > 5 ? '' : undefined}>{c.house_no}</strong>
+                  </span>
                   <span className="house-main">
-                    <span className="house-line">
-                      <strong className="house-no">{c.house_no}</strong>
-                      {c.head_name && (
-                        <span className="house-head"><Icon name="user" size={16} />{c.head_name}</span>
-                      )}
-                    </span>
+                    {c.head_name
+                      ? <span className="house-head"><Icon name="user" size={16} />{c.head_name}</span>
+                      : <span className="house-head muted">No name listed</span>}
                     {roads && <span className="muted house-roads"><Icon name="map-pin" size={16} />{roads}</span>}
                   </span>
                   <Icon name="chevron-right" size={20} className="icon-nudge house-chevron" />
