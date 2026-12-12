@@ -152,7 +152,7 @@ set request.jwt.claim.sub = :D0;
 select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
   values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000d0')$$,
   '42501', 'non-admin cannot propose');
-select t.ok('everyone can see the committee', (select count(*) from committee_roles) = 5);
+select t.ok('a plain signed-in user cannot see the committee', (select count(*) from committee_roles) = 0);
 
 set request.jwt.claim.sub = :A2;
 select approve_committee_role((select id from committee_roles where user_id = :B1));
@@ -166,11 +166,17 @@ select t.ok('nominee is admin once approved', is_admin());
 -- ------------------------------------------------------------------ 3. claim moderation
 \echo == 3. claim moderation
 set request.jwt.claim.sub = :C1;
+reset role;
 select claim_house('T2', 'bbbb2222', 'owner', 'Cee One', '9111');
+set role authenticated;
 set request.jwt.claim.sub = :C2;
+reset role;
 select claim_house('T3', 'cccc3333', 'tenant', 'Cee Two');
+set role authenticated;
 set request.jwt.claim.sub = :D0;
+reset role;
 select claim_house('T1', 'aaaa1111', 'owner', 'Dee Zero');
+set role authenticated;
 
 set request.jwt.claim.sub = :A1;
 select t.ok('admin sees all claims', (select count(*) from house_claims) = 3);
@@ -181,7 +187,9 @@ select id as s1 from people where seed_id = 'T-S1' \gset
 select id as s2 from people where seed_id = 'T-S2' \gset
 
 set request.jwt.claim.sub = :C1;
+reset role;
 select t.denied($$select claim_house('T3', 'CCCC3333', 'tenant', 'Cee One again')$$, '23505', 'only one open claim per user');
+set role authenticated;
 select t.denied(format('select approve_claim(%L)', :'c2_claim'), 'P0001', 'unverified resident cannot approve a claim', 'not allowed');
 select t.denied(format('select reject_claim(%L, ''no'')', :'c2_claim'), 'P0001', 'resident cannot reject a claim', 'admins only');
 select t.ok('resident cannot see another house''s claim', (select count(*) from house_claims where house_no = 'T3') = 0);
@@ -213,10 +221,12 @@ select t.ok('approval marks the house occupied', (select status from houses wher
 select t.ok('claim is approved with reviewer', exists (select 1 from house_claims where id = :'c1_claim' and status = 'approved' and reviewed_by = :A1));
 
 -- tenant D0 and owner C2 both claim T2
+reset role;
 set request.jwt.claim.sub = :D0;
 select claim_house('T2', 'BBBB2222', 'tenant', 'Dee Zero');
 set request.jwt.claim.sub = :C2;
 select claim_house('T2', 'BBBB2222', 'owner', 'Cee Two');
+set role authenticated;
 set request.jwt.claim.sub = :A1;
 select id as d0b_claim from house_claims where full_name = 'Dee Zero' and status = 'pending' \gset
 select id as c2b_claim from house_claims where full_name = 'Cee Two' and status = 'pending' \gset
@@ -225,14 +235,42 @@ select t.denied(format('select approve_claim(%L, %L)', :'d0b_claim', :'s2'), 'P0
 
 set request.jwt.claim.sub = :C1;
 select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'primary contact cannot approve an owner claim', 'not allowed');
+select t.denied(format('select approve_claim(%L)', :'d0b_claim'), 'P0001', 'primary contact cannot approve a tenant claim either', 'not allowed');
+set request.jwt.claim.sub = :A1;
 select approve_claim(:'d0b_claim');
-select t.ok('primary contact can approve a tenant claim',
+select t.ok('admin can approve a tenant claim',
   exists (select 1 from household_memberships hm join people p on p.id = hm.person_id
           where p.full_name = 'Dee Zero' and hm.role = 'tenant' and not hm.is_primary_contact and hm.verified_at is not null));
 select t.ok('a house has exactly one primary contact',
   (select count(*) from household_memberships where house_no = 'T2' and is_primary_contact and valid_to is null) = 1);
 set request.jwt.claim.sub = :D0;
 select t.ok('approved tenant now sees their household', (select count(*) from people where house_no = 'T2') = 2);
+
+-- ------------------------------------------------------------------ 3b. write lockdown
+\echo == 3b. write lockdown (only admins write)
+-- C1 is a linked resident and the primary contact of T2; E0 has no people row.
+set request.jwt.claim.sub = :C1;
+select t.ok('lockdown: resident cannot edit own phone (RLS filters to 0 rows)',
+  t.rows_affected($$update people set phone = '1' where user_id = auth.uid()$$) = 0);
+select t.ok('lockdown: resident cannot edit show_phone (0 rows)',
+  t.rows_affected($$update people set show_phone = true where user_id = auth.uid()$$) = 0);
+select t.ok('lockdown: own phone value unchanged',
+  (select phone from people where user_id = auth.uid()) is distinct from '1');
+select t.ok('lockdown: resident cannot delete people (0 rows)',
+  t.rows_affected($$delete from people where user_id = auth.uid()$$) = 0);
+select t.denied($$select claim_house('T1', 'AAAA1111', 'owner', 'x')$$, '42501', 'lockdown: resident cannot call claim_house');
+select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'lockdown: resident cannot insert notices');
+select t.denied($$insert into house_claims (user_id, house_no, claimed_role, full_name)
+  values ('00000000-0000-0000-0000-0000000000c1', 'T3', 'owner', 'sneaky')$$, '42501', 'lockdown: resident cannot insert house_claims');
+select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'lockdown: primary contact cannot approve a pending claim', 'not allowed');
+select t.denied(format('select reject_claim(%L, ''no'')', :'c2b_claim'), 'P0001', 'lockdown: primary contact cannot reject a claim', 'admins only');
+set request.jwt.claim.sub = :E0;
+select t.ok('lockdown: unlinked user cannot update people (0 rows)',
+  t.rows_affected($$update people set phone = '1'$$) = 0);
+select t.denied($$select claim_house('T1', 'AAAA1111', 'owner', 'x')$$, '42501', 'lockdown: unlinked user cannot call claim_house');
+select t.denied($$insert into notices (title, body) values ('x', 'y')$$, '42501', 'lockdown: unlinked user cannot insert notices');
+select t.denied($$insert into house_claims (user_id, house_no, claimed_role, full_name)
+  values ('00000000-0000-0000-0000-0000000000e0', 'T3', 'owner', 'sneaky')$$, '42501', 'lockdown: unlinked user cannot insert house_claims');
 
 -- ------------------------------------------------------------------ 4. admin access, fees, payments
 \echo == 4. admin tables, fees and payments
@@ -244,16 +282,10 @@ select t.ok('admin sees the directory without living in a house', (select count(
 
 insert into fee_charges (person_id, house_no, fee_type, year, amount)
   select id, 'T2', 'subscription', 2026, 1000 from people where house_no = 'T2';
-select t.denied($$insert into payments (charge_id, amount, method, paid_on)
-  select id, 500, 'cash', current_date from fee_charges limit 1$$, '23514', 'cash payment needs a receipt photo');
-select t.denied($$insert into payments (charge_id, amount, method, reference, paid_on)
-  select id, 0, 'upi', 'x', current_date from fee_charges limit 1$$, '23514', 'payment amount must be positive');
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
-  select fc.id, 1000, 'upi', 'RWA-T2-O-2026', current_date, auth.uid()
-  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Seed Two';
-insert into payments (charge_id, amount, method, receipt_photo_path, paid_on, recorded_by)
-  select fc.id, 500, 'cash', 'receipts/t2-dee.jpg', current_date, auth.uid()
-  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Dee Zero';
+select t.denied($$select record_payment((select id from people where full_name = 'Dee Zero'), 500, 'cash', current_date)$$, 'P0001', 'cash payment needs a receipt number and received-by name');
+select t.denied($$select record_payment((select id from people where full_name = 'Dee Zero'), 0, 'upi', current_date, 'x')$$, 'P0001', 'payment amount must be positive');
+select record_payment((select id from people where full_name = 'Seed Two'), 1000, 'upi', current_date, 'RWA-T2-O-2026');
+select record_payment((select id from people where full_name = 'Dee Zero'), 500, 'cash', current_date, null, 'R-T2-1', 'Treasurer');
 select t.ok('admin updates a fee rate', t.rows_affected($$update fee_rates set amount = 1200 where fee_type = 'subscription' and year = 2027$$) = 1);
 insert into notices (title, body, created_by) values ('AGM', 'Sunday 10am', auth.uid());
 
@@ -276,14 +308,12 @@ select t.denied($$insert into people (full_name) values ('Ghost')$$, '42501', 'r
 select t.denied($$insert into household_memberships (house_no, person_id, role)
   select 'T3', id, 'owner' from people limit 1$$, '42501', 'resident cannot create memberships');
 select t.ok('resident cannot update houses (0 rows)', t.rows_affected($$update houses set status = 'vacant'$$) = 0);
-select t.denied($$update people set confirmed = false where user_id = auth.uid()$$, '42501', 'resident cannot change own confirmed flag');
-select t.denied($$update people set user_id = null where user_id = auth.uid()$$, '42501', 'resident cannot unlink own account');
-select t.denied($$update people set source = 'self' where user_id = auth.uid()$$, '42501', 'resident cannot change own source');
+select t.ok('resident cannot change own confirmed flag (0 rows)', t.rows_affected($$update people set confirmed = false where user_id = auth.uid()$$) = 0);
+select t.ok('resident cannot unlink own account (0 rows)', t.rows_affected($$update people set user_id = null where user_id = auth.uid()$$) = 0);
+select t.ok('resident cannot change own source (0 rows)', t.rows_affected($$update people set source = 'self' where user_id = auth.uid()$$) = 0);
 
 set request.jwt.claim.sub = :A1;
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by)
-  select fc.id, 500, 'upi', 'RWA-T2-T-2026', current_date, auth.uid()
-  from fee_charges fc join people p on p.id = fc.person_id where p.full_name = 'Dee Zero';
+select record_payment((select id from people where full_name = 'Dee Zero'), 500, 'upi', current_date, 'RWA-T2-T-2026');
 set request.jwt.claim.sub = :C1;
 select t.ok('my_fee_status: part payments add up to paid', (select paid from my_fee_status() where full_name = 'Dee Zero'));
 
@@ -749,6 +779,7 @@ select t.denied($$select * from household_cards()$$, '42501', 'anon cannot execu
 select t.denied($$select * from household_detail('HP1')$$, '42501', 'anon cannot execute household_detail');
 reset role;
 
+select count(*) as houses_total from houses \gset
 set role authenticated;
 
 -- signed-in outsider (V3: no household, not admin)
@@ -758,7 +789,7 @@ select t.ok('outsider gets 0 rows from household_detail', (select count(*) from 
 
 -- another resident (V2)
 set request.jwt.claim.sub = :V2;
-select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = (select count(*) from houses));
+select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = :houses_total);
 select t.ok('resident sees the confirmed head as head_name',
   (select head_name from household_cards() where house_no = 'HP1') = 'Head Hana');
 select t.ok('unconfirmed head row gives null head_name',
@@ -825,6 +856,591 @@ select t.ok('admin household_detail phones include unshared numbers',
 select t.ok('function results mention neither voter nor identifier',
   pg_get_function_result('household_cards()'::regprocedure) !~* '(voter|identifier)'
   and pg_get_function_result('household_detail(text)'::regprocedure) !~* '(voter|identifier)');
+
+reset role;
+
+-- ------------------------------------------------------------------ 10. person invites
+\echo == 10. person invites (issue, preview, redeem, revoke, unlink)
+-- Own fixtures. W1..W4 are plain signed-in accounts; W9 is linked to 'Linked Lata' outside the invite flow.
+\set W1 '''00000000-0000-0000-0000-000000000101'''
+\set W2 '''00000000-0000-0000-0000-000000000102'''
+\set W3 '''00000000-0000-0000-0000-000000000103'''
+\set W4 '''00000000-0000-0000-0000-000000000104'''
+\set W9 '''00000000-0000-0000-0000-000000000109'''
+insert into auth.users values (:W1), (:W2), (:W3), (:W4), (:W9);
+insert into houses (house_no, plot_no) values ('IV1', 301), ('IV2', 302);
+insert into people (house_no, user_id, full_name, age, gender, source, confirmed, seed_id) values
+  ('IV1', null, 'Anil  Kumar', 41, 'M', 'voter_roll_342', false, 'IV-A'),
+  ('IV1', null, 'Bina M Rao',  39, 'F', 'voter_roll_342', false, 'IV-B'),
+  ('IV2', null, 'Chandra',     70, 'M', 'voter_roll_342', false, 'IV-C'),
+  ('IV2', null, 'Dev Shetty',  30, 'M', 'voter_roll_342', false, 'IV-D'),
+  ('IV2', :W9,  'Linked Lata', 55, 'F', 'self',           true,  'IV-L');
+select id as iv_a from people where seed_id = 'IV-A' \gset
+select id as iv_b from people where seed_id = 'IV-B' \gset
+select id as iv_c from people where seed_id = 'IV-C' \gset
+select id as iv_d from people where seed_id = 'IV-D' \gset
+select id as iv_l from people where seed_id = 'IV-L' \gset
+-- Bina already has a current (imported, unverified) membership, so her invite needs no role.
+insert into household_memberships (house_no, person_id, role) values ('IV1', :'iv_b', 'member');
+
+set role authenticated;
+
+-- who may issue, and what issue refuses
+set request.jwt.claim.sub = :W1;
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_a'), 'P0001', 'invite: resident cannot issue', 'not allowed');
+set request.jwt.claim.sub = :A3;
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_a'), 'P0001', 'invite: auditor cannot issue', 'not allowed');
+set request.jwt.claim.sub = :A1;
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_l'), 'P0001', 'invite: refused for an already-linked person', 'already linked');
+select t.denied(format('select issue_invite(%L, ''link'')', :'iv_a'), 'P0001', 'invite: person with no membership needs a role', 'role');
+select t.denied(format('select issue_invite(%L, ''sms'', ''owner'')', :'iv_a'), 'P0001', 'invite: channel must be link or qr', 'channel');
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', gen_random_uuid()), 'P0001', 'invite: unknown person', 'not found');
+
+select issue_invite(:'iv_a', 'link', 'owner') as tok_a1 \gset
+select t.ok('invite: token is 22 url-safe characters', :'tok_a1' ~ '^[A-Za-z0-9_-]{22}$');
+select t.ok('invite: only the sha256 of the token is stored',
+  exists (select 1 from person_invites where token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex'))
+  and not exists (select 1 from person_invites where token_hash = :'tok_a1'));
+select t.ok('invite: a link expires 7 days after issue',
+  (select expires_at - issued_at from person_invites where token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex')) = interval '7 days');
+select issue_invite(:'iv_c', 'qr', 'tenant') as tok_c1 \gset
+select t.ok('invite: a qr expires 15 minutes after issue',
+  (select expires_at - issued_at from person_invites where token_hash = encode(digest(:'tok_c1', 'sha256'), 'hex')) = interval '15 minutes');
+select issue_invite(:'iv_b', 'link') as tok_b \gset
+select issue_invite(:'iv_d', 'link', 'member') as tok_d \gset
+select issue_invite(:'iv_a', 'link', 'owner') as tok_a2 \gset
+select t.ok('invite: reissue revokes the previous invite',
+  (select revoked_at is not null and revoked_by = :A1 from person_invites where token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex')));
+select t.ok('invite: one live invite per person',
+  (select count(*) from person_invites where person_id = :'iv_a' and redeemed_at is null and revoked_at is null) = 1);
+select t.ok('list_person_invites: issued invite shows sent, person not linked',
+  exists (select 1 from list_person_invites('IV1') where person_id = :'iv_a' and status = 'sent' and not linked and channel = 'link'));
+select t.ok('list_person_invites: person linked outside the invite flow shows linked, status none',
+  exists (select 1 from list_person_invites('IV2') where person_id = :'iv_l' and linked and status = 'none' and invite_id is null));
+select t.ok('list_person_invites: house filter returns only that house',
+  (select count(*) from list_person_invites('IV2')) = 3 and not exists (select 1 from list_person_invites('IV2') where house_no <> 'IV2'));
+select t.ok('list_person_invites: no filter lists every person',
+  (select count(*) from list_person_invites()) = (select count(*) from people));
+select t.denied(format('insert into person_invites (person_id, token_hash, channel, expires_at) values (%L, ''x'', ''link'', now())', :'iv_a'),
+  '42501', 'invite: even an admin cannot insert person_invites directly');
+select t.denied($$update person_invites set revoked_at = null$$, '42501', 'invite: even an admin cannot update person_invites directly');
+
+-- non-admins: no rows, no writes, no admin functions
+set request.jwt.claim.sub = :W1;
+select t.ok('invite: resident reads 0 person_invites', (select count(*) from person_invites) = 0);
+select t.denied(format('insert into person_invites (person_id, token_hash, channel, expires_at) values (%L, ''x'', ''link'', now())', :'iv_a'),
+  '42501', 'invite: resident cannot insert person_invites');
+select t.denied($$update person_invites set revoked_at = now()$$, '42501', 'invite: resident cannot update person_invites');
+select t.denied($$delete from person_invites$$, '42501', 'invite: resident cannot delete person_invites');
+select t.denied($$select * from list_person_invites()$$, 'P0001', 'invite: resident cannot list invites', 'not allowed');
+select t.denied(format('select revoke_invite(%L)', gen_random_uuid()), 'P0001', 'invite: resident cannot revoke', 'not allowed');
+select t.denied(format('select unlink_person(%L)', :'iv_l'), 'P0001', 'invite: resident cannot unlink', 'not allowed');
+set request.jwt.claim.sub = :A3;
+select t.ok('invite: auditor reads 0 person_invites', (select count(*) from person_invites) = 0);
+select t.denied($$select * from list_person_invites()$$, 'P0001', 'invite: auditor cannot list invites', 'not allowed');
+
+-- anon: preview only, exact contract
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+select t.ok('preview: valid token gives exactly one row', (select count(*) from invite_preview(:'tok_a2')) = 1);
+select t.ok('preview: row has only first_name, surname_initial, house_no',
+  (select array_agg(k order by k) from invite_preview(:'tok_a2') p, jsonb_object_keys(to_jsonb(p)) k)
+    = array['first_name', 'house_no', 'surname_initial']);
+select t.ok('preview: declared result is exactly the three contract columns',
+  pg_get_function_result('invite_preview(text)'::regprocedure) = 'TABLE(first_name text, surname_initial text, house_no text)');
+select t.ok('preview: first name, surname initial, house',
+  (select first_name = 'Anil' and surname_initial = 'K' and house_no = 'IV1' from invite_preview(:'tok_a2')));
+select t.ok('preview: surname initial comes from the last word',
+  (select first_name = 'Bina' and surname_initial = 'R' from invite_preview(:'tok_b')));
+select t.ok('preview: single-word name gives an empty surname initial',
+  (select first_name = 'Chandra' and surname_initial = '' from invite_preview(:'tok_c1')));
+select t.ok('preview: token is trimmed', (select count(*) from invite_preview('  ' || :'tok_a2' || '  ')) = 1);
+select t.ok('preview: revoked (reissued) token gives 0 rows', (select count(*) from invite_preview(:'tok_a1')) = 0);
+select t.ok('preview: unknown, empty and null tokens give 0 rows',
+  (select count(*) from invite_preview('not-a-real-token')) + (select count(*) from invite_preview(''))
+  + (select count(*) from invite_preview(null)) = 0);
+select t.denied(format('select redeem_invite(%L)', :'tok_a2'), '42501', 'anon cannot call redeem_invite');
+select t.denied(format('select issue_invite(%L, ''link'', ''owner'')', :'iv_a'), '42501', 'anon cannot call issue_invite');
+select t.denied(format('select revoke_invite(%L)', gen_random_uuid()), '42501', 'anon cannot call revoke_invite');
+select t.denied(format('select unlink_person(%L)', :'iv_l'), '42501', 'anon cannot call unlink_person');
+select t.denied($$select * from list_person_invites()$$, '42501', 'anon cannot call list_person_invites');
+select t.denied($$select count(*) from person_invites$$, '42501', 'anon cannot read person_invites');
+reset role;
+
+-- expiry
+update person_invites set expires_at = now() - interval '1 second'
+  where token_hash = encode(digest(:'tok_c1', 'sha256'), 'hex');
+set role anon;
+select t.ok('preview: expired token gives 0 rows', (select count(*) from invite_preview(:'tok_c1')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('list_person_invites: expired invite shows expired',
+  exists (select 1 from list_person_invites('IV2') where person_id = :'iv_c' and status = 'expired'));
+set request.jwt.claim.sub = :W3;
+select t.ok('redeem: expired token returns false', not redeem_invite(:'tok_c1'));
+
+-- a valid redeem, then single use
+set request.jwt.claim.sub = :W1;
+select t.ok('redeem: valid token returns true', redeem_invite(:'tok_a2'));
+set request.jwt.claim.sub = :W2;
+select t.ok('redeem: the same token from a second account returns false', not redeem_invite(:'tok_a2'));
+set request.jwt.claim.sub = :W1;
+select t.ok('redeem: the same token again from the same account returns false', not redeem_invite(:'tok_a2'));
+select t.ok('redeem: the linked resident sees their own confirmed row',
+  exists (select 1 from people where id = :'iv_a' and user_id = auth.uid() and confirmed));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: exactly one of the two accounts got the person',
+  (select user_id from people where id = :'iv_a') = :W1);
+select t.ok('redeem: one verified current membership with the invite role, not primary contact',
+  (select count(*) from household_memberships where person_id = :'iv_a') = 1
+  and exists (select 1 from household_memberships where person_id = :'iv_a' and house_no = 'IV1' and role = 'owner'
+              and valid_to is null and verified_at is not null and not is_primary_contact));
+select t.ok('redeem: no primary contact created on the house',
+  not exists (select 1 from household_memberships where house_no = 'IV1' and is_primary_contact));
+select t.ok('redeem: invite records when and by whom',
+  exists (select 1 from person_invites where token_hash = encode(digest(:'tok_a2', 'sha256'), 'hex')
+          and redeemed_at is not null and redeemed_by = :W1));
+select t.ok('list_person_invites: redeemed person shows redeemed and linked',
+  exists (select 1 from list_person_invites('IV1') where person_id = :'iv_a' and status = 'redeemed' and linked and redeemed_at is not null));
+select t.ok('redeem_invite locks the invite row for update',
+  pg_get_functiondef('redeem_invite(text)'::regprocedure) ~* 'from person_invites[^;]*for update');
+select t.ok('redeem_invite never references is_primary_contact',
+  pg_get_functiondef('redeem_invite(text)'::regprocedure) !~* 'is_primary_contact');
+reset role;
+set role anon;
+select t.ok('preview: redeemed token gives 0 rows', (select count(*) from invite_preview(:'tok_a2')) = 0);
+reset role;
+set role authenticated;
+
+-- an already-linked account cannot take a second person
+set request.jwt.claim.sub = :W1;
+select t.ok('redeem: an already-linked account gets false for another person''s token', not redeem_invite(:'tok_b'));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: that person stays unlinked', (select user_id from people where id = :'iv_b') is null);
+set request.jwt.claim.sub = :W2;
+select t.ok('redeem: token with surrounding spaces is trimmed and links', redeem_invite('  ' || :'tok_b' || '  '));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: an existing current membership is reused (not duplicated) and verified',
+  (select count(*) from household_memberships where person_id = :'iv_b') = 1
+  and exists (select 1 from household_memberships where person_id = :'iv_b' and role = 'member'
+              and verified_at is not null and not is_primary_contact));
+
+-- a person linked after the invite was issued cannot be redeemed
+update people set user_id = :W4 where id = :'iv_d';
+reset role;
+set role anon;
+select t.ok('preview: token for a person linked since issue gives 0 rows', (select count(*) from invite_preview(:'tok_d')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :W3;
+select t.ok('redeem: already-linked person returns false', not redeem_invite(:'tok_d'));
+select t.ok('redeem: unknown, empty and null tokens return false',
+  not redeem_invite('not-a-real-token') and not redeem_invite('') and not redeem_invite(null));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem: the person keeps its existing link', (select user_id from people where id = :'iv_d') = :W4);
+select t.ok('list_person_invites: linked column is true for the redeemed and the separately linked',
+  (select bool_and(linked) from list_person_invites() where person_id in (:'iv_a', :'iv_b', :'iv_d', :'iv_l'))
+  and (select count(*) from list_person_invites() where person_id in (:'iv_a', :'iv_b', :'iv_d', :'iv_l')) = 4);
+
+-- revoke
+select issue_invite(:'iv_c', 'link', 'tenant') as tok_c2 \gset
+select id as inv_c2 from person_invites where token_hash = encode(digest(:'tok_c2', 'sha256'), 'hex') \gset
+select revoke_invite(:'inv_c2');
+select t.ok('revoke: revoked_at and revoked_by recorded',
+  exists (select 1 from person_invites where id = :'inv_c2' and revoked_at is not null and revoked_by = :A1));
+select t.ok('list_person_invites: revoked invite shows revoked',
+  exists (select 1 from list_person_invites('IV2') where person_id = :'iv_c' and status = 'revoked' and invite_id = :'inv_c2'));
+select t.denied(format('select revoke_invite(%L)', :'inv_c2'), 'P0001', 'revoke: cannot revoke twice', 'no longer live');
+reset role;
+set role anon;
+select t.ok('preview: revoked token gives 0 rows (explicit revoke)', (select count(*) from invite_preview(:'tok_c2')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :W3;
+select t.ok('redeem: revoked token returns false', not redeem_invite(:'tok_c2'));
+
+-- unlink and recover
+set request.jwt.claim.sub = :W1;
+select t.denied(format('select unlink_person(%L)', :'iv_a'), 'P0001', 'unlink: the linked resident cannot unlink themselves', 'not allowed');
+set request.jwt.claim.sub = :A1;
+select unlink_person(:'iv_a');
+select t.ok('unlink: user_id cleared, membership kept',
+  (select user_id from people where id = :'iv_a') is null
+  and (select count(*) from household_memberships where person_id = :'iv_a' and valid_to is null and verified_at is not null) = 1);
+select t.denied(format('select unlink_person(%L)', :'iv_a'), 'P0001', 'unlink: refused for a person who is not linked', 'not linked');
+set request.jwt.claim.sub = :W1;
+select t.ok('unlink: the old account now sees zero people rows', (select count(*) from people) = 0);
+set request.jwt.claim.sub = :A1;
+select issue_invite(:'iv_a', 'qr') as tok_a3 \gset
+set request.jwt.claim.sub = :W3;
+select t.ok('unlink: a fresh invite (no role needed, membership kept) redeems for a new account', redeem_invite(:'tok_a3'));
+set request.jwt.claim.sub = :A1;
+select t.ok('unlink: new account linked, still exactly one membership',
+  (select user_id from people where id = :'iv_a') = :W3
+  and (select count(*) from household_memberships where person_id = :'iv_a') = 1);
+
+-- audit
+select t.ok('audit: every issue logged as invite_issued by the admin',
+  (select count(*) from audit_log where action = 'invite_issued' and actor = :A1 and target_table = 'person_invites') = 7);
+select t.ok('audit: successful redeems logged as invite_redeemed by the redeeming account',
+  (select count(*) from audit_log where action = 'invite_redeemed') = 3
+  and exists (select 1 from audit_log a join person_invites i on i.id::text = a.target_id
+              where a.action = 'invite_redeemed' and a.actor = :W1 and i.token_hash = encode(digest(:'tok_a2', 'sha256'), 'hex')));
+select t.ok('audit: explicit revoke logged as invite_revoked',
+  exists (select 1 from audit_log where action = 'invite_revoked' and actor = :A1 and target_id = :'inv_c2'));
+select t.ok('audit: reissue logs the superseded invite as invite_revoked',
+  exists (select 1 from audit_log a join person_invites i on i.id::text = a.target_id
+          where a.action = 'invite_revoked' and i.token_hash = encode(digest(:'tok_a1', 'sha256'), 'hex')));
+select t.ok('audit: unlink logged as person_unlinked',
+  exists (select 1 from audit_log where action = 'person_unlinked' and actor = :A1 and target_id = :'iv_a'));
+select t.ok('audit: failed redeems are logged with a reason for every cause',
+  (select array_agg(distinct detail->>'reason' order by detail->>'reason') from audit_log where action = 'invite_redeem_failed')
+    @> array['caller_already_linked', 'expired', 'person_already_linked', 'redeemed', 'revoked', 'unknown']);
+select t.ok('audit: failed redeem rows name the caller',
+  exists (select 1 from audit_log where action = 'invite_redeem_failed' and actor = :W2 and detail->>'reason' = 'redeemed'));
+select t.ok('audit: no raw token appears in any audit row',
+  not exists (select 1 from audit_log a,
+              unnest(array[:'tok_a1', :'tok_a2', :'tok_a3', :'tok_b', :'tok_c1', :'tok_c2', :'tok_d']) tok
+              where strpos(coalesce(a.detail::text, '') || coalesce(a.target_id, ''), tok) > 0));
+
+-- unlink revokes live invites; the no_session and no_household failure reasons
+-- (after the audit block above so its exact counts stay valid)
+reset role;
+\set W5 '''00000000-0000-0000-0000-000000000105'''
+\set W6 '''00000000-0000-0000-0000-000000000106'''
+insert into auth.users values (:W5), (:W6);
+insert into houses (house_no, plot_no) values ('IV3', 303);
+insert into people (house_no, full_name, source, seed_id) values
+  ('IV3', 'Esha Nair', 'voter_roll_342', 'IV-E'),
+  ('IV3', 'Farid Khan', 'voter_roll_342', 'IV-F');
+select id as iv_e from people where seed_id = 'IV-E' \gset
+select id as iv_f from people where seed_id = 'IV-F' \gset
+insert into household_memberships (house_no, person_id, role) values ('IV3', :'iv_f', 'member');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select issue_invite(:'iv_e', 'link', 'owner') as tok_e \gset
+select id as inv_e from person_invites where token_hash = encode(digest(:'tok_e', 'sha256'), 'hex') \gset
+-- no role: Farid has a current membership
+select issue_invite(:'iv_f', 'link') as tok_f \gset
+select id as inv_f from person_invites where token_hash = encode(digest(:'tok_f', 'sha256'), 'hex') \gset
+
+-- no_session: an authenticated call with no auth.uid()
+set request.jwt.claim.sub = '';
+select t.ok('redeem: no session returns false', not redeem_invite(:'tok_e'));
+reset role;
+select t.ok('audit: no_session failure logged against the invite',
+  exists (select 1 from audit_log where action = 'invite_redeem_failed' and target_id = :'inv_e'
+          and actor is null and detail->>'reason' = 'no_session'));
+select t.ok('redeem: no-session attempt leaves the invite live',
+  exists (select 1 from person_invites where id = :'inv_e' and redeemed_at is null and revoked_at is null));
+
+-- no_household: membership ended after a role-less invite was issued
+update household_memberships set valid_to = current_date where person_id = :'iv_f';
+set role authenticated;
+set request.jwt.claim.sub = :W5;
+select t.ok('redeem: membership ended since a role-less issue returns false', not redeem_invite(:'tok_f'));
+reset role;
+select t.ok('audit: no_household failure logged against the invite',
+  exists (select 1 from audit_log where action = 'invite_redeem_failed' and target_id = :'inv_f'
+          and actor = :W5 and detail->>'reason' = 'no_household'));
+select t.ok('redeem: no_household leaves Farid unlinked', (select user_id from people where id = :'iv_f') is null);
+
+-- unlink revokes a live invite issued before the person was linked outside the flow
+update people set user_id = :W6 where id = :'iv_e';
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select unlink_person(:'iv_e');
+select t.ok('unlink: live invite is revoked by the admin',
+  exists (select 1 from person_invites where id = :'inv_e' and revoked_at is not null and revoked_by = :A1));
+select t.ok('unlink: invite_revoked audited with reason unlinked',
+  exists (select 1 from audit_log where action = 'invite_revoked' and target_id = :'inv_e'
+          and actor = :A1 and detail->>'reason' = 'unlinked'));
+reset role;
+set role anon;
+set request.jwt.claim.sub = '';
+select t.ok('unlink: old token previews 0 rows', (select count(*) from invite_preview(:'tok_e')) = 0);
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :W5;
+select t.ok('unlink: old token redeem returns false', not redeem_invite(:'tok_e'));
+set request.jwt.claim.sub = :A1;
+select t.ok('unlink: person stays unlinked after the stale redeem', (select user_id from people where id = :'iv_e') is null);
+select t.ok('audit: no raw token from these cases in any audit row',
+  not exists (select 1 from audit_log a, unnest(array[:'tok_e', :'tok_f']) tok
+              where strpos(coalesce(a.detail::text, '') || coalesce(a.target_id, ''), tok) > 0));
+
+reset role;
+
+-- ------------------------------------------------------------------ 11. closed reads, failed-redeem cap
+\echo == 11. houses / committee_roles reads, failed-redeem audit cap
+-- Own fixtures: X1 is a verified resident of CL1; X2, X3, X4 are signed-in accounts with no people row.
+\set X1 '''00000000-0000-0000-0000-000000000201'''
+\set X2 '''00000000-0000-0000-0000-000000000202'''
+\set X3 '''00000000-0000-0000-0000-000000000203'''
+\set X4 '''00000000-0000-0000-0000-000000000204'''
+insert into auth.users values (:X1), (:X2), (:X3), (:X4);
+insert into houses (house_no, plot_no) values ('CL1', 401), ('CL2', 402);
+insert into people (house_no, user_id, full_name, source, confirmed, seed_id) values
+  ('CL1', :X1, 'Cee Ell', 'self', true, 'CL-1'),
+  ('CL2', null, 'Cee Two Ell', 'voter_roll_342', false, 'CL-2');
+select id as cl1 from people where seed_id = 'CL-1' \gset
+select id as cl2 from people where seed_id = 'CL-2' \gset
+insert into household_memberships (house_no, person_id, role, verified_by, verified_at)
+  values ('CL1', :'cl1', 'owner', :A1, now());
+select count(*) as houses_all from houses \gset
+select count(*) as committee_all from committee_roles \gset
+set role authenticated;
+
+set request.jwt.claim.sub = :X2;
+select t.ok('closed reads: unlinked user sees 0 houses', (select count(*) from houses) = 0);
+select t.ok('closed reads: unlinked user sees 0 committee_roles', (select count(*) from committee_roles) = 0);
+set request.jwt.claim.sub = :X1;
+select t.ok('closed reads: verified resident sees only their own house row',
+  (select array_agg(house_no) from houses) = array['CL1']);
+select t.ok('closed reads: verified resident still sees the committee',
+  (select count(*) from committee_roles) = :committee_all);
+set request.jwt.claim.sub = :A1;
+select t.ok('closed reads: admin sees every house', (select count(*) from houses) = :houses_all);
+select t.ok('closed reads: admin sees the committee', (select count(*) from committee_roles) = :committee_all);
+set request.jwt.claim.sub = :A3;
+select t.ok('closed reads: auditor sees every house', (select count(*) from houses) = :houses_all);
+select t.ok('closed reads: auditor sees the committee', (select count(*) from committee_roles) = :committee_all);
+
+-- failed-redeem cap: at most 20 invite_redeem_failed rows per account per hour
+set request.jwt.claim.sub = :X3;
+select t.ok('redeem cap: 25 bad tokens from one account all return false',
+  (select bool_and(not redeem_invite('cap-bad-' || i)) from generate_series(1, 25) i));
+set request.jwt.claim.sub = :X4;
+select t.ok('redeem cap: another account''s bad token still returns false', not redeem_invite('cap-other'));
+set request.jwt.claim.sub = :A1;
+select t.ok('redeem cap: the capped account has exactly 20 failure rows',
+  (select count(*) from audit_log where actor = :X3 and action = 'invite_redeem_failed') = 20);
+select t.ok('redeem cap: a different account is unaffected (1 failure row)',
+  (select count(*) from audit_log where actor = :X4 and action = 'invite_redeem_failed') = 1);
+select t.ok('redeem cap: audit_log has an index on (actor, action, at)',
+  exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'audit_log'
+          and indexdef ilike '%(actor, action, at)%'));
+select issue_invite(:'cl2', 'link', 'owner') as tok_cl2 \gset
+set request.jwt.claim.sub = :X3;
+select t.ok('redeem cap: a capped account can still redeem a valid token', redeem_invite(:'tok_cl2'));
+
+
+-- ------------------------------------------------------------------ record payments and new members
+\echo == record payments and new members
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into people (house_no, full_name, source, seed_id) values ('T2', 'New Owner', 'self', 'pay-new-owner');
+select id as np from people where full_name = 'New Owner' \gset
+
+-- who may call what
+set request.jwt.claim.sub = :C1;
+select t.denied($$select admin_add_new_member('$$ || :'np' || $$', 'owner')$$, 'P0001', 'resident cannot add a new member', 'admins only');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date, 'x')$$, 'P0001', 'resident cannot record a payment', 'admins only');
+select t.denied($$select reverse_payment(gen_random_uuid(), 'x')$$, 'P0001', 'resident cannot reverse a payment', 'admins only');
+set request.jwt.claim.sub = :A3;
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date, 'x')$$, 'P0001', 'auditor cannot record a payment', 'admins only');
+reset role;
+set role anon;
+select t.denied($$select record_payment(gen_random_uuid(), 100, 'upi', current_date, 'x')$$, '42501', 'anon cannot execute record_payment');
+select t.denied($$select reverse_payment(gen_random_uuid(), 'x')$$, '42501', 'anon cannot execute reverse_payment');
+select t.denied($$select admin_add_new_member(gen_random_uuid(), 'owner')$$, '42501', 'anon cannot execute admin_add_new_member');
+reset role;
+set role authenticated;
+
+-- adding a new owner: membership + subscription at the current rate, no membership row yet
+set request.jwt.claim.sub = :A1;
+select admin_add_new_member(:'np', 'owner');
+select t.ok('new owner gets a membership and a subscription charge at the fee_rates amounts',
+  (select count(*) from fee_charges where person_id = :'np' and year = current_fy()) = 2
+  and (select amount from fee_charges where person_id = :'np' and fee_type = 'membership')
+      = (select amount from fee_rates where fee_type = 'membership' and year = current_fy())
+  and (select amount from fee_charges where person_id = :'np' and fee_type = 'subscription')
+      = (select amount from fee_rates where fee_type = 'subscription' and year = current_fy()));
+select t.ok('new owner is not a member until paid (no rwa_memberships row)',
+  (select count(*) from rwa_memberships where person_id = :'np') = 0);
+select t.denied($$select admin_add_new_member('$$ || :'np' || $$', 'owner')$$, 'P0001', 'cannot add the same new member twice', 'already has charges');
+select t.ok('an adding is audited with the admin who did it',
+  (select count(*) from audit_log where action = 'new_member_added' and target_id = :'np' and actor = :A1) = 1);
+
+-- a resident of the same door sees the new member's unpaid charge; a stranger to the door does not
+set request.jwt.claim.sub = :C1;
+select t.ok('resident of the door sees the new member''s unpaid membership charge',
+  (select count(*) from household_fees('T2') where full_name = 'New Owner' and fee_type = 'membership' and not paid) = 1);
+set request.jwt.claim.sub = :A1;
+
+-- recording: rules by mode
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date)$$, 'P0001', 'upi needs a reference', 'reference is required');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'cash', current_date, null, 'R-9')$$, 'P0001', 'cash needs received-by', 'received-by');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'cash', current_date, null, null, 'Treasurer')$$, 'P0001', 'cash needs a receipt number', 'receipt number');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'upi', current_date + 1, 'FUT-1')$$, 'P0001', 'future date refused', 'future');
+select t.denied($$select record_payment('$$ || :'np' || $$', 99999999, 'upi', current_date, 'BIG-1')$$, 'P0001', 'more than the dues is refused', 'more than the dues');
+select t.denied($$select record_payment('$$ || :'np' || $$', 100, 'legacy_receipt', current_date, 'x')$$, 'P0001', 'legacy_receipt cannot be recorded in the app', 'choose');
+
+-- cash covering exactly the membership fee: allocated to the membership first, creates one LM row
+select (select amount from fee_charges where person_id = :'np' and fee_type = 'membership') as mem_amt \gset
+select (select amount from fee_charges where person_id = :'np' and fee_type = 'subscription') as sub_amt \gset
+select record_payment(:'np', :mem_amt, 'cash', current_date, null, 'R-NEW-1', 'Secretary') as b1 \gset
+select t.ok('cash payment went to the membership charge first',
+  (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'membership')
+  and not (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'subscription'));
+select t.ok('paying the membership fee created exactly one open LM row',
+  (select count(*) from rwa_memberships where person_id = :'np' and type = 'LM' and ended_on is null) = 1);
+select t.denied($$select record_payment('$$ || :'np' || $$', 10, 'cash', current_date, null, 'R-NEW-1', 'Secretary')$$, 'P0001', 'the same cash receipt number cannot be recorded twice', 'already recorded');
+
+-- UPI for the rest, then a duplicate reference, then a second payment does not add another LM row
+select record_payment(:'np', :sub_amt, 'upi', current_date, 'UTR-NEW-1') as b2 \gset
+select t.ok('the subscription is paid and there is still exactly one LM row',
+  (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'subscription')
+  and (select count(*) from rwa_memberships where person_id = :'np') = 1);
+select t.denied($$select record_payment('$$ || :'np' || $$', 10, 'upi', current_date, 'UTR-NEW-1')$$, 'P0001', 'the same bank reference cannot be recorded twice', 'already recorded');
+select t.ok('every recorded payment is audited with the admin who did it',
+  (select count(*) from audit_log where action = 'payment_recorded' and actor = :A1
+     and target_id in (:'b1', :'b2')) = 2);
+select t.ok('payments keep who recorded them',
+  (select bool_and(recorded_by = :A1) from payments where batch_id in (:'b1'::uuid, :'b2'::uuid)));
+
+-- reversal: undoes the whole payment, only once, and frees the reference
+select t.denied($$select reverse_payment('$$ || :'b2' || $$', '  ')$$, 'P0001', 'a reversal needs a reason', 'reason');
+select reverse_payment(:'b2'::uuid, 'wrong person');
+select t.ok('after the reversal the subscription is unpaid again',
+  not (select paid from household_fees('T2') where full_name = 'New Owner' and fee_type = 'subscription'));
+select t.denied($$select reverse_payment('$$ || :'b2' || $$', 'again')$$, 'P0001', 'a payment can be reversed only once', 'nothing to reverse');
+select t.ok('the reversed reference can be recorded again',
+  record_payment(:'np', :sub_amt, 'upi', current_date, 'UTR-NEW-1') is not null);
+select t.ok('the reversal is audited with its reason',
+  (select count(*) from audit_log where action = 'payment_reversed' and target_id = :'b2'
+     and detail->>'reason' = 'wrong person' and actor = :A1) = 1);
+
+-- a payment spanning two years goes to the oldest year first
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
+  values (:'np', 'T2', 'subscription', current_fy() - 1, 500, 'O');
+select record_payment(:'np', 300, 'upi', current_date, 'UTR-OLD-1');
+select t.ok('partial payment went to the oldest year',
+  (select paid_amount from household_fees('T2') where full_name = 'New Owner' and year = current_fy() - 1) = 300);
+
+-- append-only: no direct writes for any signed-in role
+select t.denied($$update payments set amount = 1$$, '42501', 'admin cannot update payments directly');
+select t.denied($$delete from payments$$, '42501', 'admin cannot delete payments directly');
+select t.denied($$insert into payments (charge_id, amount, method, reference, paid_on) select id, 5, 'upi', 'DIRECT', current_date from fee_charges limit 1$$, '42501', 'admin cannot insert payments directly');
+select t.ok('admin can still read payments', (select count(*) from payments) > 0);
+
+-- a tenant: subscription only, AM row on first full payment
+insert into people (house_no, full_name, source, seed_id) values ('T3', 'New Tenant', 'self', 'pay-new-tenant');
+select id as nt from people where full_name = 'New Tenant' \gset
+select admin_add_new_member(:'nt', 'tenant');
+select t.ok('new tenant gets only a subscription charge',
+  (select count(*) from fee_charges where person_id = :'nt') = 1
+  and (select fee_type from fee_charges where person_id = :'nt') = 'subscription');
+select record_payment(:'nt', (select amount from fee_charges where person_id = :'nt'), 'upi', current_date, 'UTR-TEN-1');
+select t.ok('a tenant''s full subscription creates an AM row',
+  (select count(*) from rwa_memberships where person_id = :'nt' and type = 'AM' and ended_on is null) = 1);
+
+-- regression: a person whose membership ended and who has a fully paid membership charge is not re-exposed
+update rwa_memberships set ended_on = current_date where person_id = :'np';
+set request.jwt.claim.sub = :C1;
+select t.ok('an ended member with only paid membership charges is not shown to the door',
+  (select count(*) from household_fees('T2') where full_name = 'New Owner' and fee_type = 'membership') = 0);
+set request.jwt.claim.sub = :A1;
+
+
+-- ------------------------------------------------------------------ business listings (services directory)
+\echo == business listings
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select my_person_id() as c1p \gset
+
+-- anon and unverified users get nothing and cannot call anything
+reset role;
+set role anon;
+select t.denied($$select * from list_services()$$, '42501', 'anon cannot list services');
+select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', null, '9876543210')$$, '42501', 'anon cannot save a listing');
+select t.denied($$select * from business_listings$$, '42501', 'anon cannot read the table');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C2;
+select t.ok('an unverified signed-in user sees no services', (select count(*) from list_services()) = 0);
+select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', null, '9876543210')$$, 'P0001', 'an unverified user cannot save a listing', 'residents only');
+
+-- a verified resident creates, edits and lists their own listing
+set request.jwt.claim.sub = :C1;
+select save_listing(null, null, 'software_it', 'Avadhuta Tech', 'Custom software for small businesses', 'Nagarabhavi and online', '+91 98765 43210') as l1 \gset
+select t.ok('the contact number is normalised to digits with country code',
+  (select contact_phone from person_listings(:'c1p') where id = :'l1') = '919876543210');
+select t.denied($$select save_listing(null, null, 'plumber', 'X', 'Pipes and taps', null, '9876543210')$$, '23514', 'business name must be at least 2 characters');
+select t.denied($$select save_listing(null, null, 'astronaut', 'Moon Co', 'Trips to the moon', null, '9876543210')$$, '23514', 'category must be from the list');
+select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', null, '12345')$$, 'P0001', 'phone must be valid', 'valid contact phone');
+select save_listing(:'l1'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', '9876543210');
+select t.ok('editing own listing updates it', (select description from person_listings(:'c1p') where id = :'l1') = 'Custom software and apps');
+select save_listing(null, null, 'doctor', 'Home Clinic', 'General physician, evenings', null, '9876500000');
+select save_listing(null, null, 'tutor', 'Maths Tuition', 'Class 8 to 12 maths', null, '9876500001');
+select t.denied($$select save_listing(null, null, 'painter', 'Walls', 'Interior painting jobs', null, '9876500002')$$, 'P0001', 'at most 3 listings per person', 'at most 3');
+
+-- a resident cannot touch another person's listing, and cannot write the table directly
+select (select id from people where full_name = 'Dee Zero') as s2p \gset
+select t.denied($$select save_listing(null, '$$ || :'s2p' || $$', 'doctor', 'Fake', 'Listing for someone else', null, '9876543210')$$, 'P0001', 'a resident cannot create a listing for someone else', 'your own');
+select t.denied($$insert into business_listings (person_id, category, business_name, description, contact_phone) values ('$$ || :'c1p' || $$', 'doctor', 'Direct', 'Direct insert attempt', '9876543210')$$, '42501', 'a resident cannot insert into the table directly');
+select t.ok('a resident cannot read the table directly (RLS)', (select count(*) from business_listings) = 0);
+
+-- the directory: visible to verified residents, searchable, respects hidden_from_directory
+set request.jwt.claim.sub = :A1;
+select save_listing(null, :'s2p'::uuid, 'electrician', 'Dee Electric', 'Wiring and repairs', 'Block 14', '9811111111') as l2 \gset
+select t.ok('an admin can create a listing on behalf of a resident', :'l2' is not null);
+set request.jwt.claim.sub = :C1;
+select t.ok('a verified resident sees everyone''s visible listings', (select count(*) from list_services()) = 4);
+select t.ok('category filter works', (select count(*) from list_services('electrician')) = 1);
+select t.ok('text search matches description', (select count(*) from list_services(null, 'wiring')) = 1);
+select t.ok('listing carries the owner name and door', (select owner_name || ' ' || house_no from list_services('electrician')) = 'Dee Zero T2');
+select t.denied($$select delete_listing('$$ || :'l2' || $$')$$, 'P0001', 'a resident cannot delete someone else''s listing', 'your own');
+
+-- admin moderation: hide a listing, residents stop seeing it, admin still does
+set request.jwt.claim.sub = :A1;
+select set_listing_hidden(:'l2'::uuid, true);
+set request.jwt.claim.sub = :C1;
+select t.ok('a hidden listing disappears for residents', (select count(*) from list_services('electrician')) = 0);
+select t.denied($$select set_listing_hidden('$$ || :'l2' || $$', false)$$, 'P0001', 'a resident cannot unhide', 'admins only');
+set request.jwt.claim.sub = :A1;
+select t.ok('an admin still sees the hidden listing, flagged', (select hidden from list_services('electrician')));
+select set_listing_hidden(:'l2'::uuid, false);
+
+-- a person hidden from the directory is not listed
+update people set hidden_from_directory = true where id = :'s2p';
+set request.jwt.claim.sub = :C1;
+select t.ok('a person hidden from the directory is not in services', (select count(*) from list_services('electrician')) = 0);
+set request.jwt.claim.sub = :A1;
+update people set hidden_from_directory = false where id = :'s2p';
+
+-- owner deletes own listing; everything is audited with who did it
+set request.jwt.claim.sub = :C1;
+select delete_listing(:'l1'::uuid);
+select t.ok('the owner can delete their own listing', (select count(*) from person_listings(:'c1p') where id = :'l1') = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('create, update, delete and hide are audited with the actor',
+  (select count(*) from audit_log where action in ('listing_created', 'listing_updated', 'listing_deleted', 'listing_hidden')
+     and target_table = 'business_listings' and actor is not null) >= 6);
+
+
+-- ------------------------------------------------------------------ public door numbers
+\echo == public door numbers
+reset role;
+select count(*) as houses_n from houses \gset
+set role anon;
+select t.ok('anon can list door numbers', (select count(*) from public_door_numbers()) = :houses_n);
+select t.ok('the function returns one text column and nothing else',
+  pg_get_function_result('public_door_numbers'::regproc) = 'SETOF text');
+select t.ok('anon still cannot read the houses table', not has_table_privilege('anon', 'public.houses', 'select'));
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :E0;
+select t.ok('a signed-in unlinked user can list door numbers', (select count(*) from public_door_numbers()) = :houses_n);
+reset role;
+select t.ok('anon has execute on public_door_numbers',
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'public_door_numbers'
+      and has_function_privilege('anon', p.oid, 'execute')) = 1);
 
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

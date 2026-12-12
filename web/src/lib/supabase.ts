@@ -15,3 +15,16 @@ export function signInWithGoogle() {
     options: { redirectTo: window.location.origin },
   })
 }
+
+export async function signInAnonymously(captchaToken: string): Promise<void> {
+  const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken } })
+  if (error) throw error
+}
+
+export async function linkGoogle(): Promise<void> {
+  const { error } = await supabase.auth.linkIdentity({
+    provider: 'google',
+    options: { redirectTo: window.location.origin },
+  })
+  if (error) throw error
+}

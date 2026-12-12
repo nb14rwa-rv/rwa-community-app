@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
+import Services from './Services'
 
 type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean }
 
@@ -33,6 +35,29 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
 }
 
 export default function Directory({ isAdmin }: { isAdmin: boolean }) {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'services' ? 'services' : 'people'
+  const selectTab = (t: 'people' | 'services') => {
+    const next = new URLSearchParams(params)
+    if (t === 'services') next.set('tab', 'services'); else next.delete('tab')
+    setParams(next, { replace: true })
+  }
+  return (
+    <section>
+      <h2>Directory</h2>
+      <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'services' ? 1 : 0 } as CSSProperties}>
+        <span className="seg-indicator" aria-hidden="true" />
+        <button role="tab" className="seg-tab" id="tab-people" aria-selected={tab === 'people'} aria-controls="panel-dir" onClick={() => selectTab('people')}>People</button>
+        <button role="tab" className="seg-tab" id="tab-services" aria-selected={tab === 'services'} aria-controls="panel-dir" onClick={() => selectTab('services')}>Services</button>
+      </div>
+      <div role="tabpanel" id="panel-dir" aria-labelledby={`tab-${tab}`}>
+        {tab === 'services' ? <Services isAdmin={isAdmin} /> : <PeopleDirectory isAdmin={isAdmin} />}
+      </div>
+    </section>
+  )
+}
+
+function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   const [rows, setRows] = useState<Row[]>([])
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -65,8 +90,7 @@ export default function Directory({ isAdmin }: { isAdmin: boolean }) {
   const unclaimed = rows.filter((r) => !r.claimed).length
 
   return (
-    <section>
-      <h2>Directory</h2>
+    <>
       {isAdmin && loaded && !error && rows.length > 0 && (
         <p className="muted">
           {rows.length} people on the roll, {unclaimed} not yet claimed. Only admins see unclaimed people; residents see
@@ -116,6 +140,6 @@ export default function Directory({ isAdmin }: { isAdmin: boolean }) {
           </li>
         ))}
       </ul>
-    </section>
+    </>
   )
 }

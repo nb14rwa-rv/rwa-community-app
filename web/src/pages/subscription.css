@@ -1,14 +1,34 @@
-.fee-hero { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 0.5rem; color: var(--ink); }
+.fee-hero { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin: 0 0 0.5rem; color: var(--ink); }
 .fee-hero .icon { color: var(--accent); }
 .fee-total { margin: 0; font-size: 1.5rem; }
 .fee-card { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; margin: 0.75rem 0; }
 .fee-person { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
-.fee-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 44px; }
-.fee-year, .fee-row .paid, .fee-row .unpaid { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-.fee-row .paid { color: var(--good); }
-.fee-row .unpaid { color: var(--bad); }
-.fee-row button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: 0.35rem; }
+.fee-person .remind-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; padding: 0 0.75rem; color: var(--accent); text-decoration: none; }
+.fee-item { border-bottom: 1px solid rgba(0, 0, 0, 0.1); }
+.fee-item:last-child { border-bottom: 0; }
+.fee-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 44px; padding: 0.4rem 0; }
+.fee-main { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.fee-year { display: inline-flex; align-items: center; gap: 0.35rem; }
+.fee-receipt { display: inline-flex; align-items: center; gap: 0.3rem; overflow-wrap: anywhere; }
+.fee-row .unpaid { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--bad); white-space: nowrap; }
+.pay-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; flex-shrink: 0; }
+.pay-person { width: 100%; justify-content: center; margin: 0.25rem 0 0.5rem; }
+.fee-row .paid { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--good); white-space: nowrap; }
 .pay-qr { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.5rem 0 1rem; text-align: center; }
 .pay-qr img { max-width: 100%; height: auto; background: #fff; }
 .pay-qr { background: #fff; border-radius: var(--r-card); padding-inline: 0.75rem; margin-top: 0.25rem; }
 .pay-open { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1rem; gap: 0.35rem; color: var(--accent); }
+.record-form { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.5rem 0; }
+.record-form label { display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-pay { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.25rem 0 0.5rem; }
+.admin-pay summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.payment-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.payment-history li { border-bottom: 1px solid rgba(0, 0, 0, 0.1); padding-bottom: 0.5rem; }
+.pay-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.service-card { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; list-style: none; }
+.service-card p { margin: 0; }
+.service-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.listing-mini { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; border-bottom: 1px solid rgba(0, 0, 0, 0.1); padding: 0.5rem 0; }
+.person-listings { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.5rem 0; }
+.services { display: flex; flex-direction: column; gap: 0.75rem; }
+.services a.secondary, .service-card a.secondary { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.9rem; background: var(--surface-fill); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-ctl); text-decoration: none; }

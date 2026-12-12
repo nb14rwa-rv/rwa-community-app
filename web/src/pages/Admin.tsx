@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import InvitesSection from './InvitesSection'
 
 type Claim = { id: string; house_no: string; claimed_role: string; full_name: string; phone: string | null; created_at: string }
 type SeedPerson = { id: string; house_no: string; full_name: string; age: number | null; source: string }
@@ -38,6 +39,8 @@ export default function Admin() {
   }
 
   return (
+    <>
+    <InvitesSection />
     <section className="card surface">
       <h2>Claims waiting ({claims.length})</h2>
       {msg && <p className="muted">{msg}</p>}
@@ -60,5 +63,6 @@ export default function Admin() {
         </article>
       ))}
     </section>
+    </>
   )
 }

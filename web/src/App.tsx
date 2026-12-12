@@ -1,11 +1,13 @@
+import { useState } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { useMe } from './lib/session'
 import { isActive, navItems } from './lib/nav'
+import { showInviteFailedBanner } from './lib/joinFlow'
 import { Icon } from './components/Icon'
 import TabBar from './components/TabBar'
 import SignIn from './pages/SignIn'
-import ClaimHouse from './pages/ClaimHouse'
+import NeedsInvite from './pages/NeedsInvite'
 import Home from './pages/Home'
 import Households from './pages/Households'
 import HouseholdDetail from './pages/HouseholdDetail'
@@ -13,6 +15,7 @@ import Directory from './pages/Directory'
 import Dashboard from './pages/Dashboard'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
+import Join from './pages/Join'
 
 function Footer() {
   return (
@@ -28,15 +31,29 @@ export default function App() {
       <Routes>
         {/* Public: must load without signing in (Google's OAuth review needs to reach it). */}
         <Route path="/privacy" element={<main><Privacy /></main>} />
+        <Route path="/join" element={<main><Join /></main>} />
         <Route path="*" element={<Signed />} />
       </Routes>
     </BrowserRouter>
   )
 }
 
+// An invite carried by an account that already has a house is not used; say so wherever the user lands.
+function InviteNotUsedBanner({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div className="card surface invite-banner" role="status">
+      <p>This account is already linked to someone, so the invite was not used. Ask the committee for help.</p>
+      <button className="link press" onClick={onDismiss} aria-label="Dismiss this message">
+        <Icon name="x" size={16} /> Dismiss
+      </button>
+    </div>
+  )
+}
+
 function Signed() {
   const me = useMe()
   const { pathname } = useLocation()
+  const [bannerDismissed, setBannerDismissed] = useState(false)
   const wide = pathname === '/'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <><main><SignIn /></main><Footer /></>
@@ -66,9 +83,12 @@ function Signed() {
         </button>
       </header>
       <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
+        {!bannerDismissed && showInviteFailedBanner(me) && (
+          <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
+        )}
         <Routes>
-          <Route path="/" element={verified || me.isAdmin ? <Households /> : <ClaimHouse me={me} />} />
-          <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail /> : <Navigate to="/" />} />
+          <Route path="/" element={verified || me.isAdmin ? <Households /> : <NeedsInvite me={me} />} />
+          <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />

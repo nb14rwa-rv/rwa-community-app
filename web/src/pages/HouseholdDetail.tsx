@@ -6,24 +6,32 @@ import { useHouseholdFees } from '../lib/useHouseholdFees'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import SubscriptionTab from './SubscriptionTab'
+import AddNewMember from './AddNewMember'
+import PersonListings from './PersonListings'
 import './subscription.css'
 
-export default function HouseholdDetail() {
+export default function HouseholdDetail({ isAdmin = false }: { isAdmin?: boolean }) {
   const [params] = useSearchParams()
   const houseNo = params.get('no')?.trim() ?? ''
   // Keyed so moving to another door remounts and starts from the loading state.
-  return <Detail key={houseNo} houseNo={houseNo} />
+  return <Detail key={houseNo} houseNo={houseNo} isAdmin={isAdmin} />
 }
 
-function Detail({ houseNo }: { houseNo: string }) {
+function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
   const { members, status, error, retry } = useHouseholdDetail(houseNo)
   const fees = useHouseholdFees(houseNo)
   const [params, setParams] = useSearchParams()
   const showTabs = fees.access === 'yes'
-  const tab = showTabs && params.get('tab') === 'subscription' ? 'subscription' : 'family'
+  // RWA subscription is the default tab; ?tab=family selects the family list.
+  const tab = showTabs && params.get('tab') === 'family' ? 'family' : showTabs ? 'subscription' : 'family'
+  const phones: Record<string, string> = {}
+  for (const m of members) {
+    const p = (m.phones ?? []).find((x) => x.trim() !== '')
+    if (p) phones[m.person_id] = p
+  }
   const selectTab = (t: 'family' | 'subscription') => {
     const next = new URLSearchParams(params)
-    if (t === 'subscription') next.set('tab', 'subscription')
+    if (t === 'family') next.set('tab', 'family')
     else next.delete('tab')
     setParams(next, { replace: true })
   }
@@ -34,25 +42,25 @@ function Detail({ houseNo }: { houseNo: string }) {
       <h1>{houseNo ? `Door ${houseNo}` : 'Door'}</h1>
 
       {showTabs && (
-        <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'subscription' ? 1 : 0 } as CSSProperties}>
+        <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'family' ? 1 : 0 } as CSSProperties}>
           <span className="seg-indicator" aria-hidden="true" />
-          <button role="tab" className="seg-tab" id="tab-family" aria-selected={tab === 'family'} aria-controls="panel-main" onClick={() => selectTab('family')}>Family</button>
           <button role="tab" className="seg-tab" id="tab-subscription" aria-selected={tab === 'subscription'} aria-controls="panel-main" onClick={() => selectTab('subscription')}>RWA subscription</button>
+          <button role="tab" className="seg-tab" id="tab-family" aria-selected={tab === 'family'} aria-controls="panel-main" onClick={() => selectTab('family')}>Family</button>
         </div>
       )}
 
       {tab === 'subscription'
-        ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} /></div>
+        ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} isAdmin={isAdmin} phones={phones} /></div>
         : showTabs
-          ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family members={members} status={status} error={error} retry={retry} /></div>
-          : <Family members={members} status={status} error={error} retry={retry} />}
+          ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} onAdded={fees.retry} /></div>
+          : <Family members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} onAdded={fees.retry} />}
     </div>
   )
 }
 
 type DetailState = ReturnType<typeof useHouseholdDetail>
 
-function Family({ members, status, error, retry }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'>) {
+function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'> & { isAdmin?: boolean; onAdded?: () => void }) {
   return (
     <>
         {status === 'loading' && (
@@ -89,6 +97,13 @@ function Family({ members, status, error, retry }: Pick<DetailState, 'members' |
                   {phones.map((p) => (
                     <div key={p}><a className="phone-link" href={telHref(p)}><Icon name="phone" size={16} />{p}</a></div>
                   ))}
+                  {isAdmin && <AddNewMember personId={m.person_id} onDone={() => onAdded?.()} />}
+                  {isAdmin && (
+                    <details>
+                      <summary>Services listed</summary>
+                      <PersonListings personId={m.person_id} />
+                    </details>
+                  )}
                 </li>
               )
             })}

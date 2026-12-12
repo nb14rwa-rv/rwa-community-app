@@ -1,0 +1,61 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { supabase } from '../lib/supabase'
+import type { InvitePerson } from '../lib/inviteTypes'
+import { Icon } from '../components/Icon'
+import InvitePanel from './InvitePanel'
+import { compareDoors, matchDoor } from '../lib/households'
+
+export default function InvitesSection() {
+  const [houseNo, setHouseNo] = useState('')
+  const [doors, setDoors] = useState<string[]>([])
+  const [searched, setSearched] = useState<string | null>(null)
+  const [people, setPeople] = useState<InvitePerson[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Admins can read the houses table; the list feeds the door suggestions and spelling check.
+  useEffect(() => {
+    supabase.from('houses').select('house_no').limit(5000).then(({ data }) => {
+      setDoors(((data ?? []) as { house_no: string }[]).map((r) => r.house_no).sort(compareDoors))
+    })
+  }, [])
+
+  async function fetchHouse(h: string) {
+    const { data, error: err } = await supabase.rpc('list_person_invites', { p_house_no: h })
+    if (err) { setError(err.message); return }
+    setPeople((data as InvitePerson[] | null) ?? [])
+    setSearched(h)
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const typed = houseNo.trim()
+    if (!typed) return
+    // With the door list loaded, "91 a" and "13-5c" resolve to the real door; an unknown door is caught here.
+    const h = doors.length > 0 ? matchDoor(typed, doors) : typed.toUpperCase()
+    if (!h) { setError(`There is no door "${typed}". Pick one from the suggestions.`); return }
+    setHouseNo(h)
+    setBusy(true); setError(null)
+    await fetchHouse(h)
+    setBusy(false)
+  }
+
+  return (
+    <section className="card surface">
+      <h2>Invites</h2>
+      <form onSubmit={submit}>
+        <label>House number
+          <input list="invite-doors" value={houseNo} onChange={(e) => { setHouseNo(e.target.value); setError(null) }}
+            placeholder="e.g. 91A or 13-5C" autoComplete="off" required />
+          <datalist id="invite-doors">{doors.map((d) => <option key={d} value={d} />)}</datalist>
+        </label>
+        <button className="btn-icon press" disabled={busy}><Icon name="search" size={18} />{busy ? 'Searching…' : 'Find people'}</button>
+      </form>
+      {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
+      {searched && people.length === 0 && !error && <p className="muted">No people found for house {searched}.</p>}
+      {people.map((p) => (
+        <InvitePanel key={p.person_id} person={p} onChanged={() => { if (searched) void fetchHouse(searched) }} />
+      ))}
+    </section>
+  )
+}

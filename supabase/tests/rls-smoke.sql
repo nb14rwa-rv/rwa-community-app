@@ -13,7 +13,11 @@ values ('00000000-0000-0000-0000-00000000000a','secretary','2026-01-01','2027-12
 set role authenticated;
 -- resident c1 claims 91A as owner
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
-select 'houses visible', count(*) from houses;
+select 'houses visible to unlinked user (expect 0)', count(*) from houses;
+do $$ begin
+  assert (select count(*) from houses) = 0, 'unlinked user reads no houses';
+  assert (select count(*) from committee_roles) = 0, 'unlinked user reads no committee_roles';
+end $$;
 select 'invites visible to resident (expect 0)', count(*) from house_invites;
 select 'people visible before verify (expect 0)', count(*) from people;
 select 'house_import_info visible to resident (expect 0)', count(*) from house_import_info;
@@ -22,8 +26,25 @@ select 'house_heads visible to resident (expect 0)', count(*) from house_heads;
 select 'person_identifiers visible to resident (expect 0)', count(*) from person_identifiers;
 select 'person_phones visible to resident (expect 0)', count(*) from person_phones;
 select 'admin_capabilities visible to resident (expect 0)', count(*) from admin_capabilities;
+select 'person_invites visible to resident (expect 0)', count(*) from person_invites;
+do $$ begin
+  assert (select count(*) from person_invites) = 0, 'resident reads no person_invites';
+  assert not has_table_privilege('anon', 'person_invites', 'select,insert,update,delete'), 'anon has no table privilege on person_invites';
+  assert not has_table_privilege('authenticated', 'person_invites', 'insert,update,delete'), 'authenticated cannot write person_invites directly';
+  assert has_function_privilege('anon', 'invite_preview(text)', 'execute'), 'anon can call invite_preview';
+  assert not has_function_privilege('anon', 'redeem_invite(text)', 'execute'), 'anon cannot call redeem_invite';
+  assert not has_function_privilege('anon', 'issue_invite(uuid,text,household_role)', 'execute'), 'anon cannot call issue_invite';
+  assert not has_function_privilege('anon', 'revoke_invite(uuid)', 'execute'), 'anon cannot call revoke_invite';
+  assert not has_function_privilege('anon', 'unlink_person(uuid)', 'execute'), 'anon cannot call unlink_person';
+  assert not has_function_privilege('anon', 'list_person_invites(text)', 'execute'), 'anon cannot call list_person_invites';
+  assert (select count(*) from invite_preview('no-such-token')) = 0, 'invite_preview: unknown token gives no row';
+end $$;
+do $$ begin perform claim_house('91A','abcd1234','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'resident claim_house blocked: %', sqlerrm; end $$;
+-- claim_house is owner-only now: create the claims as the table owner (the jwt sub setting survives reset role)
+reset role;
 do $$ begin perform claim_house('91A','wrong','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'bad code rejected: %', sqlerrm; end $$;
 select claim_house('91A','abcd1234','owner','C One','9999') is not null as claimed;
+set role authenticated;
 -- c1 cannot approve own owner claim
 do $$ begin perform approve_claim((select id from house_claims limit 1)); raise exception 'should have failed'; exception when others then raise notice 'self-approve blocked: %', sqlerrm; end $$;
 -- admin approves, linking seed row
@@ -32,17 +53,28 @@ select approve_claim((select id from house_claims where house_no='91A'), (select
 select 'house status', status from houses where house_no='91A';
 -- tenant c2 claims 91A; primary contact c1 approves
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+reset role;
 select claim_house('91A','ABCD1234','tenant','C Two') is not null;
+set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
-select 'c1 sees people', count(*) from people;  -- own house only: 2 (seed owner + c2 not yet)
+select 'c1 sees people', count(*) from people;  -- own house only: 1 (seed owner; c2 not yet approved)
+-- the primary contact can no longer approve a tenant claim; an admin does
+do $$ begin perform approve_claim((select id from house_claims where full_name='C Two')); raise exception 'should have failed'; exception when others then raise notice 'primary-contact approve blocked: %', sqlerrm; end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select approve_claim((select id from house_claims where full_name='C Two'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'c1 sees people after', count(*), string_agg(full_name, ',') from people;
 select 'neighbour age visible to c1 (expect 0)', count(*) from people where house_no='92';
 select 'directory', * from directory();
--- c1 cannot move themselves to another house
-do $$ begin update people set house_no='92' where user_id=auth.uid(); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'house change blocked'; end $$;
-update people set show_phone = true where user_id = auth.uid();
-select 'directory after opt-in', * from directory();
+-- residents cannot edit people at all: RLS filters every update to 0 rows
+do $$ declare n int; begin
+  update people set house_no='92' where user_id=auth.uid(); get diagnostics n = row_count;
+  assert n = 0, 'resident house change must affect 0 rows';
+  update people set show_phone = true where user_id = auth.uid(); get diagnostics n = row_count;
+  assert n = 0, 'resident show_phone update must affect 0 rows';
+  raise notice 'resident people updates blocked (0 rows)';
+end $$;
+select 'directory after blocked opt-in (phone hidden)', * from directory();
 -- fees: admin charges, resident sees paid/unpaid only
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind)
@@ -55,8 +87,7 @@ insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind
 insert into rwa_memberships (person_id, house_no, type, registered_on)
   select id, '91A', case full_name when 'Seed Owner' then 'LM' else 'AM' end::rwa_membership_type, '2026-01-01'
   from people where full_name in ('Seed Owner','C Two');
-insert into payments (charge_id, amount, method, reference, paid_on, recorded_by, receipt_no, receipt_date)
-  select fc.id, 1000, 'upi', 'RWA-91A-O-2026', current_date, auth.uid(), 'R-363', current_date from fee_charges fc join people p on p.id=fc.person_id where p.full_name='Seed Owner';
+select record_payment((select id from people where full_name = 'Seed Owner'), 1000, 'upi', current_date, 'RWA-91A-O-2026', 'R-363');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'charges visible to resident (expect 0)', count(*) from fee_charges;
 select 'my fees', * from my_fee_status();
@@ -115,5 +146,29 @@ do $$ begin
   assert not has_function_privilege('anon', 'can_view_house_fees(text)', 'execute'), 'anon no can_view_house_fees';
   assert not has_function_privilege('anon', 'fees_recorded_until()', 'execute'), 'anon no fees_recorded_until';
 end $$;
+-- unlinked user (no people row): sees nothing personal; record what the open-read tables show
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select 'unlinked people (expect 0)', count(*) from people;
+select 'unlinked house_claims (expect 0)', count(*) from house_claims;
+select 'unlinked fee_charges (expect 0)', count(*) from fee_charges;
+select 'unlinked payments (expect 0)', count(*) from payments;
+select 'unlinked business_listings (expect 0)', count(*) from business_listings;
+select 'public_door_numbers returns door numbers only (expect SETOF text)', pg_get_function_result('public_door_numbers'::regproc);
+select 'unlinked household_memberships (expect 0)', count(*) from household_memberships;
+select 'unlinked person_phones (expect 0)', count(*) from person_phones;
+select 'unlinked person_identifiers (expect 0)', count(*) from person_identifiers;
+select 'unlinked houses (expect 0)', count(*) from houses;
+select 'unlinked committee_roles (expect 0)', count(*) from committee_roles;
+do $$ begin
+  assert (select count(*) from houses) = 0, 'unlinked user reads no houses';
+  assert (select count(*) from committee_roles) = 0, 'unlinked user reads no committee_roles';
+end $$;
+-- a verified resident (c1, 91A) sees only their own house row and still sees the committee
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (select array_agg(house_no) from houses) = array['91A'], 'verified resident reads only their own house';
+  assert (select count(*) from committee_roles) = 1, 'verified resident reads the committee';
+end $$;
+select 'unlinked notices (verified residents only)', count(*) from notices;
 reset role;
 select 'audit entries', count(*) from audit_log;

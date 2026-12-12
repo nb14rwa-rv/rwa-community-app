@@ -71,7 +71,7 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
   return (
     <>
       <section className="coll-card">
-        <h2>Paid vs unpaid by year</h2>
+        <h2>Paid vs to pay by year</h2>
         {collections.length === 0
           ? <p className="muted">No fee records yet.</p>
           : (
@@ -93,7 +93,7 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
                 })}
               </ul>
               <p className="muted">
-                {laterNote}Green is paid, red is unpaid.
+                {laterNote}Green is paid, red is to pay.
               </p>
             </>
           )}
