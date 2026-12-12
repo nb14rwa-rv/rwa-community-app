@@ -16,11 +16,17 @@ import Dashboard from './pages/Dashboard'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
 import Join from './pages/Join'
+import Install from './pages/Install'
+import InstallBanner from './components/InstallBanner'
+import { useInstall } from './lib/useInstall'
 
 function Footer() {
+  const { standalone } = useInstall()
   return (
     <footer className="site-footer">
       <Link to="/privacy"><Icon name="lock" size={14} /> Privacy</Link>
+      {!standalone && <> · <Link to="/install">Install the app</Link></>}
+      <div className="app-version muted">Version {__APP_VERSION__}</div>
     </footer>
   )
 }
@@ -32,6 +38,7 @@ export default function App() {
         {/* Public: must load without signing in (Google's OAuth review needs to reach it). */}
         <Route path="/privacy" element={<main><Privacy /></main>} />
         <Route path="/join" element={<main><Join /></main>} />
+        <Route path="/install" element={<main><Install /></main>} />
         <Route path="*" element={<Signed />} />
       </Routes>
     </BrowserRouter>
@@ -83,6 +90,7 @@ function Signed() {
         </button>
       </header>
       <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
+        <InstallBanner />
         {!bannerDismissed && showInviteFailedBanner(me) && (
           <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
         )}
