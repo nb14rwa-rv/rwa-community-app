@@ -1,21 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase, signInWithGoogle, signInAnonymously } from '../lib/supabase'
-import { parseInviteToken } from '../lib/invite'
+import { parseInviteToken, supportWhatsAppUrl, SUPPORT_MESSAGE } from '../lib/invite'
 import { stashInvite, clearPendingInvite } from '../lib/pendingInvite'
-import { getTurnstileToken } from '../lib/turnstile'
+import { getTurnstileToken, type TurnstileRun } from '../lib/turnstile'
+import { isLinked, joinStep } from '../lib/joinFlow'
 import { Icon } from '../components/Icon'
 
 const INVALID = 'This link is no longer valid. Ask the committee for a new one.'
+const NO_TOKEN = 'Open the link from your WhatsApp message again.'
 const siteKey = ((import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? '').trim()
 
 type Preview = { first_name: string; surname_initial: string; house_no: string }
-type State = { kind: 'loading' } | { kind: 'signedin' } | { kind: 'invalid' } | { kind: 'ready'; preview: Preview }
+type State =
+  | { kind: 'loading' }
+  | { kind: 'signedin' }
+  | { kind: 'invalid'; message: string }
+  | { kind: 'ready'; preview: Preview; signedIn: boolean }
+
+function PrivacyFooter() {
+  return (
+    <footer className="site-footer">
+      <Link to="/privacy"><Icon name="lock" size={14} /> Privacy</Link>
+    </footer>
+  )
+}
 
 export default function Join() {
   const navigate = useNavigate()
   const token = useRef<string | null | undefined>(undefined)
   const widget = useRef<HTMLDivElement>(null)
+  const human = useRef<TurnstileRun | null>(null)
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,20 +43,25 @@ export default function Join() {
     }
     const t = token.current
     let live = true
-    function preview(tok: string) {
-      supabase.rpc('invite_preview', { p_token: tok }).then(({ data, error }) => {
-        if (!live) return
-        const row = Array.isArray(data) ? (data[0] as Preview | undefined) : undefined
-        setState(error || !row ? { kind: 'invalid' } : { kind: 'ready', preview: row })
-      })
-    }
-    supabase.auth.getSession().then(({ data }) => {
+    async function decide() {
+      const { data } = await supabase.auth.getSession()
+      const signedIn = Boolean(data.session)
+      let linked = false
+      if (signedIn) {
+        const [h, a] = await Promise.all([supabase.rpc('my_house_nos'), supabase.rpc('is_admin')])
+        linked = isLinked((h.data as string[] | null) ?? [], Boolean(a.data))
+      }
       if (!live) return
-      if (data.session) { setState({ kind: 'signedin' }); return }
-      if (!t) { setState({ kind: 'invalid' }); return }
-      preview(t)
-    })
-    return () => { live = false }
+      const step = joinStep({ signedIn, linked, hasToken: Boolean(t) })
+      if (step === 'already-signed-in') { setState({ kind: 'signedin' }); return }
+      if (step === 'no-token' || !t) { setState({ kind: 'invalid', message: NO_TOKEN }); return }
+      const { data: rows, error } = await supabase.rpc('invite_preview', { p_token: t })
+      if (!live) return
+      const row = Array.isArray(rows) ? (rows[0] as Preview | undefined) : undefined
+      setState(error || !row ? { kind: 'invalid', message: INVALID } : { kind: 'ready', preview: row, signedIn })
+    }
+    decide()
+    return () => { live = false; human.current?.cancel(); human.current = null }
   }, [])
 
   async function google() {
@@ -58,7 +78,10 @@ export default function Join() {
     if (!token.current || !widget.current) return
     setBusy(true); setError(null)
     try {
-      const captcha = await getTurnstileToken(siteKey, widget.current)
+      human.current?.cancel()
+      const run = getTurnstileToken(siteKey, widget.current)
+      human.current = run
+      const captcha = await run.token
       // Stash first so the session loader redeems it, exactly like the Google path.
       stashInvite(token.current)
       try {
@@ -75,39 +98,70 @@ export default function Join() {
     }
   }
 
+  // Already signed in without a house: hand the token to the session loader, which redeems it on '/'.
+  function redeemHere() {
+    if (!token.current) return
+    stashInvite(token.current)
+    navigate('/')
+  }
+
   if (state.kind === 'loading') return <p className="muted">Checking your link…</p>
   if (state.kind === 'signedin') {
     return (
-      <section className="card surface">
-        <h1>NB 14th Block RWA</h1>
-        <p>You're already signed in.</p>
-        <p><Link to="/">Go to the app</Link></p>
-      </section>
+      <>
+        <section className="card surface">
+          <h1>NB 14th Block RWA</h1>
+          <p>You're already signed in.</p>
+          <p><Link to="/">Go to the app</Link></p>
+        </section>
+        <PrivacyFooter />
+      </>
     )
   }
   if (state.kind === 'invalid') {
+    const support = supportWhatsAppUrl(import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined, SUPPORT_MESSAGE)
     return (
-      <section className="card surface">
-        <h1>NB 14th Block RWA</h1>
-        <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{INVALID}</span></p>
-      </section>
+      <>
+        <section className="card surface">
+          <h1>NB 14th Block RWA</h1>
+          <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{state.message}</span></p>
+          <div className="row">
+            {support && (
+              <a className="btn-icon press" href={support} target="_blank" rel="noopener noreferrer">
+                <Icon name="external-link" size={18} />Message the committee on WhatsApp
+              </a>
+            )}
+          </div>
+          <p><Link to="/">Go to the app</Link></p>
+        </section>
+        <PrivacyFooter />
+      </>
     )
   }
 
   const p = state.preview
   return (
-    <section className="glass-hero signin">
-      <h1>NB 14th Block RWA</h1>
-      <p>Hi {p.first_name} {p.surname_initial}., house {p.house_no}. Is this you?</p>
-      <button className="btn-icon press" onClick={google} disabled={busy}><Icon name="log-in" size={20} />Continue with Google</button>
-      {siteKey ? (
-        <button className="btn-icon press" onClick={phoneOnly} disabled={busy}>{busy ? 'Checking…' : 'Just this phone'}</button>
-      ) : (
-        <p className="muted">“Just this phone” sign-in is not available right now (human check is not configured).</p>
-      )}
-      <div ref={widget} />
-      {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
-      <p className="muted">“Just this phone” keeps you signed in on this phone only.</p>
-    </section>
+    <>
+      <section className="glass-hero signin">
+        <h1>NB 14th Block RWA</h1>
+        <p>Hi {p.first_name} {p.surname_initial}., house {p.house_no}. Is this you?</p>
+        {state.signedIn ? (
+          <button className="btn-icon press" onClick={redeemHere}><Icon name="log-in" size={20} />Use this link</button>
+        ) : (
+          <>
+            <button className="btn-icon press" onClick={google} disabled={busy}><Icon name="log-in" size={20} />Continue with Google</button>
+            {siteKey ? (
+              <button className="btn-icon press" onClick={phoneOnly} disabled={busy}>{busy ? 'Checking…' : 'Just this phone'}</button>
+            ) : (
+              <p className="muted">“Just this phone” sign-in is not available right now (human check is not configured).</p>
+            )}
+            <div ref={widget} />
+          </>
+        )}
+        {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
+        {!state.signedIn && <p className="muted">“Just this phone” keeps you signed in on this phone only.</p>}
+      </section>
+      <PrivacyFooter />
+    </>
   )
 }

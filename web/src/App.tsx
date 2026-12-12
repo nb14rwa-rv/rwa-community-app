@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { useMe } from './lib/session'
 import { isActive, navItems } from './lib/nav'
+import { showInviteFailedBanner } from './lib/joinFlow'
 import { Icon } from './components/Icon'
 import TabBar from './components/TabBar'
 import SignIn from './pages/SignIn'
@@ -36,9 +38,22 @@ export default function App() {
   )
 }
 
+// An invite carried by an account that already has a house is not used; say so wherever the user lands.
+function InviteNotUsedBanner({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div className="card surface invite-banner" role="status">
+      <p>This account is already linked to someone, so the invite was not used. Ask the committee for help.</p>
+      <button className="link press" onClick={onDismiss} aria-label="Dismiss this message">
+        <Icon name="x" size={16} /> Dismiss
+      </button>
+    </div>
+  )
+}
+
 function Signed() {
   const me = useMe()
   const { pathname } = useLocation()
+  const [bannerDismissed, setBannerDismissed] = useState(false)
   const wide = pathname === '/'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <><main><SignIn /></main><Footer /></>
@@ -68,6 +83,9 @@ function Signed() {
         </button>
       </header>
       <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
+        {!bannerDismissed && showInviteFailedBanner(me) && (
+          <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
+        )}
         <Routes>
           <Route path="/" element={verified || me.isAdmin ? <Households /> : <NeedsInvite me={me} />} />
           <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail /> : <Navigate to="/" />} />

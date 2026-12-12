@@ -24,8 +24,8 @@ export default function Privacy() {
             only to confirm who you are. We do not read your email, contacts, files or anything else in your Google account.
           </li>
           <li>
-            <strong>What you tell us:</strong> your name, your house number, whether you are an owner, tenant or family
-            member, and a phone number if you give one.
+            <strong>Your invite:</strong> the committee sends you a personal, single-use link (or shows a QR code) that
+            connects your sign-in to your entry in the RWA's list. We keep when it was sent and used, never the link itself.
           </li>
           <li>
             <strong>Electoral roll details:</strong> the RWA has imported name, age, gender, relative's name and house
@@ -40,7 +40,8 @@ export default function Privacy() {
           </li>
           <li>
             <strong>"Just this phone" sign-in:</strong> keeps you signed in on that phone only. Clearing the browser's
-            data on that phone signs you out, and you will need a new invite link.
+            data on that phone signs you out, and you will need a new invite link. This option uses Cloudflare
+            Turnstile, a check that blocks bots.
           </li>
           <li>
             <strong>Activity log:</strong> a record of important actions, such as house claims being approved or
@@ -53,8 +54,9 @@ export default function Privacy() {
         <h2>Who can see what</h2>
         <ul>
           <li>
-            <strong>Resident directory:</strong> verified residents see only name and house number. Your phone number
-            is not shown unless you choose to share it.
+            <strong>Resident directory:</strong> verified residents see only name and house number. The committee
+            decides, at your request, whether your phone number is shown in the directory, and can take your house out
+            of the public door-number lookup if you ask.
           </li>
           <li>
             <strong>Age, gender and relatives' names:</strong> visible only to you, the people in your household and
