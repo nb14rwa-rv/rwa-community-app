@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase, signInWithGoogle, signInAnonymously } from '../lib/supabase'
 import { parseInviteToken } from '../lib/invite'
-import { stashInvite } from '../lib/pendingInvite'
+import { stashInvite, clearPendingInvite } from '../lib/pendingInvite'
 import { getTurnstileToken } from '../lib/turnstile'
 import { Icon } from '../components/Icon'
 
@@ -10,7 +10,7 @@ const INVALID = 'This link is no longer valid. Ask the committee for a new one.'
 const siteKey = ((import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? '').trim()
 
 type Preview = { first_name: string; surname_initial: string; house_no: string }
-type State = { kind: 'loading' } | { kind: 'invalid' } | { kind: 'ready'; preview: Preview }
+type State = { kind: 'loading' } | { kind: 'signedin' } | { kind: 'invalid' } | { kind: 'ready'; preview: Preview }
 
 export default function Join() {
   const navigate = useNavigate()
@@ -27,12 +27,19 @@ export default function Join() {
       history.replaceState(null, '', window.location.pathname)
     }
     const t = token.current
-    if (!t) { setState({ kind: 'invalid' }); return }
     let live = true
-    supabase.rpc('invite_preview', { p_token: t }).then(({ data, error }) => {
+    function preview(tok: string) {
+      supabase.rpc('invite_preview', { p_token: tok }).then(({ data, error }) => {
+        if (!live) return
+        const row = Array.isArray(data) ? (data[0] as Preview | undefined) : undefined
+        setState(error || !row ? { kind: 'invalid' } : { kind: 'ready', preview: row })
+      })
+    }
+    supabase.auth.getSession().then(({ data }) => {
       if (!live) return
-      const row = Array.isArray(data) ? (data[0] as Preview | undefined) : undefined
-      setState(error || !row ? { kind: 'invalid' } : { kind: 'ready', preview: row })
+      if (data.session) { setState({ kind: 'signedin' }); return }
+      if (!t) { setState({ kind: 'invalid' }); return }
+      preview(t)
     })
     return () => { live = false }
   }, [])
@@ -41,7 +48,10 @@ export default function Join() {
     if (!token.current) return
     setError(null)
     stashInvite(token.current)
-    try { await signInWithGoogle() } catch (e) { setError((e as Error).message) }
+    try {
+      const { error } = await signInWithGoogle()
+      if (error) { clearPendingInvite(); setError(error.message) }
+    } catch (e) { clearPendingInvite(); setError((e as Error).message) }
   }
 
   async function phoneOnly() {
@@ -51,7 +61,7 @@ export default function Join() {
       const captcha = await getTurnstileToken(siteKey, widget.current)
       await signInAnonymously(captcha)
       const { data, error } = await supabase.rpc('redeem_invite', { p_token: token.current })
-      if (error || data !== true) { setState({ kind: 'invalid' }); return }
+      if (error || data !== true) { await supabase.auth.signOut(); setState({ kind: 'invalid' }); return }
       navigate('/')
     } catch (e) {
       setError((e as Error).message)
@@ -61,6 +71,15 @@ export default function Join() {
   }
 
   if (state.kind === 'loading') return <p className="muted">Checking your link…</p>
+  if (state.kind === 'signedin') {
+    return (
+      <section className="card surface">
+        <h1>NB 14th Block RWA</h1>
+        <p>You're already signed in.</p>
+        <p><Link to="/">Go to the app</Link></p>
+      </section>
+    )
+  }
   if (state.kind === 'invalid') {
     return (
       <section className="card surface">

@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { takePendingInvite } from './pendingInvite'
+import { createRedeemGate } from './redeemGate'
+
+const redeemPending = createRedeemGate(takePendingInvite, async (p_token) => {
+  const r = await supabase.rpc('redeem_invite', { p_token })
+  return !r.error && r.data === true
+})
 
 export type Me = {
   session: Session | null
@@ -27,12 +33,8 @@ export function useMe(): Me {
       setHouses([]); setIsAdmin(false); setPendingClaim(null); setLoading(false)
       return
     }
-    const token = takePendingInvite()
-    if (token) {
-      const r = await supabase.rpc('redeem_invite', { p_token: token })
-      if (r.error || r.data !== true) setInviteFailed(true)
-      else setInviteFailed(false)
-    }
+    const redeemed = await redeemPending()
+    if (redeemed !== null) setInviteFailed(!redeemed)
     const [h, a, c] = await Promise.all([
       supabase.rpc('my_house_nos'),
       supabase.rpc('is_admin'),
