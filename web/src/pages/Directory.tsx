@@ -133,10 +133,12 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
             className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
             style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
           >
-            <strong className="dir-no">{r.house_no}</strong>
-            <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
-            {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
-            {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
+            <span className="door-tile" aria-label={`Door ${r.house_no}`}><strong className="house-no" data-long={r.house_no.length > 5 ? '' : undefined}>{r.house_no}</strong></span>
+            <span className="dir-body">
+              <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
+              {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
+              {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
+            </span>
           </li>
         ))}
       </ul>
