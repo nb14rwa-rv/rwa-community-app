@@ -1692,6 +1692,31 @@ select add_household_member('T2/1', 'Flat Tenant', 33, 'M', null, null, null, 't
 select t.ok('a tenant added to the sub-door is charged there as a tenant, and the owner door is untouched',
   (select count(*) from fee_charges where person_id = :'ft' and house_no = 'T2/1' and fee_type = 'subscription' and payer_kind = 'T') = 1
   and (select count(*) from fee_charges where person_id = :'ft' and house_no = 'T2') = 0);
+select t.ok('the first person an admin adds to an empty door becomes its confirmed head, source committee',
+  (select count(*) from house_heads where house_no = 'T2/1' and person_id = :'ft' and confirmed and source = 'committee') = 1
+  and (select head_name from household_cards() where house_no = 'T2/1') = 'Flat Tenant');
+select add_household_member('T2/1', 'Second Person', 20, 'F') as sp \gset
+select t.ok('a second person on that door does not change the head',
+  (select person_id from house_heads where house_no = 'T2/1') = :'ft');
+select add_door('T2/3', 'T2') as nd3 \gset
+select add_household_member('T2/3', 'Owner Built Here', 50, 'M', null, null, null, 'owner') as obh \gset
+select t.ok('a new owner added to a new door is its head and is registered as an owner',
+  (select person_id from house_heads where house_no = 'T2/3' and confirmed) = :'obh'
+  and (select count(*) from fee_charges where person_id = :'obh' and fee_type = 'membership') = 1);
+reset role;
+insert into houses (house_no) values ('T9');
+insert into people (house_no, full_name, source) values ('T9', 'Roll Person', 'voter_roll_342');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select add_household_member('T9', 'Added Later', 30, 'M') as al \gset
+select t.ok('an admin adding to a door that already has people does not set a head',
+  (select count(*) from house_heads where house_no = 'T9') = 0);
+-- audit_log is admin-readable only: check it as an admin, and that the resident really did add people
+set request.jwt.claim.sub = :A1;
+select t.ok('a resident adding a person never sets a head',
+  (select count(*) from audit_log where action = 'household_member_added' and actor = :C1) >= 1
+  and (select count(*) from audit_log where action = 'household_member_added' and actor = :C1 and (detail->>'made_head')::boolean) = 0);
+set request.jwt.claim.sub = :C1;
 set request.jwt.claim.sub = :C1;
 select t.ok('the owner household cannot read the tenant door''s family',
   (select count(*) from household_detail('T2/1') where age is not null) = 0);

@@ -33,7 +33,8 @@ writes to `people` and `houses` stay admin-only (a narrow exception, like `save_
 Web: `AddFamilyMember`, `MemberActions` (edit, remove), `RegisterPayer`, `AddDoor` on the Family tab.
 
 ## Known gaps
-- A new person or door has no head of family record, so the Households list shows "No name listed" until a head is set.
-  Heads were set by the import; nothing in the app sets one yet.
+- Head of family: the first person an admin adds to an empty door becomes its confirmed head (migration
+  `20261215100852_head_on_first_member.sql`). A resident's add never sets one, because a head's name is shown publicly.
+  There is still no screen to change a head later.
 - Moving an existing person to another door is a data fix (done by script for 256/1), not a screen.
 - Phone numbers are added at creation only; there is no screen to change them.
