@@ -4,9 +4,10 @@ import { supabase } from '../lib/supabase'
 import { fyLabel, formatDate, isMobileDevice, reminderUrl } from '../lib/fees'
 import { indexReminders, reminderPhone, reminderStatus } from '../lib/reminders'
 import type { ReminderLast } from '../lib/reminders'
-import { OVERDUE_FROM, OVERDUE_TO, formatRupees, isStale, percent, reminderForDoor, reminderForGroup, yearsAfter } from '../lib/dashboard'
+import { OVERDUE_FROM, OVERDUE_TO, formatRupees, isStale, percent, reminderForDoor, reminderForGroup, yearsAfter, yearsSummary } from '../lib/dashboard'
 import type { OverdueDoor, YearCollection } from '../lib/dashboard'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import './dashboard.css'
 
 type Props = {
@@ -100,8 +101,8 @@ function SendReminder({ text, label, door, lastSentAt, onSent }: {
   }
   return (
     <div className="send-reminder">
-      <button type="button" className={confirming ? 'copy-btn secondary press' : 'copy-btn press'} onClick={send} disabled={busy}>
-        <Icon name="message-circle" size={18} /> {confirming ? `Reminded ${status.days === 0 ? 'today' : `${status.days} day${status.days === 1 ? '' : 's'} ago`}. Send again?` : label}
+      <button type="button" className={confirming ? 'wa-btn confirming press' : 'wa-btn press'} onClick={send} disabled={busy}>
+        <WhatsAppIcon size={20} color="currentColor" /> {confirming ? `Reminded ${status.days === 0 ? 'today' : `${status.days} day${status.days === 1 ? '' : 's'} ago`}. Send again?` : label}
       </button>
       {confirming && <button type="button" className="link press" onClick={() => setConfirming(false)}>Cancel</button>}
       <small className={status.recent ? 'muted reminded-recent' : 'muted'}>{status.text}</small>
@@ -174,22 +175,23 @@ export default function CollectionsTab({ collections, overdue, recordedUntil, da
           : (
             <>
               <p>Showing {shown} of {totalDoors} doors</p>
-              <ul className="overdue-list">
+              <ul className="card-grid overdue-grid">
                 {overdue.map((d) => (
-                  <li key={d.house_no} className="overdue-item">
-                    <div className="overdue-head">
-                      <Link className="overdue-door" to={`/door?no=${encodeURIComponent(d.house_no)}&tab=subscription`}>
-                        Door {d.house_no}
+                  <li key={d.house_no}>
+                    <div className="house-card surface overdue-card">
+                      <Link className="door-tile tile-unpaid" to={`/door?no=${encodeURIComponent(d.house_no)}&tab=subscription`}
+                        aria-label={`Door ${d.house_no}, open subscription`}>
+                        <strong className="house-no" data-long={d.house_no.length > 5 ? '' : undefined}>{d.house_no}</strong>
                       </Link>
-                      <span>{d.owed_years.map((y) => fyLabel(y)).join(', ')}</span>
+                      <div className="house-main overdue-main">
+                        {d.head_name
+                          ? <span className="house-head"><Icon name="user" size={16} />{d.head_name}</span>
+                          : <span className="house-head muted">Head not set</span>}
+                        {typeof d.owed_rupees === 'number' && <strong className="overdue-amount">{formatRupees(d.owed_rupees)} unpaid</strong>}
+                        <span className="muted overdue-years">{yearsSummary(d.owed_years)}</span>
+                        <SendReminder door={d.house_no} text={reminderForDoor(d.house_no, d.owed_years)} label="Send reminder" lastSentAt={lastFor(d.house_no)} onSent={onSent} />
+                      </div>
                     </div>
-                    {typeof d.owed_rupees === 'number' && (
-                      <p className="overdue-meta">
-                        <span>{d.head_name ?? 'Head not set'}</span>
-                        <strong>{formatRupees(d.owed_rupees)} unpaid</strong>
-                      </p>
-                    )}
-                    <SendReminder door={d.house_no} text={reminderForDoor(d.house_no, d.owed_years)} label="Send reminder" lastSentAt={lastFor(d.house_no)} onSent={onSent} />
                   </li>
                 ))}
               </ul>
