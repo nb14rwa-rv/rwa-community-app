@@ -19,6 +19,7 @@ import Join from './pages/Join'
 import Install from './pages/Install'
 import InstallBanner from './components/InstallBanner'
 import WhatsAppFab from './components/WhatsAppFab'
+import QuickPaymentFab from './components/QuickPaymentFab'
 import { useInstall } from './lib/useInstall'
 
 function Footer() {
@@ -107,6 +108,7 @@ function Signed() {
         </Routes>
       </main>
       <Footer />
+      {me.isAdmin && <QuickPaymentFab />}
       <TabBar items={items} />
     </>
   )

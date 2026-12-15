@@ -23,7 +23,7 @@ export default function Dashboard() {
     else next.delete('tab')
     setParams(next, { replace: true })
   }
-  const { status, error, overview, headline, collections, overdue, recordedUntil, retry } = data
+  const { status, error, overview, headline, collections, overdue, recordedUntil, reminders, retry } = data
 
   return (
     <div className="dashboard">
@@ -62,7 +62,7 @@ export default function Dashboard() {
           <div role="tabpanel" id="panel-dash" aria-labelledby={`tab-${tab}`}>
             {tab === 'overview'
               ? <OverviewTab overview={overview} headline={headline} />
-              : <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} />}
+              : <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} reminders={reminders} />}
           </div>
         </>
       )}

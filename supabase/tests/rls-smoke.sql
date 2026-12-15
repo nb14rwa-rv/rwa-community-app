@@ -131,6 +131,9 @@ do $$ begin
   assert (select count(*) from dashboard_collections()) = 0, 'c1 gets no dashboard_collections rows';
   assert (select count(*) from dashboard_overdue_doors()) = 0, 'c1 gets no dashboard_overdue_doors rows';
   assert (select count(*) from dashboard_headline()) = 0, 'c1 gets no dashboard_headline rows';
+  assert (select count(*) from reminders_last()) = 0, 'c1 gets no reminders_last rows';
+  assert not has_function_privilege('anon', 'reminders_last()'::regprocedure, 'execute'), 'anon no reminders_last';
+  assert not has_function_privilege('anon', 'log_reminder(text,text)'::regprocedure, 'execute'), 'anon no log_reminder';
   assert not has_function_privilege('anon', 'dashboard_overview()'::regprocedure, 'execute'), 'anon no dashboard_overview';
   assert not has_function_privilege('anon', 'dashboard_collections()'::regprocedure, 'execute'), 'anon no dashboard_collections';
   assert not has_function_privilege('anon', 'dashboard_overdue_doors(int,int,int)'::regprocedure, 'execute'), 'anon no dashboard_overdue_doors';
@@ -154,6 +157,7 @@ select 'unlinked people (expect 0)', count(*) from people;
 select 'unlinked house_claims (expect 0)', count(*) from house_claims;
 select 'unlinked fee_charges (expect 0)', count(*) from fee_charges;
 select 'unlinked payments (expect 0)', count(*) from payments;
+select 'unlinked reminder_log (expect 0)', count(*) from reminder_log;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
 select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text,text)', 'execute');
 select 'anon execute on category functions (expect f)', has_function_privilege('anon', 'list_categories()', 'execute') or has_function_privilege('anon', 'add_category(text)', 'execute');

@@ -47,3 +47,7 @@
 .dashboard .copy-fallback { width: 100%; min-height: 8rem; margin-top: 0.5rem; font: inherit; box-sizing: border-box; }
 
 .dashboard .group-text { white-space: pre-wrap; font: inherit; }
+
+.dashboard .send-reminder { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.dashboard .send-reminder small { flex-basis: 100%; }
+.dashboard .reminded-recent { color: var(--warn, inherit); }
