@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import ProfileFields from './ProfileFields'
+import { cleanAge, normalizeMobile } from '../lib/phone'
 import { EMPTY_PROFILE, profileTouched, saveProfile, type ProfileForm } from '../lib/memberProfile'
 
 const EMPTY = { name: '', age: '', gender: '', relType: '', relName: '', phone: '', rwa: '' }
@@ -24,6 +25,8 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
     if (f.name.trim() === '') { setError('Enter a name.'); return }
     const age = f.age.trim() === '' ? null : Number(f.age)
     if (age !== null && (!Number.isInteger(age) || age < 0 || age > 130)) { setError('Age must be a whole number from 0 to 130.'); return }
+    const mobile = f.phone.trim() === '' ? null : normalizeMobile(f.phone)
+    if (f.phone.trim() !== '' && mobile === null) { setError('Enter a 10-digit mobile number.'); return }
     setBusy(true); setError(null)
     const { data: newId, error: err } = await supabase.rpc('add_household_member', {
       p_house_no: houseNo,
@@ -32,11 +35,11 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       p_gender: f.gender || null,
       p_relative_type: f.relType || null,
       p_relative_name: f.relName.trim() || null,
-      p_phone: f.phone.trim() || null,
+      p_phone: mobile,
       p_rwa_role: isAdmin && f.rwa ? f.rwa : null,
     })
     if (err) { setBusy(false); setError(err.message); return }
-    const perr = profileTouched(pf) ? await saveProfile(newId as string, pf) : null
+    const perr = profileTouched(pf) ? await saveProfile(newId as string, pf, age) : null
     setBusy(false)
     setF(EMPTY); setPf(EMPTY_PROFILE); setOpen(false); onAdded()
     setNote(perr ? `The person was added, but the work and blood group details were not saved: ${perr}. Open Edit on their card to try again.` : null)
@@ -55,7 +58,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       <h3>Add a family member to door {houseNo}</h3>
       <label>Name<input value={f.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" required /></label>
       <div className="form-pair">
-        <label>Age<input inputMode="numeric" value={f.age} onChange={(e) => set('age', e.target.value)} /></label>
+        <label>Age<input inputMode="numeric" pattern="[0-9]*" maxLength={3} value={f.age} onChange={(e) => set('age', cleanAge(e.target.value))} /></label>
         <label>Gender
           <select value={f.gender} onChange={(e) => set('gender', e.target.value)}>
             <option value="">Not stated</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
@@ -68,8 +71,8 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
         </select>
       </label>
       {f.relType && <label>That relative's name<input value={f.relName} onChange={(e) => set('relName', e.target.value)} autoComplete="off" /></label>}
-      <label>Mobile (optional, shared with this household only)<input inputMode="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></label>
-      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} hasPhone={f.phone.trim() !== ''} />
+      <label>Mobile (optional, shared with this household only)<input inputMode="tel" maxLength={16} value={f.phone} onChange={(e) => set('phone', e.target.value)} placeholder="10-digit mobile number" /></label>
+      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} />
       {isAdmin && (
         <label>Pays the RWA fees for this door?
           <select value={f.rwa} onChange={(e) => set('rwa', e.target.value)}>

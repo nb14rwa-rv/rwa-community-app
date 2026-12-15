@@ -207,3 +207,7 @@ main.wide { max-width: 1100px; }
 .dir-occupation { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .tag.donor-tag { background: #fde8e6; color: var(--bad); font-weight: 600; }
 .member-profile .tag:not(.donor-tag) { background: #e3f0f9; color: var(--accent); }
+
+.profile-fields label:not(.check-row) + .check-row { margin-top: -6px; }
+.record-form select, .profile-fields select { -webkit-appearance: none; appearance: none; width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; color: var(--ink); background: var(--glass-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231f5f8b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 36px 8px 12px; text-overflow: ellipsis; }
+.profile-note { margin: 0; padding: 8px 10px; font-size: 14px; color: var(--warn); background: #fff4d6; border-radius: var(--r-ctl); }

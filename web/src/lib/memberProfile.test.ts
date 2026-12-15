@@ -31,3 +31,37 @@ test('filterDirectory searches name, door and occupation, and combines with a gr
   assert.deepEqual(filterDirectory(rows, 'doc', 'A-').map((r) => r.house_no), [])
   assert.equal(filterDirectory(rows, '', '').length, 3)
 })
+
+import { resolveShares, donorBlocker, toForm, EMPTY_PROFILE } from './profileUtils.ts'
+
+test('sharing follows the values until the person touches a box', () => {
+  const f = { ...EMPTY_PROFILE, occupation: 'Doctor', blood: 'O+' }
+  assert.deepEqual(resolveShares(f, 40), { shareOcc: true, shareDonor: true })
+  assert.deepEqual(resolveShares({ ...EMPTY_PROFILE }, 40), { shareOcc: false, shareDonor: false })
+})
+
+test('a touched box keeps the person\'s choice, ticked or not', () => {
+  const f = { ...EMPTY_PROFILE, occupation: 'Doctor', blood: 'O+', occTouched: true, shareOcc: false, donorTouched: true, shareDonor: false }
+  assert.deepEqual(resolveShares(f, 40), { shareOcc: false, shareDonor: false })
+})
+
+test('the donor box ticks itself for an unknown age, and never for a known minor', () => {
+  const f = { ...EMPTY_PROFILE, blood: 'A+' }
+  assert.equal(resolveShares(f, null).shareDonor, true)
+  assert.equal(resolveShares(f, 18).shareDonor, true)
+  assert.equal(resolveShares(f, 17).shareDonor, false)
+  assert.equal(resolveShares(f, 12).shareDonor, false)
+})
+
+test('donorBlocker needs a blood group and stops only a known minor', () => {
+  assert.match(donorBlocker(EMPTY_PROFILE, 30) ?? '', /blood group/)
+  assert.match(donorBlocker({ ...EMPTY_PROFILE, blood: 'A+' }, 17) ?? '', /under 18/)
+  assert.equal(donorBlocker({ ...EMPTY_PROFILE, blood: 'A+' }, null), null)
+  assert.equal(donorBlocker({ ...EMPTY_PROFILE, blood: 'A+' }, 30), null)
+})
+
+test('a saved profile keeps its saved sharing, a blank one starts untouched', () => {
+  const saved = toForm({ person_id: 'a', occupation: 'Doctor', blood_group: 'O+', share_occupation: false, share_blood_donor: false })
+  assert.deepEqual(resolveShares(saved, 40), { shareOcc: false, shareDonor: false })
+  assert.equal(toForm({ person_id: 'a', occupation: null, blood_group: null, share_occupation: false, share_blood_donor: false }).occTouched, false)
+})

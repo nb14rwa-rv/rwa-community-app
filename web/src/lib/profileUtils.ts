@@ -29,9 +29,29 @@ export function filterDirectory<T extends { blood_group?: string | null; house_n
   })
 }
 
-export type ProfileForm = { occupation: string; blood: string; shareOcc: boolean; shareDonor: boolean }
-export const EMPTY_PROFILE: ProfileForm = { occupation: '', blood: '', shareOcc: false, shareDonor: false }
-export const toForm = (p?: Profile): ProfileForm => p
-  ? { occupation: p.occupation ?? '', blood: p.blood_group ?? '', shareOcc: p.share_occupation, shareDonor: p.share_blood_donor }
+export type ProfileForm = { occupation: string; blood: string; shareOcc: boolean; shareDonor: boolean; occTouched: boolean; donorTouched: boolean }
+export const EMPTY_PROFILE: ProfileForm = { occupation: '', blood: '', shareOcc: false, shareDonor: false, occTouched: false, donorTouched: false }
+
+/** A saved profile keeps exactly what was saved; a blank one starts untouched so sharing switches on by itself as values go in. */
+export const toForm = (p?: Profile): ProfileForm => p && (p.occupation || p.blood_group)
+  ? { occupation: p.occupation ?? '', blood: p.blood_group ?? '', shareOcc: p.share_occupation, shareDonor: p.share_blood_donor, occTouched: true, donorTouched: true }
   : EMPTY_PROFILE
-export const profileTouched = (f: ProfileForm) => f.occupation.trim() !== '' || f.blood !== '' || f.shareOcc || f.shareDonor
+
+export const profileTouched = (f: ProfileForm) => f.occupation.trim() !== '' || f.blood !== ''
+
+/** Why the donor box cannot be ticked, or null when it can: a blood group is needed, and a person known to be under 18 cannot be listed. */
+export function donorBlocker(f: ProfileForm, age: number | null): string | null {
+  if (!f.blood) return 'Choose a blood group first.'
+  if (age !== null && age < 18) return 'People under 18 cannot be listed as blood donors.'
+  return null
+}
+
+/**
+ * What the two sharing boxes mean right now. Until a person ticks or unticks a box themselves, it follows the value:
+ * filled in means ticked (a known minor never is). Once touched, the person's choice stands.
+ */
+export function resolveShares(f: ProfileForm, age: number | null): { shareOcc: boolean; shareDonor: boolean } {
+  const occ = f.occupation.trim() !== '' && (f.occTouched ? f.shareOcc : true)
+  const donor = donorBlocker(f, age) === null && (f.donorTouched ? f.shareDonor : true)
+  return { shareOcc: occ, shareDonor: donor }
+}

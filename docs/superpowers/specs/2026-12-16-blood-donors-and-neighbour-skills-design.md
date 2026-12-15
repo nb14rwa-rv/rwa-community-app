@@ -24,9 +24,10 @@ two optional facts about each family member: **occupation** and **blood group**.
 1. **Fields** on `people`: `occupation` (free text, up to 60 characters), `blood_group` (A+, A-, B+, B-, AB+, AB-, O+, O-,
    or empty), `share_occupation` (default false), `share_blood_donor` (default false).
 2. **Visibility of the raw fields:** the person, their household and admins, the same as age and gender.
-3. **Donor list** (`blood_donors`): people with `share_blood_donor`, a blood group, and a phone number on file. Shows name,
-   door, blood group and that phone. Only people aged 18 or over can opt in. Filterable by group. Signed-in verified
-   residents and admins only.
+3. **Donor list** (shown in the resident Directory, not a separate list): people with `share_blood_donor` and a blood group.
+   Shows name, door, blood group and a phone if one is on file. Changed after build: no age or phone is required to opt
+   in, because many people have no age recorded. An unknown age counts as an adult; a person known to be under 18 cannot be
+   listed. Filterable by group. Signed-in verified residents and admins only.
 4. **Skills list** (`neighbour_skills`): people with `share_occupation` and an occupation. Shows name, door, occupation, and
    a phone only if that phone is already shared in the directory. Residents and admins only.
 5. **Who opts in:** a person who has signed in opts in themselves. For a family member without a login, an adult in the

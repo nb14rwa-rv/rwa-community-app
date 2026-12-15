@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import type { Member } from '../lib/households'
 import ProfileFields from './ProfileFields'
+import { cleanAge, normalizeMobile } from '../lib/phone'
 import { saveProfile, toForm, type Profile, type ProfileForm } from '../lib/memberProfile'
 
 const REL = ['Father', 'Husband', 'Mother', 'Other']
@@ -15,6 +16,8 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
     relType: member.relative_type ?? '', relName: member.relative_name ?? '',
   })
   const [pf, setPf] = useState<ProfileForm>(toForm(profile))
+  const [phone, setPhone] = useState('')
+  const mobile = phone.trim() === '' ? null : normalizeMobile(phone)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
@@ -33,13 +36,18 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
     if (f.name.trim() === '') { setError('Enter a name.'); return }
     const age = f.age.trim() === '' ? null : Number(f.age)
     if (age !== null && (!Number.isInteger(age) || age < 0 || age > 130)) { setError('Age must be a whole number from 0 to 130.'); return }
+    if (phone.trim() !== '' && mobile === null) { setError('Enter a 10-digit mobile number.'); return }
     setBusy(true); setError(null)
     const { error: err } = await supabase.rpc('edit_household_member', {
       p_person_id: member.person_id, p_full_name: f.name, p_age: age, p_gender: f.gender || null,
       p_relative_type: f.relType || null, p_relative_name: f.relName.trim() || null,
     })
     if (err) { setBusy(false); setError(err.message); return }
-    const perr = await saveProfile(member.person_id, pf)
+    if (mobile !== null) {
+      const { error: perr2 } = await supabase.rpc('set_member_phone', { p_person_id: member.person_id, p_phone: mobile })
+      if (perr2) { setBusy(false); setError(perr2.message); return }
+    }
+    const perr = await saveProfile(member.person_id, pf, age)
     setBusy(false)
     if (perr) { setError(`Details saved, but work and blood group were not: ${perr}`); onChanged(); return }
     close(); onChanged()
@@ -58,7 +66,7 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
       <div className="row member-actions">
         <button className="secondary press" onClick={() => setMode('edit')}>Edit</button>
         <button className="secondary press" onClick={() => setMode('remove')}>Remove</button>
-        {isAdmin && !member.is_head && <button className="secondary press" disabled={busy} onClick={makeHead}>Make head</button>}
+        {isAdmin && !member.is_head && <button className="secondary press" disabled={busy} onClick={makeHead}>Mark as head of family</button>}
         {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       </div>
     )
@@ -80,7 +88,7 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
     <form className="record-form member-edit" onSubmit={save}>
       <label>Name<input value={f.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" required /></label>
       <div className="form-pair">
-        <label>Age<input inputMode="numeric" value={f.age} onChange={(e) => set('age', e.target.value)} /></label>
+        <label>Age<input inputMode="numeric" pattern="[0-9]*" maxLength={3} value={f.age} onChange={(e) => set('age', cleanAge(e.target.value))} /></label>
         <label>Gender
           <select value={f.gender} onChange={(e) => set('gender', e.target.value)}>
             <option value="">Not stated</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
@@ -93,7 +101,10 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
         </select>
       </label>
       {f.relType && <label>That relative's name<input value={f.relName} onChange={(e) => set('relName', e.target.value)} autoComplete="off" /></label>}
-      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} hasPhone={(member.phones ?? []).some((p) => p.trim() !== '')} whose={f.name.split(' ')[0] || 'this person'} />
+      <label>Mobile
+        <input inputMode="tel" maxLength={16} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={(member.phones ?? []).find((p) => p.trim() !== '') ?? 'Add a mobile number'} autoComplete="off" />
+      </label>
+      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} />
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row form-actions">
         <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save'}</button>

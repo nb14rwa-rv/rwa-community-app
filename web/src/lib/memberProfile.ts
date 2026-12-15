@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import type { Profile, ProfileForm } from './profileUtils'
+import { resolveShares, type Profile, type ProfileForm } from './profileUtils'
 export * from './profileUtils'
 
 /** Loads the occupation and blood group of everyone on a door (household and admins only). Never stored beyond the component. */
@@ -24,13 +24,14 @@ export function useMemberProfiles(houseNo: string, enabled: boolean): { byPerson
   return { byPerson, reload }
 }
 
-export async function saveProfile(personId: string, f: ProfileForm): Promise<string | null> {
+export async function saveProfile(personId: string, f: ProfileForm, age: number | null): Promise<string | null> {
+  const share = resolveShares(f, age)
   const { error } = await supabase.rpc('set_member_profile', {
     p_person_id: personId,
     p_occupation: f.occupation.trim() || null,
     p_blood_group: f.blood || null,
-    p_share_occupation: f.shareOcc,
-    p_share_blood_donor: f.blood ? f.shareDonor : false,
+    p_share_occupation: share.shareOcc,
+    p_share_blood_donor: share.shareDonor,
   })
   return error ? error.message : null
 }

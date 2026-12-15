@@ -1817,9 +1817,14 @@ select t.ok('member_profiles returns them to the household',
   (select count(*) from member_profiles('T2') where person_id = :'dd' and blood_group = 'O+') = 1);
 select t.ok('the directory shows an opted-in person with occupation, blood group and a phone, even though unconfirmed',
   (select count(*) from directory() where full_name = 'Donor Dan' and occupation = 'Cardiac Surgeon' and blood_group = 'O+' and phone = '9876543210') = 1);
-select t.denied($$select set_member_profile('$$ || :'kk' || $$', 'Student', 'A+', false, true)$$, 'P0001', 'under 18 cannot be listed as a donor', 'aged 18');
-select t.denied($$select set_member_profile('$$ || :'na' || $$', null, 'A+', false, true)$$, 'P0001', 'an unknown age cannot be listed as a donor', 'aged 18');
-select t.denied($$select set_member_profile('$$ || :'nn' || $$', null, 'A+', false, true)$$, 'P0001', 'a donor needs a phone number on file', 'phone number');
+select t.denied($$select set_member_profile('$$ || :'kk' || $$', 'Student', 'A+', false, true)$$, 'P0001', 'under 18 cannot be listed as a donor', 'under 18');
+select t.denied($$select set_member_profile('$$ || :'kk' || $$', null, 'A+', false, true)$$, 'P0001', 'a known minor still cannot be listed', 'under 18');
+select set_member_profile(:'na', null, 'A+', false, true);
+select t.ok('a person with no age recorded can be listed as a donor (unknown age counts as an adult)',
+  (select count(*) from directory() where full_name = 'No Age Anil' and blood_group = 'A+') = 1);
+select set_member_profile(:'nn', null, 'B-', false, true);
+select t.ok('a donor with no mobile number on file is still listed, without a phone',
+  (select count(*) from directory() where full_name = 'No Phone Nina' and blood_group = 'B-' and phone is null) = 1);
 select t.denied($$select set_member_profile('$$ || :'dd' || $$', 'Doctor', 'Z+', false, false)$$, 'P0001', 'a bad blood group is refused', 'blood group must be');
 select t.denied($$select set_member_profile('$$ || :'dd' || $$', null, 'O+', true, false)$$, 'P0001', 'sharing an occupation needs an occupation', 'add an occupation');
 select t.denied($$select set_member_profile('$$ || :'dd' || $$', '$$ || repeat('x', 61) || $$', null)$$, 'P0001', 'an occupation over 60 characters is refused', 'too long');
@@ -1905,5 +1910,35 @@ select t.ok('changing the head is audited with the old and new person',
   (select count(*) from audit_log where action = 'household_head_set' and target_id = 'T2'
      and detail->>'new_person' = :'dd' and detail ? 'old_person') >= 1);
 select t.ok('set_household_head is not executable by anon', not has_function_privilege('anon', 'set_household_head(text,uuid)', 'execute'));
+-- ------------------------------------------------------------------ set_member_phone
+\echo == set_member_phone
+reset role;
+set role anon;
+select t.denied($$select set_member_phone(gen_random_uuid(), '9876500000')$$, '42501', 'anon cannot execute set_member_phone');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select add_household_member('T2', 'Phone Pia', 33, 'F') as pp1 \gset
+select set_member_phone(:'pp1', '+91 98765-00001');
+select t.ok('a resident sets a housemate''s mobile: stored as digits, shared with the household',
+  (select count(*) from member_profiles('T2') where person_id = :'pp1') = 1
+  and (select phones from household_detail('T2') where person_id = :'pp1') = array['919876500001']);
+select set_member_phone(:'pp1', '9876500002');
+select t.ok('setting it again replaces the number instead of adding a second',
+  (select phones from household_detail('T2') where person_id = :'pp1') = array['9876500002']);
+select t.denied($$select set_member_phone('$$ || :'pp1' || $$', '12345')$$, 'P0001', 'a short number is refused', 'looks wrong');
+select set_member_phone(:'pp1', '');
+select t.ok('an empty number removes the household mobile', (select cardinality(phones) from household_detail('T2') where person_id = :'pp1') = 0);
+select t.denied($$select set_member_phone('$$ || :'hl' || $$', '9876500003')$$, 'P0001', 'a housemate cannot change a signed-in person''s number', 'signed in');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.denied($$select set_member_phone('$$ || :'pp1' || $$', '9876500004')$$, 'P0001', 'another household cannot set it', 'own door');
+set request.jwt.claim.sub = :A1;
+select set_member_phone(:'hl', '9876500005');
+select t.ok('an admin can set the number of a person who has signed in',
+  (select count(*) from person_phones where person_id = :'hl' and number = '9876500005') = 1);
+select t.ok('the audit row keeps only the last four digits',
+  (select count(*) from audit_log where action = 'member_phone_set' and target_id = :'hl' and detail->>'last4' = '0005'
+     and detail::text not like '%9876500005%') = 1);
+select t.ok('set_member_phone is not executable by anon', not has_function_privilege('anon', 'set_member_phone(uuid,text)', 'execute'));
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

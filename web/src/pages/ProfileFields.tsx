@@ -1,34 +1,42 @@
-import { BLOOD_GROUPS, type ProfileForm } from '../lib/profileUtils'
+import { BLOOD_GROUPS, donorBlocker, resolveShares, type ProfileForm } from '../lib/profileUtils'
 
-/** Occupation, blood group and the two opt-ins. Everything is optional; sharing is off until someone switches it on. */
-export default function ProfileFields({ value, onChange, age, hasPhone, whose = 'this person' }: {
-  value: ProfileForm; onChange: (v: ProfileForm) => void; age: number | null; hasPhone: boolean; whose?: string
+/**
+ * Occupation and blood group, each with its own sharing box directly underneath. Everything is optional. A box ticks
+ * itself when its value is filled in (a person known to be under 18 is never listed as a donor); the person
+ * can untick it, and then their choice stands.
+ */
+export default function ProfileFields({ value, onChange, age }: {
+  value: ProfileForm; onChange: (v: ProfileForm) => void; age: number | null
 }) {
-  const set = <K extends keyof ProfileForm>(k: K, v: ProfileForm[K]) => onChange({ ...value, [k]: v })
-  const adult = age !== null && age >= 18
-  const donorBlock = !value.blood ? 'Choose a blood group first.' : !adult ? 'Only people aged 18 or over can be listed. Add their age first.' : !hasPhone ? 'Add a mobile number first, so people can reach them.' : null
+  const share = resolveShares(value, age)
+  const blocker = donorBlocker(value, age)
   return (
     <fieldset className="profile-fields">
       <legend>Work and blood group <span className="muted">(optional)</span></legend>
+
       <label>Occupation
-        <input value={value.occupation} maxLength={60} onChange={(e) => set('occupation', e.target.value)} autoComplete="off" placeholder="For example Doctor, Lawyer, Electrician" />
+        <input value={value.occupation} maxLength={60} onChange={(e) => onChange({ ...value, occupation: e.target.value })} autoComplete="off" placeholder="For example Doctor, Lawyer, Electrician" />
       </label>
+      <label className="check-row">
+        <input type="checkbox" checked={share.shareOcc} disabled={value.occupation.trim() === ''}
+          onChange={(e) => onChange({ ...value, shareOcc: e.target.checked, occTouched: true })} />
+        <span>Show their occupation in the resident Directory, so neighbours can find help</span>
+      </label>
+
       <label>Blood group
-        <select value={value.blood} onChange={(e) => onChange({ ...value, blood: e.target.value, shareDonor: e.target.value ? value.shareDonor : false })}>
+        <select value={value.blood} onChange={(e) => onChange({ ...value, blood: e.target.value })}>
           <option value="">Not stated</option>
           {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
       </label>
       <label className="check-row">
-        <input type="checkbox" checked={value.shareOcc} disabled={value.occupation.trim() === ''} onChange={(e) => set('shareOcc', e.target.checked)} />
-        <span>List {whose}&apos;s occupation in the resident Directory, so neighbours can find help.</span>
+        <input type="checkbox" checked={share.shareDonor} disabled={blocker !== null}
+          onChange={(e) => onChange({ ...value, shareDonor: e.target.checked, donorTouched: true })} />
+        <span>List them as an emergency blood donor in the resident Directory, with their mobile number</span>
       </label>
-      <label className="check-row">
-        <input type="checkbox" checked={value.shareDonor && donorBlock === null} disabled={donorBlock !== null} onChange={(e) => set('shareDonor', e.target.checked)} />
-        <span>List {whose} as an emergency blood donor in the resident Directory, with a mobile number.</span>
-      </label>
-      {donorBlock && <p className="muted profile-hint">{donorBlock}</p>}
-      <p className="muted profile-hint">Only signed-in residents and the committee see the Directory. Switch these off any time and the entry disappears at once.</p>
+      {blocker && value.blood !== '' && <p className="profile-note" role="status">{blocker}</p>}
+
+      <p className="muted profile-hint">Only signed-in residents and the committee see the Directory. Untick a box any time and the entry disappears at once.</p>
     </fieldset>
   )
 }
