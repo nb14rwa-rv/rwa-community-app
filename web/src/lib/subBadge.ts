@@ -13,3 +13,9 @@ const BADGES: Record<Card['sub_status'], SubBadge> = {
 export function subBadge(status: Card['sub_status']): SubBadge {
   return BADGES[status] ?? BADGES.none
 }
+
+/** Accessible name for the door tile: the door, plus the subscription status when there is one to report. */
+export function doorLabel(houseNo: string, status: Card['sub_status']): string {
+  const b = subBadge(status)
+  return b.tone === 'none' ? `Door ${houseNo}` : `Door ${houseNo}, ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}`
+}

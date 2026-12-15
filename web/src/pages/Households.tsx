@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useHouseholds } from '../lib/useHouseholds'
-import { subBadge } from '../lib/subBadge'
+import { doorLabel, subBadge } from '../lib/subBadge'
 import { filterByRoad, roadOptions, roadsLine, searchCards } from '../lib/households'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
@@ -112,7 +112,7 @@ export default function Households() {
                   style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
                   to={`/door?no=${encodeURIComponent(c.house_no)}`}
                 >
-                  <span className="door-tile" aria-label={`Door ${c.house_no}`}>
+                  <span className="door-tile" aria-label={doorLabel(c.house_no, c.sub_status)}>
                     <strong className="house-no" data-long={c.house_no.length > 5 ? '' : undefined}>{c.house_no}</strong>
                     <span className={`sub-badge sub-${badge.tone}`} title={badge.label}>
                       {badge.icon && <Icon name={badge.icon} size={14} />}

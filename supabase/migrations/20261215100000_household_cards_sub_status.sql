@@ -1,9 +1,13 @@
 -- household_cards() gains sub_status: 'paid' | 'unpaid' | 'none' for the current financial year's subscription.
 -- No amounts leave this function. Spec: docs/superpowers/specs/2026-12-15-subscription-badges-design.md
---   * Only subscription charges for current_fy() of people with an active rwa_membership at that door count.
+--   * Only subscription charges for current_fy() count, for people with an active rwa_membership at that door or
+--     none yet (a new member is only given a membership row once they pay); an ended membership is ignored.
 --   * paid = every such charge is covered by its payments (reversals are negative rows, so they un-pay);
 --     unpaid = any is not; none = the door has no such charge.
 -- Everything else is unchanged from 20261211120417_home_page_functions.sql.
+
+create index if not exists payments_charge_id_idx on payments (charge_id);
+create index if not exists fee_charges_house_no_idx on fee_charges (house_no);
 
 drop function if exists household_cards();
 
@@ -38,8 +42,10 @@ language sql stable security definer set search_path = public as $$
        from (select coalesce((select sum(pay.amount) from payments pay where pay.charge_id = fc.id), 0) >= fc.amount as paid
                from fee_charges fc
               where fc.house_no = h.house_no and fc.fee_type = 'subscription' and fc.year = current_fy()
-                and exists (select 1 from rwa_memberships m
-                             where m.person_id = fc.person_id and m.house_no = h.house_no and m.ended_on is null)) c)
+                and (exists (select 1 from rwa_memberships m
+                              where m.person_id = fc.person_id and m.house_no = h.house_no and m.ended_on is null)
+                     or not exists (select 1 from rwa_memberships m
+                                     where m.person_id = fc.person_id and m.house_no = h.house_no))) c)
   from houses h cross join v
   where is_verified_resident() or v.adm
   order by h.house_no;

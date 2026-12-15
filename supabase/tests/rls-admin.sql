@@ -773,11 +773,12 @@ insert into person_phones (person_id, number, show_in_directory, share_with_hous
   (:'hp3', '9777777777', false, false);
 
 -- Subscription badge fixtures (current financial year). HP1 mixed pair, HP2 paid, HP3 partial, HP5 nobody, HP6 past-year charge only,
--- HP7 paid then reversed, HP8 ended member.
-insert into houses (house_no, plot_no) values ('HP6', 9106), ('HP7', 9107), ('HP8', 9108);
+-- HP7 paid then reversed, HP8 ended member, HP9 new member with a charge but no membership row yet.
+insert into houses (house_no, plot_no) values ('HP6', 9106), ('HP7', 9107), ('HP8', 9108), ('HP9', 9109);
 insert into people (house_no, full_name, confirmed, seed_id) values
-  ('HP6', 'Past Pia', true, 'HP-8'), ('HP7', 'Rev Rita', true, 'HP-9'), ('HP8', 'End Enid', true, 'HP-10');
+  ('HP6', 'Past Pia', true, 'HP-8'), ('HP7', 'Rev Rita', true, 'HP-9'), ('HP8', 'End Enid', true, 'HP-10'), ('HP9', 'New Nia', true, 'HP-11');
 select id as hp10 from people where seed_id = 'HP-10' \gset
+select id as hp11 from people where seed_id = 'HP-11' \gset
 select id as hp8 from people where seed_id = 'HP-8' \gset
 select id as hp9 from people where seed_id = 'HP-9' \gset
 insert into rwa_memberships (person_id, house_no, type, registered_on, ended_on) values
@@ -789,7 +790,7 @@ insert into fee_charges (person_id, house_no, fee_type, year, amount) values
   (:'hp1', 'HP1', 'subscription', current_fy(), 1000), (:'hp4', 'HP1', 'subscription', current_fy(), 1000),
   (:'hp5', 'HP2', 'subscription', current_fy(), 1000), (:'hp6', 'HP3', 'subscription', current_fy(), 1000),
   (:'hp10', 'HP8', 'subscription', current_fy(), 1000),
-  (:'hp8', 'HP6', 'subscription', current_fy() - 1, 1000), (:'hp9', 'HP7', 'subscription', current_fy(), 1000);
+  (:'hp11', 'HP9', 'subscription', current_fy(), 1000), (:'hp8', 'HP6', 'subscription', current_fy() - 1, 1000), (:'hp9', 'HP7', 'subscription', current_fy(), 1000);
 insert into payments (charge_id, amount, method, paid_on, batch_id)
   select id, 1000, 'legacy_receipt', current_date, gen_random_uuid() from fee_charges
    where person_id in (:'hp1', :'hp5', :'hp9') and fee_type = 'subscription';
@@ -843,6 +844,8 @@ select t.ok('sub_status: a part payment is unpaid',
   (select sub_status from household_cards() where house_no = 'HP3') = 'unpaid');
 select t.ok('sub_status: an ended membership is ignored (none)',
   (select sub_status from household_cards() where house_no = 'HP8') = 'none');
+select t.ok('sub_status: a new member who has not paid yet (no membership row) is unpaid',
+  (select sub_status from household_cards() where house_no = 'HP9') = 'unpaid');
 select t.ok('sub_status: a door with no charge is none',
   (select sub_status from household_cards() where house_no = 'HP5') = 'none');
 select t.ok('sub_status: a past-year charge only is none',
