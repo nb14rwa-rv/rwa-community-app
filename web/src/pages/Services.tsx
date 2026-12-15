@@ -44,7 +44,8 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
   }
 
   const groups = useMemo(() => groupByCategory(rows ?? [], categories), [rows, categories])
-  const visible = searching ? groups.filter((g) => g.items.length > 0) : groups
+  const visible = groups.filter((g) => g.items.length > 0)
+  const empty = searching ? [] : groups.filter((g) => g.items.length === 0)
   const closeSheet = useCallback(() => setSheet(null), [])
 
   function jump(category: string) {
@@ -79,6 +80,15 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
           showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
           onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
       ))}
+      {rows && categoriesLoaded && !categoriesError && empty.length > 0 && (
+        <section className="biz-empty" aria-labelledby="biz-empty-h">
+          <h3 id="biz-empty-h">Nobody listed yet</h3>
+          <p className="muted">Tap a category to add the first business.</p>
+          <div className="row">
+            {empty.map((g) => <button key={g.category} className="secondary press" onClick={() => setSheet({ kind: 'add', category: g.category })}>{g.label}</button>)}
+          </div>
+        </section>
+      )}
 
       <BottomSheet open={sheet?.kind === 'add'} title="Add a business" onClose={closeSheet}>
         {sheet?.kind === 'add' && (

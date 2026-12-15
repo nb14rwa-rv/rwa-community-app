@@ -41,19 +41,19 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
 
 export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; houses?: string[] }) {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'services' ? 'services' : 'people'
+  const tab = params.get('tab') === 'people' ? 'people' : 'services'
   const selectTab = (t: 'people' | 'services') => {
     const next = new URLSearchParams(params)
-    if (t === 'services') next.set('tab', 'services'); else next.delete('tab')
+    if (t === 'people') next.set('tab', 'people'); else next.delete('tab')
     setParams(next, { replace: true })
   }
   return (
     <section>
       <h2>Directory</h2>
-      <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'services' ? 1 : 0 } as CSSProperties}>
+      <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'people' ? 1 : 0 } as CSSProperties}>
         <span className="seg-indicator" aria-hidden="true" />
-        <button role="tab" className="seg-tab" id="tab-people" aria-selected={tab === 'people'} aria-controls="panel-dir" onClick={() => selectTab('people')}>People</button>
         <button role="tab" className="seg-tab" id="tab-services" aria-selected={tab === 'services'} aria-controls="panel-dir" onClick={() => selectTab('services')}>Services</button>
+        <button role="tab" className="seg-tab" id="tab-people" aria-selected={tab === 'people'} aria-controls="panel-dir" onClick={() => selectTab('people')}>People</button>
       </div>
       <div role="tabpanel" id="panel-dir" aria-labelledby={`tab-${tab}`}>
         {tab === 'services' ? <Services isAdmin={isAdmin} defaultDoor={houses[0] ?? ''} /> : <PeopleDirectory isAdmin={isAdmin} />}
