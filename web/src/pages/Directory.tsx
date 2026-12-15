@@ -162,7 +162,7 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
                   {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
                   {r.phone && (
                     <span className="dir-phone">
-                      <a className="dir-act" href={telHref(r.phone)} aria-label={`Call ${r.full_name}`}><Icon name="phone" size={16} />{r.phone}</a>
+                      <a className="dir-act" href={telHref(r.phone)} aria-label={`Call ${r.full_name}, ${r.phone}`}><Icon name="phone" size={16} />{r.phone}</a>
                       {whatsappChatUrl(r.phone) && (
                         <a className="dir-act" href={whatsappChatUrl(r.phone)!} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${r.full_name}`}><Icon name="message-circle" size={16} />WhatsApp</a>
                       )}
