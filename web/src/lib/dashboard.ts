@@ -46,6 +46,8 @@ export type OverdueDoor = {
   house_no: string
   owed_years: number[]
   total_doors: number
+  head_name: string | null
+  owed_rupees: number
 }
 
 /** Financial-year range the overdue ranking covers. The UI labels and the RPC call both use these. */

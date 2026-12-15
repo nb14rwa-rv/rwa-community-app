@@ -474,6 +474,14 @@ select t.ok('known ledger, nothing paid: billed 1000, collected 0, outstanding 5
   and (select outstanding_doors from dashboard_headline()) = 1
   and (select days_stale from dashboard_headline()) is null);
 reset role;
+insert into house_heads (house_no, person_id, source, confirmed) values (:'k_house', :'k_person', 'committee', true)
+  on conflict (house_no) do update set person_id = excluded.person_id;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('overdue doors: known ledger gives owed_rupees 500 for 2022 and the head''s name',
+  (select owed_rupees from dashboard_overdue_doors() where house_no = :'k_house') = 500
+  and (select head_name from dashboard_overdue_doors() where house_no = :'k_house') = (select full_name from people where id = :'k_person'));
+reset role;
 insert into payments (charge_id, amount, method, paid_on, batch_id)
   values ('00000000-0000-0000-0000-00000000e0ff', 400, 'legacy_receipt', current_date, gen_random_uuid());
 set role authenticated;

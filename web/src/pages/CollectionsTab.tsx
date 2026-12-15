@@ -183,6 +183,12 @@ export default function CollectionsTab({ collections, overdue, recordedUntil, da
                       </Link>
                       <span>{d.owed_years.map((y) => fyLabel(y)).join(', ')}</span>
                     </div>
+                    {typeof d.owed_rupees === 'number' && (
+                      <p className="overdue-meta">
+                        <span>{d.head_name ?? 'Head not set'}</span>
+                        <strong>{formatRupees(d.owed_rupees)} unpaid</strong>
+                      </p>
+                    )}
                     <SendReminder door={d.house_no} text={reminderForDoor(d.house_no, d.owed_years)} label="Send reminder" lastSentAt={lastFor(d.house_no)} onSent={onSent} />
                   </li>
                 ))}
