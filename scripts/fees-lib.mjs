@@ -84,10 +84,11 @@ export function buildImportSql(items) {
  * AMO is stored as an AM membership whose subscription is paid as an owner.
  * links: Map(house_no -> person_id) picked by a person for rows the name match could not link. When the picked
  * person's name is not the register name (the plot changed hands), the register's payment history is not theirs:
- * they get the current year's charge only, with no receipt.
+ * they get the current year's charge only, with no receipt. sameDoors: doors where the picked person is the register
+ * person despite a different spelling, so the history is kept.
  */
-export function planTypeFix({ register, choices, people, links = new Map() }) {
-  const memberships = [], items = [], unmatched = [];
+export function planTypeFix({ register, choices, people, links = new Map(), sameDoors = new Set() }) {
+  const memberships = [], items = [], unmatched = [], newOwners = [];
   const used = new Set();
   for (const row of register) {
     const type = choices.get(String(row.house_no).trim());
@@ -100,12 +101,13 @@ export function planTypeFix({ register, choices, people, links = new Map() }) {
     const picked = linked ? people.find((p) => p.person_id === linked) : null;
     // A joint register name ("A / B", "A & B") is the same household when any one of its names is the picked person.
     const regNames = [row.name, ...String(row.name).split(/[/&]|\band\b/i).map((x) => x.trim()).filter(Boolean)];
-    const newOwner = Boolean(linked) && !(picked && regNames.some((n) => sameName(n, picked.full_name)));
+    const newOwner = Boolean(linked) && !sameDoors.has(String(row.house_no).trim()) && !(picked && regNames.some((n) => sameName(n, picked.full_name)));
     if (m.status !== 'matched' || used.has(m.person_id)) {
       unmatched.push({ house_no: row.house_no, name: row.name, reason: m.status === 'matched' ? 'duplicate_person' : m.status === 'none' ? 'no_person_match' : 'ambiguous' });
       continue;
     }
     used.add(m.person_id);
+    if (newOwner) newOwners.push(String(row.house_no).trim());
     memberships.push({ person_id: m.person_id, house_no: row.house_no, type: type === 'LM' ? 'LM' : 'AM' });
     for (const year of newOwner ? plan.years.filter((y) => y === CHARGE_YEARS[CHARGE_YEARS.length - 1]) : plan.years) {
       const c = newOwner ? { kind: 'blank' } : parseCell(cells[year]);
@@ -113,7 +115,7 @@ export function planTypeFix({ register, choices, people, links = new Map() }) {
       items.push({ person_id: m.person_id, house_no: row.house_no, payerKind: plan.payerKind, year, receipt: c.kind === 'receipt' ? { no: c.no, date: c.date } : null });
     }
   }
-  return { memberships, items, unmatched };
+  return { memberships, items, unmatched, newOwners };
 }
 
 /** A repeatable UUID for a person who is not in the database yet, so re-running the build never makes a second person. */

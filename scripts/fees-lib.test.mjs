@@ -328,3 +328,17 @@ test('stablePersonId: same door and name always give the same valid UUID; differ
   assert.equal(a, stablePersonId('24', 'Dr Srinivas M R'));
   assert.notEqual(a, stablePersonId('89', 'Dr Srinivas M R'));
 });
+
+test('planTypeFix: sameDoors keeps the history when the spelling differs, and newOwners lists the others', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111', P2 = '22222222-2222-4222-8222-222222222222';
+  const reg = (house_no, name) => ({ house_no, name, m_type: '', status: '', y2017: '', y2018: '', y2019: '', y2020: '', y2021: '9/010121', y2022: '', y2023: '', y2024: '', y2025: '', y2026: '' });
+  const r = planTypeFix({
+    register: [reg('1', 'Radha Krishna'), reg('2', 'Old Owner')],
+    choices: new Map([['1', 'AM'], ['2', 'AM']]),
+    people: [{ house_no: '1', person_id: P1, full_name: 'Zzz Different' }, { house_no: '2', person_id: P2, full_name: 'Neha New' }],
+    links: new Map([['1', P1], ['2', P2]]),
+    sameDoors: new Set(['1']),
+  });
+  assert.equal(r.items.filter((i) => i.person_id === P1).length, 6);
+  assert.deepEqual(r.newOwners, ['2']);
+});
