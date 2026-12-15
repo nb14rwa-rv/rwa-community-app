@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
-import { CATEGORIES, validateListing, type Listing, type ListingForm as Form } from '../lib/services'
+import { NEW_CATEGORY, categoryLabel, validateListing, type Category, type Listing, type ListingForm as Form } from '../lib/services'
 
 /**
  * Create or edit one business listing. personId null = the signed-in resident's own (or, for an admin, a shop with no
  * person). Residents' saves wait for committee approval; admins' go live at once.
  */
-export default function ListingForm({ personId, listing, isAdmin, defaultCategory = '', defaultDoor = '', onSaved, onCancel }: {
-  personId: string | null; listing?: Listing; isAdmin: boolean; defaultCategory?: string; defaultDoor?: string
+export default function ListingForm({ personId, listing, isAdmin, categories, defaultCategory = '', defaultDoor = '', onSaved, onCancel }: {
+  personId: string | null; listing?: Listing; isAdmin: boolean; categories: Category[]; defaultCategory?: string; defaultDoor?: string
   onSaved: (message: string) => void; onCancel: () => void
 }) {
   const [f, setF] = useState<Form>({
     category: listing?.category ?? defaultCategory,
+    new_category: '',
     business_name: listing?.business_name ?? '',
     description: listing?.description ?? '',
     address: listing?.address ?? '',
@@ -32,7 +33,8 @@ export default function ListingForm({ personId, listing, isAdmin, defaultCategor
     const { error: err } = await supabase.rpc('save_listing', {
       p_id: listing?.id ?? null,
       p_person_id: personId,
-      p_category: f.category,
+      p_category: f.category === NEW_CATEGORY ? 'other' : f.category,
+      p_new_category: f.category === NEW_CATEGORY ? f.new_category.trim() : null,
       p_business_name: f.business_name.trim(),
       p_description: f.description.trim() || null,
       p_address: f.address.trim() || null,
@@ -51,9 +53,19 @@ export default function ListingForm({ personId, listing, isAdmin, defaultCategor
       <label>Category
         <select value={f.category} onChange={(e) => set('category', e.target.value)}>
           <option value="">Choose…</option>
-          {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          {categories.map((c) => <option key={c.slug} value={c.slug}>{c.label}{c.status === 'pending' ? ' (waiting for approval)' : ''}</option>)}
+          {f.category && f.category !== NEW_CATEGORY && !categories.some((c) => c.slug === f.category) && (
+            <option value={f.category}>{categoryLabel(f.category, categories)}</option>
+          )}
+          <option value={NEW_CATEGORY}>{isAdmin ? 'Add a new category…' : 'Suggest a new category…'}</option>
         </select>
       </label>
+      {f.category === NEW_CATEGORY && (
+        <label>New category name
+          <input value={f.new_category} maxLength={40} onChange={(e) => set('new_category', e.target.value)} />
+          {!isAdmin && <span className="muted">The committee approves new categories along with your listing.</span>}
+        </label>
+      )}
       <label>Business name
         <input value={f.business_name} maxLength={80} onChange={(e) => set('business_name', e.target.value)} />
       </label>

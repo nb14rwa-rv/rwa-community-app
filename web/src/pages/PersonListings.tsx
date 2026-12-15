@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import ListingForm from './ListingForm'
 import { categoryLabel, displayPhone, type Listing } from '../lib/services'
+import { useCategories } from '../lib/useCategories'
 
 const MAX = 3
 
@@ -12,6 +13,7 @@ export default function PersonListings({ personId: given, isAdmin = false, defau
   const [rows, setRows] = useState<Listing[] | null>(null)
   const [editing, setEditing] = useState<Listing | 'new' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { categories, reload: reloadCategories } = useCategories()
 
   const load = useCallback(async () => {
     let id = given
@@ -45,7 +47,7 @@ export default function PersonListings({ personId: given, isAdmin = false, defau
       {rows.map((l) => (
         <div key={l.id} className="listing-mini">
           <div>
-            <strong>{l.business_name}</strong> <span className="tag">{categoryLabel(l.category)}</span>
+            <strong>{l.business_name}</strong> <span className="tag">{categoryLabel(l.category, categories)}</span>
             {l.hidden && <span className="tag">Hidden by committee</span>}
             {l.status !== 'approved' && <span className="tag">{l.status === 'pending' ? 'Waiting for approval' : 'Not approved'}</span>}
             <div className="muted">{displayPhone(l.contact_phone)}</div>
@@ -59,10 +61,11 @@ export default function PersonListings({ personId: given, isAdmin = false, defau
       {editing ? (
         <ListingForm
           personId={personId}
+          categories={categories}
           isAdmin={isAdmin}
           defaultDoor={defaultDoor}
           listing={editing === 'new' ? undefined : editing}
-          onSaved={() => { setEditing(null); load() }}
+          onSaved={() => { setEditing(null); load(); reloadCategories() }}
           onCancel={() => setEditing(null)}
         />
       ) : rows.filter((r) => r.status !== 'rejected').length < MAX ? (
