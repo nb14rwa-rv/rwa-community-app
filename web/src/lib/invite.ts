@@ -77,3 +77,13 @@ export function validateInviteRequest(o: { door: string; mobile: string }): stri
   if (m && !/^(91)?\d{10}$/.test(m)) return 'Enter a 10-digit mobile number, or leave it empty.'
   return null
 }
+
+/** First message when a signed-in resident taps the WhatsApp button. Empty when nothing is known about them. */
+export function chatPrefill(o: { name?: string | null; door?: string | null; mobile?: string | null }): string {
+  const clean = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim()
+  const lines: string[] = []
+  if (clean(o.name)) lines.push(`Name: ${clean(o.name)}`)
+  if (clean(o.door)) lines.push(`Door number: ${clean(o.door)}`)
+  if (clean(o.mobile)) lines.push(`Mobile: ${clean(o.mobile)}`)
+  return lines.length ? ['Hi, this is from the NB 14th Block RWA app.', ...lines].join('\n') : ''
+}
