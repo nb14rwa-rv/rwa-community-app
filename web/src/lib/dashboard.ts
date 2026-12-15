@@ -16,6 +16,29 @@ export type YearCollection = {
   year: number
   charged: number
   paid: number
+  billed_rupees: number
+  collected_rupees: number
+}
+
+/** Mirrors the columns of dashboard_headline(). */
+export type Headline = {
+  fy_year: number
+  fy_billed: number
+  fy_collected: number
+  outstanding_rupees: number
+  outstanding_doors: number
+  last_payment_on: string | null
+  days_stale: number | null
+  doors_nonvacant: number
+  doors_with_member: number
+  people_total: number
+  people_signed_in: number
+  signups_7d: number
+  doors_with_head: number
+  pending_listings: number
+  pending_claims: number
+  stale_invites: number
+  needs_you: number
 }
 
 /** Mirrors the columns of dashboard_overdue_doors(). */
@@ -89,4 +112,71 @@ export function reminderForDoor(door: string, years: number[]): string {
     '',
     'If you have already paid, please let us know the date so we can check. Thank you.',
   ].join('\n')
+}
+
+/** Payments older than this many days count as "not entered", not as "not paid". */
+export const STALE_AFTER_DAYS = 30
+
+/** A null age means no payment was ever recorded, which is also stale. */
+export function isStale(daysStale: number | null): boolean {
+  return daysStale === null || daysStale > STALE_AFTER_DAYS
+}
+
+/** "Rs 4,68,000" with Indian digit grouping. Non-finite input shows as "Rs 0". */
+export function formatRupees(n: number): string {
+  if (!Number.isFinite(n)) return 'Rs 0'
+  return `Rs ${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.trunc(n))}`
+}
+
+export type TileTone = 'good' | 'warn' | 'bad' | 'neutral'
+export type HeadlineTile = { key: string; label: string; value: string; caption: string; tone: TileTone }
+
+/** The six headline tiles, collections first. All wording and the staleness rule live here so they are tested. */
+export function headlineTiles(h: Headline): HeadlineTile[] {
+  const stale = isStale(h.days_stale)
+  const collected: HeadlineTile = (() => {
+    const label = 'Collected this year'
+    if (h.last_payment_on === null) {
+      return { key: 'collected', label, value: 'No payments entered', caption: 'Nothing recorded yet', tone: 'warn' }
+    }
+    if (stale) {
+      return {
+        key: 'collected', label, tone: 'warn',
+        value: `Not entered since ${formatDate(h.last_payment_on)}`,
+        caption: `Payments recorded up to ${formatDate(h.last_payment_on)}`,
+      }
+    }
+    if (h.fy_billed <= 0) return { key: 'collected', label, value: 'No charges yet', caption: `${fyLabel(h.fy_year)} has no charges`, tone: 'neutral' }
+    return {
+      key: 'collected', label, tone: 'neutral',
+      value: `${percent(h.fy_collected, h.fy_billed)}%`,
+      caption: `${formatRupees(h.fy_collected)} of ${formatRupees(h.fy_billed)} billed for ${fyLabel(h.fy_year)}`,
+    }
+  })()
+  return [
+    collected,
+    {
+      key: 'outstanding', label: 'Outstanding', value: formatRupees(h.outstanding_rupees),
+      caption: `${h.outstanding_doors} ${h.outstanding_doors === 1 ? 'door' : 'doors'}, ${fyLabel(OVERDUE_FROM)} to ${fyLabel(h.fy_year - 1)}`
+        + (stale ? (h.last_payment_on === null ? ', as entered so far (no payments entered yet)' : `, as entered up to ${formatDate(h.last_payment_on)}`) : ''),
+      tone: stale ? 'warn' : h.outstanding_rupees > 0 ? 'bad' : 'good',
+    },
+    {
+      key: 'members', label: 'Doors with a member on file', value: `${h.doors_with_member} / ${h.doors_nonvacant}`,
+      caption: `${percent(h.doors_with_member, h.doors_nonvacant)}% of non-vacant doors have a member on file`, tone: 'neutral',
+    },
+    {
+      key: 'signedin', label: 'Signed in', value: `${h.people_signed_in} / ${h.people_total}`,
+      caption: `${h.signups_7d} new sign-ups this week`, tone: 'neutral',
+    },
+    {
+      key: 'heads', label: 'Doors with a confirmed head', value: `${h.doors_with_head} / ${h.doors_nonvacant}`,
+      caption: 'doors with a confirmed head of family', tone: 'neutral',
+    },
+    {
+      key: 'needs', label: 'Needs you', value: String(h.needs_you),
+      caption: `${h.pending_listings} listings, ${h.pending_claims} claims, ${h.stale_invites} expired invites`,
+      tone: h.needs_you > 0 ? 'warn' : 'good',
+    },
+  ]
 }

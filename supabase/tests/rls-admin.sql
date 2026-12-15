@@ -369,14 +369,133 @@ select t.ok('dashboard_overdue_doors total_doors equals the row count under the 
 select t.ok('dashboard_overdue_doors(1) returns one row, total_doors unchanged',
   (select count(*) from dashboard_overdue_doors(1)) = 1
   and (select total_doors from dashboard_overdue_doors(1)) = (select count(*) from dashboard_overdue_doors()));
+
+-- ------------------------------------------------------------------ 5c. dashboard headline + rupee columns
+\echo == 5c. dashboard headline
+set request.jwt.claim.sub = :A1;
+select t.ok('dashboard_headline: one row, vacant + non-vacant doors = all doors',
+  (select count(*) from dashboard_headline()) = 1
+  and (select doors_nonvacant from dashboard_headline()) + (select count(*) from houses where status = 'vacant') = (select count(*) from houses));
+select t.ok('dashboard_headline: fy_year is current_fy()', (select fy_year from dashboard_headline()) = current_fy());
+select t.ok('dashboard_headline: FY billed/collected match the tables (active members, subscription)',
+  (select fy_billed from dashboard_headline())
+    = (select coalesce(sum(fc.amount), 0) from fee_charges fc where fc.fee_type = 'subscription' and fc.year = current_fy()
+         and exists (select 1 from rwa_memberships m where m.person_id = fc.person_id and m.house_no = fc.house_no and m.ended_on is null))
+  and (select fy_collected from dashboard_headline())
+    = (select coalesce(sum((select coalesce(sum(pay.amount), 0) from payments pay where pay.charge_id = fc.id)), 0)
+         from fee_charges fc where fc.fee_type = 'subscription' and fc.year = current_fy()
+         and exists (select 1 from rwa_memberships m where m.person_id = fc.person_id and m.house_no = fc.house_no and m.ended_on is null)));
+select t.ok('dashboard_collections rupee columns match the tables',
+  (select coalesce(sum(billed_rupees), 0) from dashboard_collections())
+    = (select coalesce(sum(fc.amount), 0) from fee_charges fc where fc.fee_type = 'subscription'
+         and exists (select 1 from rwa_memberships m where m.person_id = fc.person_id and m.house_no = fc.house_no and m.ended_on is null))
+  and (select coalesce(sum(collected_rupees), 0) from dashboard_collections())
+    = (select coalesce(sum((select coalesce(sum(pay.amount), 0) from payments pay where pay.charge_id = fc.id)), 0)
+         from fee_charges fc where fc.fee_type = 'subscription'
+         and exists (select 1 from rwa_memberships m where m.person_id = fc.person_id and m.house_no = fc.house_no and m.ended_on is null)));
+select t.ok('dashboard_headline: days_stale is null exactly when no payment exists',
+  (select (days_stale is null) = (last_payment_on is null) and (last_payment_on is null) = not exists (select 1 from payments) from dashboard_headline()));
+
+select outstanding_rupees as out0, outstanding_doors as outd0 from dashboard_headline() \gset
+select collected_rupees as col22_0 from dashboard_collections() where year = 2022 \gset
+select needs_you as need0 from dashboard_headline() \gset
+select id as od_charge from fee_charges where house_no = :'od_house' and year = 2022 and fee_type = 'subscription' limit 1 \gset
+
+reset role;
+insert into payments (id, charge_id, amount, method, paid_on, batch_id)
+  values ('00000000-0000-0000-0000-00000000f001', :'od_charge', 100, 'legacy_receipt', current_date - 40, gen_random_uuid());
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('a payment lowers outstanding and raises collected by exactly its amount',
+  (select outstanding_rupees from dashboard_headline()) = :out0 - 100
+  and (select collected_rupees from dashboard_collections() where year = 2022) = :col22_0 + 100);
+select t.ok('days_stale counts days since the latest payment',
+  (select last_payment_on from dashboard_headline()) = (select max(paid_on) from payments)
+  and (select days_stale from dashboard_headline()) = current_date - (select max(paid_on) from payments));
+reset role;
+insert into payments (charge_id, amount, method, paid_on, batch_id, reverses_payment_id)
+  values (:'od_charge', -100, 'legacy_receipt', current_date - 40, gen_random_uuid(), '00000000-0000-0000-0000-00000000f001');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('a reversed payment nets out of outstanding and collected',
+  (select outstanding_rupees from dashboard_headline()) = :out0
+  and (select collected_rupees from dashboard_collections() where year = 2022) = :col22_0);
+
+-- an ended membership drops its charges from every rupee figure and from outstanding_doors
+reset role;
+update rwa_memberships set ended_on = current_date where house_no = :'od_house' and ended_on is null;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('a charge whose membership ended is excluded from outstanding',
+  (select outstanding_doors from dashboard_headline()) = :outd0 - 1
+  and (select outstanding_rupees from dashboard_headline()) < :out0);
+reset role;
+update rwa_memberships set ended_on = null where house_no = :'od_house' and ended_on = current_date;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+
+-- needs_you: a pending listing and an expired, unredeemed, unrevoked invite
+reset role;
+insert into business_listings (category, business_name, description, contact_phone, status)
+  values ((select slug from listing_categories order by slug limit 1), 'Pending Shop', 'Waiting for approval', '9876543210', 'pending');
+insert into person_invites (person_id, token_hash, channel, expires_at)
+  values ((select id from people where full_name = 'Seed One'), 'headline-test-hash', 'link', now() - interval '1 day');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('needs_you counts a pending listing and an expired unredeemed invite',
+  (select needs_you from dashboard_headline()) = :need0 + 2
+  and (select pending_listings from dashboard_headline()) >= 1
+  and (select stale_invites from dashboard_headline()) >= 1
+  and (select needs_you from dashboard_headline())
+      = (select pending_listings + pending_claims + stale_invites from dashboard_headline()));
+select t.ok('people counts are sane',
+  (select people_total from dashboard_headline()) = (select count(*) from people)
+  and (select people_signed_in from dashboard_headline()) = (select count(*) from people where user_id is not null)
+  and (select doors_with_member from dashboard_headline()) <= (select doors_nonvacant from dashboard_headline())
+  and (select doors_with_head from dashboard_headline()) <= (select doors_nonvacant from dashboard_headline())
+  and (select signups_7d from dashboard_headline()) >= 0);
+
+-- literal expectations on a known ledger, so the checks above cannot just mirror the implementation
+reset role;
+select person_id as k_person, house_no as k_house from rwa_memberships where ended_on is null order by house_no limit 1 \gset
+begin;
+set local session_replication_role = replica;
+delete from payments;
+delete from fee_charges;
+insert into fee_charges (id, person_id, house_no, fee_type, year, amount) values
+  ('00000000-0000-0000-0000-00000000e022', :'k_person', :'k_house', 'subscription', 2022, 500),
+  ('00000000-0000-0000-0000-00000000e0ff', :'k_person', :'k_house', 'subscription', (select current_fy()), 1000);
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('known ledger, nothing paid: billed 1000, collected 0, outstanding 500 on 1 door, days_stale null',
+  (select fy_billed from dashboard_headline()) = 1000
+  and (select fy_collected from dashboard_headline()) = 0
+  and (select outstanding_rupees from dashboard_headline()) = 500
+  and (select outstanding_doors from dashboard_headline()) = 1
+  and (select days_stale from dashboard_headline()) is null);
+reset role;
+insert into payments (charge_id, amount, method, paid_on, batch_id)
+  values ('00000000-0000-0000-0000-00000000e0ff', 400, 'legacy_receipt', current_date, gen_random_uuid());
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('known ledger, 400 paid on the current year: collected 400, outstanding unchanged at 500, days_stale 0',
+  (select fy_collected from dashboard_headline()) = 400
+  and (select outstanding_rupees from dashboard_headline()) = 500
+  and (select days_stale from dashboard_headline()) = 0);
+reset role;
+rollback;
+set role authenticated;
+
 set request.jwt.claim.sub = :A3;
 select t.ok('auditor gets no dashboard_overview rows', (select count(*) from dashboard_overview()) = 0);
 select t.ok('auditor gets no dashboard_collections rows', (select count(*) from dashboard_collections()) = 0);
 select t.ok('auditor gets no dashboard_overdue_doors rows', (select count(*) from dashboard_overdue_doors()) = 0);
+select t.ok('auditor gets no dashboard_headline rows', (select count(*) from dashboard_headline()) = 0);
 set request.jwt.claim.sub = :C1;
 select t.ok('resident gets no dashboard_overview rows', (select count(*) from dashboard_overview()) = 0);
 select t.ok('resident gets no dashboard_collections rows', (select count(*) from dashboard_collections()) = 0);
 select t.ok('resident gets no dashboard_overdue_doors rows', (select count(*) from dashboard_overdue_doors()) = 0);
+select t.ok('resident gets no dashboard_headline rows', (select count(*) from dashboard_headline()) = 0);
 
 -- ------------------------------------------------------------------ 6. audit log integrity
 \echo == 6. audit log

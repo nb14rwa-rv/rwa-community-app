@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fyLabel, formatDate } from '../lib/fees'
-import { OVERDUE_FROM, OVERDUE_TO, percent, reminderForDoor, reminderForGroup, yearsAfter } from '../lib/dashboard'
+import { OVERDUE_FROM, OVERDUE_TO, formatRupees, isStale, percent, reminderForDoor, reminderForGroup, yearsAfter } from '../lib/dashboard'
 import type { OverdueDoor, YearCollection } from '../lib/dashboard'
 import { Icon } from '../components/Icon'
 import './dashboard.css'
@@ -10,6 +10,7 @@ type Props = {
   collections: YearCollection[]
   overdue: OverdueDoor[]
   recordedUntil: string | null
+  daysStale: number | null
 }
 
 /** Copy button. If the clipboard is missing or refuses, shows the text in a read-only box instead. */
@@ -57,7 +58,9 @@ function CopyReminder({ text, label }: { text: string; label: string }) {
   )
 }
 
-export default function CollectionsTab({ collections, overdue, recordedUntil }: Props) {
+export default function CollectionsTab({ collections, overdue, recordedUntil, daysStale }: Props) {
+  const latestYear = collections.length ? Math.max(...collections.map((c) => c.year)) : null
+  const stale = isStale(daysStale)
   const until = recordedUntil ? ` after ${formatDate(recordedUntil)}` : ''
   const shown = overdue.length
   const totalDoors = overdue.length ? Math.max(...overdue.map((d) => d.total_doors)) : 0
@@ -78,8 +81,9 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
             <>
               <ul className="year-rows">
                 {collections.map((c) => {
-                  const paidPct = percent(c.paid, c.charged)
-                  const unpaidPct = c.charged > 0 ? 100 - paidPct : 0
+                  const paidPct = percent(c.collected_rupees, c.billed_rupees)
+                  const unpaidPct = c.billed_rupees > 0 ? 100 - paidPct : 0
+                  const pending = stale && c.year === latestYear
                   return (
                     <li key={c.year} className="year-row">
                       <strong>{fyLabel(c.year)}</strong>
@@ -87,7 +91,12 @@ export default function CollectionsTab({ collections, overdue, recordedUntil }: 
                         <div className="year-paid" style={{ width: `${paidPct}%` }} />
                         <div className="year-unpaid" style={{ width: `${unpaidPct}%` }} />
                       </div>
-                      <span className="year-text">{c.paid} / {c.charged} ({paidPct}%) paid</span>
+                      <span className="year-text">
+                        {pending
+                          ? `${formatRupees(c.billed_rupees)} billed, entry pending`
+                          : `${formatRupees(c.collected_rupees)} of ${formatRupees(c.billed_rupees)} (${paidPct}%)`}
+                        {' · '}{c.paid} of {c.charged} paid
+                      </span>
                     </li>
                   )
                 })}

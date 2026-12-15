@@ -2,7 +2,15 @@
 .dashboard .tile { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; min-height: 44px; }
 .dashboard .tile .tile-icon { color: var(--accent); }
 .dashboard .tile .tile-value { display: block; font-size: 1.75rem; font-weight: 700; }
-.dashboard .tile .tile-label { color: var(--muted); }
+.dashboard .tile .tile-label { color: var(--muted); display: block; }
+.dashboard .tile .tile-value-long { font-size: 1.1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.dashboard .tile .tile-caption { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; }
+.dashboard .tile.tone-warn { border-left: 4px solid var(--warn); }
+.dashboard .tile.tone-warn .tile-value { color: var(--warn); }
+.dashboard .tile.tone-good { border-left: 4px solid var(--good); }
+.dashboard .tile.tone-bad { border-left: 4px solid var(--bad); }
+.dashboard .tile.tone-bad .tile-value { color: var(--bad); }
+.dashboard .stale-note { color: var(--warn); font-weight: 600; }
 .dashboard .donut-card { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; margin: 0.75rem 0; }
 .dashboard .donut-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
 .donut-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }

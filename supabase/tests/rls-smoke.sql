@@ -130,9 +130,11 @@ do $$ begin
   assert (select count(*) from dashboard_overview()) = 0, 'c1 gets no dashboard_overview rows';
   assert (select count(*) from dashboard_collections()) = 0, 'c1 gets no dashboard_collections rows';
   assert (select count(*) from dashboard_overdue_doors()) = 0, 'c1 gets no dashboard_overdue_doors rows';
+  assert (select count(*) from dashboard_headline()) = 0, 'c1 gets no dashboard_headline rows';
   assert not has_function_privilege('anon', 'dashboard_overview()'::regprocedure, 'execute'), 'anon no dashboard_overview';
   assert not has_function_privilege('anon', 'dashboard_collections()'::regprocedure, 'execute'), 'anon no dashboard_collections';
   assert not has_function_privilege('anon', 'dashboard_overdue_doors(int,int,int)'::regprocedure, 'execute'), 'anon no dashboard_overdue_doors';
+  assert not has_function_privilege('anon', 'dashboard_headline()'::regprocedure, 'execute'), 'anon no dashboard_headline';
 end $$;
 -- outsider e1
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
