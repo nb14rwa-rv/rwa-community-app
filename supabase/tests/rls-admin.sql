@@ -1620,5 +1620,157 @@ select t.ok('anon has execute on public_door_numbers',
     where n.nspname = 'public' and p.proname = 'public_door_numbers'
       and has_function_privilege('anon', p.oid, 'execute')) = 1);
 
+-- ------------------------------------------------------------------ add_household_member
+\echo == add_household_member
+reset role;
+set role anon;
+select t.denied($$select add_household_member('T2', 'Anon Person')$$, '42501', 'anon cannot execute add_household_member');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select add_household_member('T2', '  Asha   Rao ', 12, 'F', 'Daughter', 'Seed Two', '+91 90000-00077') as hm1 \gset
+select t.ok('a resident adds a person to their own door: unconfirmed, source self, name tidied',
+  (select count(*) from people where id = :'hm1' and house_no = 'T2' and full_name = 'Asha Rao' and not confirmed and source = 'self') = 1);
+-- person_phones and audit_log are admin-readable only, so check them as an admin
+set request.jwt.claim.sub = :A1;
+select t.ok('the phone is stored as digits and shared with the household only',
+  (select count(*) from person_phones where person_id = :'hm1' and number = '919000000077' and share_with_household and not show_in_directory) = 1);
+select t.ok('the add is audited with the resident who did it',
+  (select count(*) from audit_log where action = 'household_member_added' and target_id = :'hm1' and actor = :C1) = 1);
+set request.jwt.claim.sub = :C1;
+select t.ok('the household sees the new person in household_detail',
+  (select count(*) from household_detail('T2') where full_name = 'Asha Rao' and not confirmed) = 1);
+select t.denied($$select add_household_member('T2', 'asha rao')$$, 'P0001', 'the same name on a door twice is refused', 'already has a person');
+select t.denied($$select add_household_member('T3', 'Not My Door')$$, 'P0001', 'a resident cannot add to another door', 'own door');
+select t.denied($$select add_household_member('T2', '   ')$$, 'P0001', 'a blank name is refused', 'name is required');
+select t.denied($$select add_household_member('T2', 'Old Person', 200)$$, 'P0001', 'an impossible age is refused', 'age');
+select t.denied($$select add_household_member('T2', 'Odd Gender', 30, 'X')$$, 'P0001', 'a bad gender is refused', 'gender');
+select t.denied($$select add_household_member('T2', 'Bad Phone', 30, 'M', null, null, '123')$$, 'P0001', 'a short phone is refused', 'phone');
+select t.denied($$select add_household_member('T2', 'Sneaky Member', 30, 'M', null, null, null, 'owner')$$, 'P0001', 'a resident cannot register an RWA member', 'only admins');
+select t.ok('nothing was created by the refused calls',
+  (select count(*) from people where house_no = 'T2' and full_name in ('Old Person', 'Odd Gender', 'Bad Phone', 'Sneaky Member')) = 0);
+set request.jwt.claim.sub = :E0;
+select t.denied($$select add_household_member('T2', 'Stranger')$$, 'P0001', 'a user with no door cannot add anyone', 'own door');
+set request.jwt.claim.sub = :A1;
+select add_household_member('T3', 'Tenant Kumar', 40, 'M', null, null, null, 'tenant') as hm2 \gset
+select t.ok('an admin adds to any door and registers the person as a tenant in one step',
+  (select count(*) from people where id = :'hm2' and house_no = 'T3') = 1
+  and (select count(*) from fee_charges where person_id = :'hm2' and fee_type = 'subscription' and payer_kind = 'T') = 1
+  and (select count(*) from fee_charges where person_id = :'hm2' and fee_type = 'membership') = 0);
+select t.denied($$select add_household_member('T3', 'Bad Role', 30, 'M', null, null, null, 'visitor')$$, 'P0001', 'an unknown RWA role is refused', 'owner or tenant');
+select t.ok('add_household_member is not executable by anon',
+  not has_function_privilege('anon', 'add_household_member(text,text,int,text,text,text,text,text)', 'execute'));
+
+-- ------------------------------------------------------------------ add_door
+\echo == add_door
+reset role;
+set role anon;
+select t.denied($$select add_door('T2/1')$$, '42501', 'anon cannot execute add_door');
+reset role;
+set role authenticated;
+reset role;
+update houses set main_road = '1st Main', cross_road = '2nd Cross' where house_no = 'T2';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.denied($$select add_door('T2/9', 'T2')$$, 'P0001', 'a resident cannot create a door', 'admins only');
+set request.jwt.claim.sub = :A3;
+select t.denied($$select add_door('T2/9', 'T2')$$, 'P0001', 'an auditor cannot create a door', 'admins only');
+set request.jwt.claim.sub = :A1;
+select add_door(' t2 / 1 ', 'T2') as nd \gset
+select t.ok('an admin creates a sub-door: tidied and upper-cased, same plot and roads, its own household',
+  :'nd' = 'T2/1'
+  and (select count(*) from houses h join houses p on p.house_no = 'T2'
+        where h.house_no = 'T2/1' and h.plot_no = p.plot_no and h.main_road = '1st Main' and h.cross_road = '2nd Cross'
+          and h.household_no = 'T2/1' and h.status = 'occupied') = 1);
+select t.denied($$select add_door('t2/1')$$, 'P0001', 'the same door twice is refused, whatever the case', 'already exists');
+select t.denied($$select add_door('bad door!')$$, 'P0001', 'a door number with odd characters is refused', 'door number must be');
+select t.denied($$select add_door('')$$, 'P0001', 'a blank door number is refused', 'door number must be');
+select t.denied($$select add_door('T2/2', 'NOPE')$$, 'P0001', 'copying from an unknown door is refused', 'unknown door');
+select t.ok('the door creation is audited with the admin who did it',
+  (select count(*) from audit_log where action = 'door_added' and target_id = 'T2/1' and actor = :A1) = 1);
+select add_household_member('T2/1', 'Flat Tenant', 33, 'M', null, null, null, 'tenant') as ft \gset
+select t.ok('a tenant added to the sub-door is charged there as a tenant, and the owner door is untouched',
+  (select count(*) from fee_charges where person_id = :'ft' and house_no = 'T2/1' and fee_type = 'subscription' and payer_kind = 'T') = 1
+  and (select count(*) from fee_charges where person_id = :'ft' and house_no = 'T2') = 0);
+set request.jwt.claim.sub = :C1;
+select t.ok('the owner household cannot read the tenant door''s family',
+  (select count(*) from household_detail('T2/1') where age is not null) = 0);
+select t.denied($$select add_household_member('T2/1', 'Nosy Neighbour')$$, 'P0001', 'the owner household cannot add to the tenant door', 'own door');
+select t.ok('add_door is not executable by anon',
+  not has_function_privilege('anon', 'add_door(text,text)', 'execute'));
+
+-- ------------------------------------------------------------------ edit and remove household members
+\echo == edit and remove household members
+reset role;
+set role anon;
+select t.denied($$select edit_household_member(gen_random_uuid(), 'X')$$, '42501', 'anon cannot execute edit_household_member');
+select t.denied($$select remove_household_member(gen_random_uuid())$$, '42501', 'anon cannot execute remove_household_member');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select add_household_member('T2', 'Editable Person', 20, 'M') as ep \gset
+select add_household_member('T2', 'Other Editable', 21, 'F') as ep2 \gset
+select edit_household_member(:'ep', '  Edited   Person ', 22, 'F', 'Mother', 'Seed Two');
+select t.ok('a resident edits someone on their door: tidied, saved',
+  (select count(*) from people where id = :'ep' and full_name = 'Edited Person' and age = 22 and gender = 'F' and relative_type = 'Mother') = 1);
+set request.jwt.claim.sub = :A1;
+select t.ok('the edit is audited with before and after',
+  (select count(*) from audit_log where action = 'household_member_edited' and target_id = :'ep' and actor = :C1
+     and detail->'before'->>'name' = 'Editable Person' and detail->'after'->>'name' = 'Edited Person') = 1);
+set request.jwt.claim.sub = :C1;
+select t.denied($$select edit_household_member('$$ || :'ep' || $$', 'other editable')$$, 'P0001', 'renaming onto another person on the door is refused', 'already has a person');
+select t.denied($$select edit_household_member('$$ || :'ep' || $$', '  ')$$, 'P0001', 'a blank name is refused on edit', 'name is required');
+select t.denied($$select edit_household_member('$$ || :'ep' || $$', 'Fine Name', 500)$$, 'P0001', 'an impossible age is refused on edit', 'age');
+select t.denied($$select edit_household_member(gen_random_uuid(), 'Ghost')$$, 'P0001', 'editing an unknown person is refused', 'not found');
+-- a verified resident of a different door cannot touch this door's people
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-0000000fb001'), ('00000000-0000-0000-0000-0000000fb002');
+insert into people (house_no, full_name, source, user_id, confirmed) values ('T3', 'Resident Three', 'self', '00000000-0000-0000-0000-0000000fb002', true);
+insert into household_memberships (house_no, person_id, role, verified_at)
+  select 'T3', id, 'owner', now() from people where user_id = '00000000-0000-0000-0000-0000000fb002';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.denied($$select edit_household_member('$$ || :'ep' || $$', 'Hacked')$$, 'P0001', 'another household cannot edit', 'own door');
+select t.denied($$select remove_household_member('$$ || :'ep' || $$')$$, 'P0001', 'another household cannot remove', 'own door');
+-- a signed-in person is edited by themselves or an admin only
+set request.jwt.claim.sub = :C1;
+select my_person_id() as c1p \gset
+select add_household_member('T2', 'Housemate Login', 40, 'M') as hl \gset
+reset role;
+update people set user_id = '00000000-0000-0000-0000-0000000fb001' where id = :'hl';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.denied($$select edit_household_member('$$ || :'hl' || $$', 'Renamed By Housemate')$$, 'P0001', 'a housemate cannot edit a person who has signed in', 'signed in');
+select t.denied($$select remove_household_member('$$ || :'hl' || $$')$$, 'P0001', 'a person with a login cannot be removed', 'signed in');
+select edit_household_member(:'c1p', (select full_name from people where id = :'c1p'), 50, 'M');
+select t.ok('a signed-in person can edit themselves', (select age from people where id = :'c1p') = 50);
+-- removal
+select remove_household_member(:'ep2');
+-- once off the door the resident can no longer see the person, so check as an admin
+set request.jwt.claim.sub = :A1;
+select t.ok('a resident removes a person with no ties: detached, not deleted',
+  (select count(*) from people where id = :'ep2' and house_no is null) = 1);
+select t.ok('the removal is audited',
+  (select count(*) from audit_log where action = 'household_member_removed' and target_id = :'ep2') = 1);
+select t.ok('the removed person is gone from the family list',
+  (select count(*) from household_detail('T2') where person_id = :'ep2') = 0);
+set request.jwt.claim.sub = :A1;
+select add_household_member('T2', 'Paying Person', 35, 'M', null, null, null, 'owner') as pp \gset
+set request.jwt.claim.sub = :C1;
+select t.denied($$select remove_household_member('$$ || :'pp' || $$')$$, 'P0001', 'a resident cannot remove someone who has fee records', 'ask the committee');
+set request.jwt.claim.sub = :A1;
+reset role;
+insert into rwa_memberships (person_id, house_no, type) values (:'pp', 'T2', 'AM');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select remove_household_member(:'pp');
+select t.ok('an admin removes a member: detached, membership ended today, fee history kept',
+  (select count(*) from people where id = :'pp' and house_no is null) = 1
+  and (select count(*) from rwa_memberships where person_id = :'pp' and ended_on = current_date) = 1
+  and (select count(*) from fee_charges where person_id = :'pp') >= 1);
+select t.ok('edit and remove are not executable by anon',
+  not has_function_privilege('anon', 'edit_household_member(uuid,text,int,text,text,text)', 'execute')
+  and not has_function_privilege('anon', 'remove_household_member(uuid)', 'execute'));
+
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

@@ -1,60 +1,39 @@
-# Add, edit and remove household members: design
+# Add, edit and remove household members, and separate doors for tenants: design
 
-Status: proposed, awaiting approval (2026-12-16).
+Status: built and applied (2026-12-16). Supersedes the earlier "unit label" idea.
 
 ## Why
-The Family tab on a door is read-only. Nobody can add a person to a door, correct a name, age or relationship, or take
-someone off it. Every correction so far (people added for doors 24 and 89, eight people removed from door 259) was done
-with hand-written SQL. The 2026-12-10 people spec already allows residents to edit their roll-imported details, marked
-as edited and audited; that was never built. The only button on a family card, "Add as new member", is an admin fee
-action (it raises RWA membership charges), and is being renamed "Register as RWA member" so it stops reading like
-"add a family member".
+The Family tab was read-only and a tenant or flat had no place of its own. Corrections (people for doors 24 and 89,
+eight people off door 259, a tenant on 256) were hand-written SQL. Fees are collected from owners and tenants, who are
+different families, so each family needs its own door.
 
-## Goals
-- A household can keep its own member list correct: add a member, edit details, remove a member.
-- Admins can do the same for any door, so no more SQL for routine corrections.
-- Every change leaves an audit row, and nothing is ever hard-deleted from the app.
+## Model
+- A **door** is one family. A tenant, or a flat in an apartment, gets its own door beside the owner's (91A/1, 91A/A, 256/1):
+  same plot and roads, its own household, tile, fees and badge. The owner's family cannot see or add to it.
+- One person pays the RWA fees for a door; the rest of that family is covered. Owner pays membership + subscription,
+  tenant pays subscription only.
+- A new owner or a new house: an admin adds the door (if it is not in the list) and the person, and registers who pays.
 
-## Non-goals
-- No change to RWA membership or fees (that stays with the admin "Register as RWA member" action).
-- No voter-ID verification of new members, no photo upload.
-- Changing who the head of family is stays an admin action for now.
-- No bulk import UI.
+## What each person can do
+| | Resident of the door | Admin |
+|---|---|---|
+| Add a family member (name, age, gender, relationship, mobile) | yes | any door |
+| Edit name, age, gender, relationship | yes, except a person who has signed in (they edit themselves) | anyone |
+| Remove (detach from the door, nothing deleted) | only someone with no login, no RWA membership, no fee records, not the head; otherwise "ask the committee" | anyone without a login; an active membership is ended today, head record cleared |
+| Create a door (`add_door`) | no | yes |
+| Register who pays (owner or tenant) | no | yes, in the add form or on an existing person |
 
-## Anti-goals
-- A resident removing someone who has fee records, an RWA membership or a login, which would orphan payment history.
-- A resident reaching another household's members.
-- A resident blanking the household so nobody is left to manage it.
+New people are `source = self`, `confirmed = false` (shown "not confirmed yet"). A mobile entered is shared with the
+household only. Every add, edit, removal and door creation writes an `audit_log` row (edits keep before and after).
 
-## Rules (my calls, change any of them)
-1. **Who manages:** any verified resident linked to the door (not only the head). Households are small and the head is
-   often not the person using the app. Admins can manage every door.
-2. **Add:** name (required), age, gender, relationship (father, husband, mother, other, with the relative's name), phone
-   (optional, hidden until the person opts in). The new person is `source = self`, `confirmed = false`, shown with the
-   existing "not confirmed yet" tag until an admin confirms.
-3. **Edit:** name, age, gender, relationship, phone for anyone on the door. A person who has signed in edits their own
-   phone-sharing choice themselves; the household cannot change their sign-in link.
-4. **Remove:** "detach from door" (`people.house_no` set to null), nothing deleted. A resident may remove only a person
-   who has no login, no RWA membership and no fee records, and who is not the head. Otherwise the button is replaced by
-   "Ask the committee". Admins may detach anyone except the last member of a door.
-5. **Audit:** each add, edit and removal writes an `audit_log` row with who did it and the before and after values.
-6. **Visibility** is unchanged: age, gender and relatives stay visible only to the person, their household and admins.
+## Implementation
+Migration `20261215095938_add_household_member.sql`: `add_door`, `add_household_member`, `edit_household_member`,
+`remove_household_member`, all SECURITY DEFINER, `revoke ... from public, anon`, `grant ... to authenticated`. Direct
+writes to `people` and `houses` stay admin-only (a narrow exception, like `save_listing`). Tests are in `rls-admin.sql`.
+Web: `AddFamilyMember`, `MemberActions` (edit, remove), `RegisterPayer`, `AddDoor` on the Family tab.
 
-## Approaches considered
-- **A. Narrow SECURITY DEFINER functions** (`add_household_member`, `edit_household_member`, `remove_household_member`),
-  each checking the caller's door and the rules above. Matches how `save_listing` works and keeps direct table writes
-  admin-only. Recommended.
-- **B. Widen RLS on `people`** so residents update rows directly. Less code, but RLS cannot express "no fee records" or
-  field-level limits cleanly, and it would let a resident change `user_id` or `confirmed`.
-- **C. Request queue:** residents ask, an admin approves. Safest, but it puts every spelling fix on the committee, which
-  is the load this feature is meant to remove.
-
-## Build outline (after approval)
-- Migration: the three functions, each `SECURITY DEFINER`, `revoke ... from public, anon`, `grant ... to authenticated`;
-  tests in `rls-admin.sql` for each rule (other household denied, fee-bearing person kept, last member kept, audit written).
-- Web: add and edit form on the Family tab, a remove action with confirmation, resident and admin views.
-- CLAUDE.md: record the narrow exception to "admin-only writes", next to the listings exception.
-
-## Open for you
-- Rule 1: any linked resident, or head of family only?
-- Rule 4: may a resident remove a member, or only ask the committee?
+## Known gaps
+- A new person or door has no head of family record, so the Households list shows "No name listed" until a head is set.
+  Heads were set by the import; nothing in the app sets one yet.
+- Moving an existing person to another door is a data fix (done by script for 256/1), not a screen.
+- Phone numbers are added at creation only; there is no screen to change them.
