@@ -139,9 +139,9 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
         <StateMessage kind="empty" message="No residents are listed yet. Residents appear here once their house claim has been approved." />
       )}
       {loaded && !error && rows.length > 0 && shown.length === 0 && <StateMessage kind="nomatch" message="No match." />}
-      {loaded && !error && rows.length > 0 && shown.length > 0 && (
+      {loaded && !error && filtering && shown.length > 0 && (
         <p className="muted dir-count" aria-live="polite">
-          {filtering ? `${shown.length} ${shown.length === 1 ? 'person' : 'people'} at ${households.length} ${households.length === 1 ? 'house' : 'houses'}` : `${households.length} houses`}
+          {`${shown.length} ${shown.length === 1 ? 'person' : 'people'} at ${households.length} ${households.length === 1 ? 'house' : 'houses'}`}
         </p>
       )}
       <ul className="dir-list">
@@ -151,18 +151,18 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
             className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
             style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
           >
-            <span className="door-tile" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>
-            <span className="dir-body">
+            <span className="door-tile" role="img" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>
+            <ul className="dir-body dir-members">
               {h.members.map((r, j) => (
-                <span key={j} className="dir-member">
+                <li key={j} className="dir-member">
                   <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
                   {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
                   {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
                   {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
                   {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
-                </span>
+                </li>
               ))}
-            </span>
+            </ul>
           </li>
         ))}
       </ul>
