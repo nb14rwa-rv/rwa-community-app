@@ -86,3 +86,21 @@ export function searchCards(cards: Card[], query: string): Card[] {
   }
   return out.slice().sort((a, b) => compareDoors(a.house_no, b.house_no))
 }
+
+export type RoadFilter = { main: string; cross: string }
+
+/** Distinct, naturally ordered road names for one road column ("10th Main", "2nd Cross"). */
+export function roadOptions(cards: Card[], key: 'main_road' | 'cross_road'): string[] {
+  const set = new Set<string>()
+  for (const c of cards) {
+    const r = c[key]?.trim()
+    if (r) set.add(r)
+  }
+  return [...set].sort((a, b) => compareDoors(a, b))
+}
+
+/** Keep cards on the chosen main and/or cross road. An empty value means no filter on that road. */
+export function filterByRoad(cards: Card[], f: RoadFilter): Card[] {
+  return cards.filter((c) =>
+    (!f.main || c.main_road?.trim() === f.main) && (!f.cross || c.cross_road?.trim() === f.cross))
+}

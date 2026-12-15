@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   compareDoors,
+  filterByRoad,
+  roadOptions,
   normaliseDoor,
   roadsLine,
   searchCards,
@@ -119,4 +121,26 @@ test('matchDoor finds the canonical door from a loosely typed one', async () => 
   assert.equal(matchDoor(' 7 ', doors), '7')
   assert.equal(matchDoor('92', doors), null)
   assert.equal(matchDoor('', doors), null)
+})
+
+test('roadOptions lists distinct roads in natural order', () => {
+  const cs = [
+    card({ house_no: '1', main_road: '10th Main', cross_road: '2nd Cross' }),
+    card({ house_no: '2', main_road: '9th Main', cross_road: '2nd Cross' }),
+    card({ house_no: '3', main_road: '9th Main', cross_road: null }),
+  ]
+  assert.deepEqual(roadOptions(cs, 'main_road'), ['9th Main', '10th Main'])
+  assert.deepEqual(roadOptions(cs, 'cross_road'), ['2nd Cross'])
+})
+
+test('filterByRoad combines main and cross, empty means all', () => {
+  const cs = [
+    card({ house_no: '1', main_road: 'A', cross_road: 'X' }),
+    card({ house_no: '2', main_road: 'A', cross_road: 'Y' }),
+    card({ house_no: '3', main_road: 'B', cross_road: 'X' }),
+  ]
+  assert.deepEqual(doors(filterByRoad(cs, { main: '', cross: '' })), ['1', '2', '3'])
+  assert.deepEqual(doors(filterByRoad(cs, { main: 'A', cross: '' })), ['1', '2'])
+  assert.deepEqual(doors(filterByRoad(cs, { main: '', cross: 'X' })), ['1', '3'])
+  assert.deepEqual(doors(filterByRoad(cs, { main: 'A', cross: 'X' })), ['1'])
 })
