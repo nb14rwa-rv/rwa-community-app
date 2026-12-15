@@ -36,8 +36,8 @@ export default function BusinessRow({ category, label, items, isAdmin, showAdd, 
               {(call || wa || dir) && (
                 <div className="biz-actions">
                   {call && <a className="dir-act biz-call" href={call} aria-label={`Call ${s.business_name}, ${displayPhone(s.contact_phone)}`}><Icon name="phone" size={16} />{displayPhone(s.contact_phone)}</a>}
-                  {wa && <a className="dir-act biz-half" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${s.business_name}`}><WhatsAppIcon size={16} />WhatsApp</a>}
-                  {dir && <a className="dir-act biz-half" href={dir} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${s.business_name}`}><Icon name="map-pin" size={16} />Directions</a>}
+                  {wa && <a className="dir-act biz-icon" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${s.business_name}`} title="WhatsApp"><WhatsAppIcon size={22} /></a>}
+                  {dir && <a className="dir-act biz-icon" href={dir} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${s.business_name}`} title="Directions"><Icon name="map-pin" size={22} /></a>}
                 </div>
               )}
               {isAdmin && (
