@@ -6,7 +6,8 @@ import BottomSheet from '../components/BottomSheet'
 import BusinessRow from './BusinessRow'
 import ListingForm from './ListingForm'
 import PersonListings from './PersonListings'
-import { CATEGORIES, groupByCategory, type Service } from '../lib/services'
+import { groupByCategory, type Service } from '../lib/services'
+import { useCategories } from '../lib/useCategories'
 import './services.css'
 
 /** Business directory: one sideways row per category, with an "add yours" card. Signed-in residents and admins only. */
@@ -17,6 +18,7 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
   const [sheet, setSheet] = useState<{ kind: 'add'; category: string } | { kind: 'edit'; listing: Service } | { kind: 'mine' } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const searching = q.trim() !== ''
+  const { categories, loaded: categoriesLoaded, error: categoriesError, reload: reloadCategories } = useCategories()
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('list_services', { p_category: null, p_q: q.trim() || null })
@@ -41,7 +43,7 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
     if (err) setError(err.message); else load()
   }
 
-  const groups = useMemo(() => groupByCategory(rows ?? []), [rows])
+  const groups = useMemo(() => groupByCategory(rows ?? [], categories), [rows, categories])
   const visible = searching ? groups.filter((g) => g.items.length > 0) : groups
   const closeSheet = useCallback(() => setSheet(null), [])
 
@@ -54,7 +56,7 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
       <div className="row">
         <select aria-label="Jump to a category" value="" onChange={(e) => jump(e.target.value)}>
           <option value="">Jump to a category…</option>
-          {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          {categories.filter((c) => c.status === 'approved').map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
         </select>
       </div>
       <div className="search-bar">
@@ -70,8 +72,9 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
       {notice && <p className="success" role="status">{notice} <button className="link press" onClick={() => setNotice(null)}>Dismiss</button></p>}
 
       {error && <StateMessage kind="error" message={`Could not load businesses: ${error}`} />}
+      {categoriesError && <StateMessage kind="error" message={`Could not load categories: ${categoriesError}`} onRetry={reloadCategories} />}
       {rows && !error && searching && visible.length === 0 && <StateMessage kind="nomatch" message="No match." />}
-      {rows && visible.map((g) => (
+      {rows && categoriesLoaded && !categoriesError && visible.map((g) => (
         <BusinessRow key={g.category} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
           showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
           onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
@@ -79,14 +82,14 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
 
       <BottomSheet open={sheet?.kind === 'add'} title="Add a business" onClose={closeSheet}>
         {sheet?.kind === 'add' && (
-          <ListingForm personId={null} isAdmin={isAdmin} defaultCategory={sheet.category} defaultDoor={isAdmin ? '' : defaultDoor}
-            onSaved={(m) => { setSheet(null); setNotice(m); load() }} onCancel={closeSheet} />
+          <ListingForm personId={null} isAdmin={isAdmin} categories={categories} defaultCategory={sheet.category} defaultDoor={isAdmin ? '' : defaultDoor}
+            onSaved={(m) => { setSheet(null); setNotice(m); load(); reloadCategories() }} onCancel={closeSheet} />
         )}
       </BottomSheet>
       <BottomSheet open={sheet?.kind === 'edit'} title="Edit business" onClose={closeSheet}>
         {sheet?.kind === 'edit' && (
-          <ListingForm personId={null} isAdmin listing={sheet.listing}
-            onSaved={(m) => { setSheet(null); setNotice(m); load() }} onCancel={closeSheet} />
+          <ListingForm personId={null} isAdmin categories={categories} listing={sheet.listing}
+            onSaved={(m) => { setSheet(null); setNotice(m); load(); reloadCategories() }} onCancel={closeSheet} />
         )}
       </BottomSheet>
       <BottomSheet open={sheet?.kind === 'mine'} title="My listings" onClose={closeSheet}>

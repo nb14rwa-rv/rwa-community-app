@@ -1371,7 +1371,7 @@ select save_listing(null, null, 'software_it', 'Avadhuta Tech', 'Custom software
 select t.ok('the contact number is normalised to digits with country code',
   (select contact_phone from person_listings(:'c1p') where id = :'l1') = '919876543210');
 select t.denied($$select save_listing(null, null, 'plumber', 'X', 'Pipes and taps', 'Main Rd', 'T2', '9876543210', null)$$, '23514', 'business name must be at least 2 characters');
-select t.denied($$select save_listing(null, null, 'astronaut', 'Moon Co', 'Trips to the moon', 'Main Rd', 'T2', '9876543210', null)$$, '23514', 'category must be from the list');
+select t.denied($$select save_listing(null, null, 'astronaut', 'Moon Co', 'Trips to the moon', 'Main Rd', 'T2', '9876543210', null)$$, '23503', 'category must be from the list');
 select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', 'Main Rd', 'T2', '12345', null)$$, 'P0001', 'phone must be valid', 'valid contact phone');
 select save_listing(:'l1'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', 'T2', '9876543210', null);
 select t.ok('editing own listing updates it', (select description from person_listings(:'c1p') where id = :'l1') = 'Custom software and apps');
@@ -1480,6 +1480,79 @@ select set_listing_status(:'l5'::uuid, 'rejected');
 set request.jwt.claim.sub = :C1;
 select t.denied($$select save_listing('$$ || :'l5' || $$'::uuid, null, 'plumber', 'Door Test Plumbing', 'Pipes and taps', 'Main Rd', 'T2', '9876500009', null)$$, 'P0001', 'a resident cannot edit a rejected listing', 'rejected');
 set request.jwt.claim.sub = :A1;
+
+-- dynamic categories: admins add, residents suggest, an admin approves
+\echo == listing categories
+reset role;
+set role anon;
+select t.denied($$select * from list_categories()$$, '42501', 'anon cannot list categories');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.denied($$insert into listing_categories (slug, label) values ('x_cat', 'X Cat')$$, '42501', 'a resident cannot insert categories directly');
+select t.denied($$select add_category('Anything')$$, 'P0001', 'a resident cannot add a category directly', 'admins only');
+select t.ok('residents see dry cleaning and solar', (select count(*) from list_categories() where slug in ('dry_cleaning', 'solar')) = 2);
+select t.ok('other is listed last', (select slug from (select slug, row_number() over () as rn from list_categories()) x order by rn desc limit 1) = 'other');
+set request.jwt.claim.sub = :A1;
+select add_category('Dry Cleaning!') as dc1 \gset
+select add_category('  dry   cleaning ') as dc2 \gset
+select t.ok('names that differ only by case, spacing or punctuation reuse the category', :'dc1' = 'dry_cleaning' and :'dc2' = 'dry_cleaning');
+select add_category('Rooftop Wind') as rw \gset
+select t.ok('an admin-added category is approved at once and gets a slug', :'rw' = 'rooftop_wind' and (select status from listing_categories where slug = 'rooftop_wind') = 'approved');
+select t.denied($$select add_category('x')$$, '23514', 'a one-letter category name is refused');
+set request.jwt.claim.sub = :C1;
+select save_listing(null, null, 'other', 'Plumber Reuse', 'Pipes and taps', 'Main Rd', 'T2', '9876500010', null, ' PLUMBER ') as l6 \gset
+select t.ok('a suggested name matching an existing category reuses it', (select category from person_listings(:'c1p') where id = :'l6') = 'plumber');
+set request.jwt.claim.sub = :D0;
+select save_listing(null, null, 'other', 'Taxi Co', 'Airport rides', 'Main Rd', 'T2', '9876500011', null, 'Pet Taxi') as l7 \gset
+set request.jwt.claim.sub = :C1;
+select t.ok('another resident does not see a pending category', (select count(*) from list_categories() where label = 'Pet Taxi') = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('the admin queue flags the new category',
+  (select category_pending and category_label = 'Pet Taxi' from pending_listings() where id = :'l7'));
+select t.ok('admins see the pending category in the list', (select count(*) from list_categories() where label = 'Pet Taxi' and status = 'pending') = 1);
+select set_listing_status(:'l7'::uuid, 'approved');
+set request.jwt.claim.sub = :C1;
+select t.ok('approving the listing approves the category for everyone', (select count(*) from list_categories() where label = 'Pet Taxi' and status = 'approved') = 1);
+set request.jwt.claim.sub = :D0;
+select save_listing(null, null, 'other', 'Hover Rides', 'Hoverboard hire', 'Main Rd', 'T2', '9876500012', null, 'Hoverboards') as l8 \gset
+set request.jwt.claim.sub = :A1;
+select set_listing_status(:'l8'::uuid, 'rejected');
+select t.ok('rejecting removes a pending category nobody else uses', (select count(*) from listing_categories where label = 'Hoverboards') = 0);
+select t.ok('and re-files the rejected listing under other', (select category from business_listings where id = :'l8') = 'other');
+select save_listing(null, null, 'other', 'Sun Co', null, '1st Cross', null, null, null, 'Windmills') as l9 \gset
+select t.ok('an admin suggesting a category gets it approved at once', (select status from listing_categories where label = 'Windmills') = 'approved');
+
+-- review fixes: adding approves a pending match, pending categories are pruned, internals are not client-callable
+\echo == listing categories: review fixes
+select t.ok('clients cannot execute the internal category functions',
+  not has_function_privilege('authenticated', 'make_category(text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'prune_pending_category(text)', 'execute'));
+set request.jwt.claim.sub = :D0;
+select save_listing(null, null, 'other', 'Stitch Co', 'Tailoring work', 'Main Rd', 'T2', '9876500013', null, 'Tailoring') as l10 \gset
+set request.jwt.claim.sub = :A1;
+select add_category('tailoring') as tl \gset
+select t.ok('adding a category that is pending approves it', (select status from listing_categories where slug = :'tl') = 'approved');
+set request.jwt.claim.sub = :D0;
+select delete_listing(:'l10'::uuid);
+select save_listing(null, null, 'other', 'Kite Co', 'Kite repair', 'Main Rd', 'T2', '9876500014', null, 'Kite Repair') as l11 \gset
+select delete_listing(:'l11'::uuid);
+select t.ok('deleting the only listing removes its pending category', (select count(*) from listing_categories where label = 'Kite Repair') = 0);
+select save_listing(null, null, 'other', 'Yo Co', 'Yo-yo lessons', 'Main Rd', 'T2', '9876500015', null, 'Yo-Yo Lessons') as l12 \gset
+select save_listing(:'l12'::uuid, null, 'plumber', 'Yo Co', 'Yo-yo lessons', 'Main Rd', 'T2', '9876500015', null);
+select t.ok('moving a listing to another category removes the pending one it left', (select count(*) from listing_categories where label = 'Yo-Yo Lessons') = 0);
+select delete_listing(:'l12'::uuid);
+select save_listing(null, null, 'other', 'Wax Co', 'Candles', 'Main Rd', 'T2', '9876500016', null, 'Candle Making') as l13 \gset
+set request.jwt.claim.sub = :C1;
+select delete_listing(:'l6'::uuid);
+select save_listing(null, null, 'other', 'Wick Co', 'Candle wicks', 'Main Rd', 'T2', '9876500017', null, 'candle making') as l14 \gset
+set request.jwt.claim.sub = :A1;
+select set_listing_status(:'l13'::uuid, 'rejected');
+select t.ok('rejecting one of two listings keeps the shared pending category', (select count(*) from listing_categories where label = 'Candle Making') = 1);
+select set_listing_status(:'l14'::uuid, 'rejected');
+select t.ok('rejecting the last one removes it and re-files both under other',
+  (select count(*) from listing_categories where label = 'Candle Making') = 0
+  and (select count(*) from business_listings where id in (:'l13', :'l14') and category = 'other') = 2);
 
 -- ------------------------------------------------------------------ public door numbers
 \echo == public door numbers
