@@ -1357,37 +1357,37 @@ select my_person_id() as c1p \gset
 reset role;
 set role anon;
 select t.denied($$select * from list_services()$$, '42501', 'anon cannot list services');
-select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', null, '9876543210')$$, '42501', 'anon cannot save a listing');
+select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', 'Main Rd', 'T2', '9876543210', null)$$, '42501', 'anon cannot save a listing');
 select t.denied($$select * from business_listings$$, '42501', 'anon cannot read the table');
 reset role;
 set role authenticated;
 set request.jwt.claim.sub = :C2;
 select t.ok('an unverified signed-in user sees no services', (select count(*) from list_services()) = 0);
-select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', null, '9876543210')$$, 'P0001', 'an unverified user cannot save a listing', 'residents only');
+select t.denied($$select save_listing(null, null, 'doctor', 'Clinic', 'General physician', 'Main Rd', 'T2', '9876543210', null)$$, 'P0001', 'an unverified user cannot save a listing', 'residents only');
 
 -- a verified resident creates, edits and lists their own listing
 set request.jwt.claim.sub = :C1;
-select save_listing(null, null, 'software_it', 'Avadhuta Tech', 'Custom software for small businesses', 'Nagarabhavi and online', '+91 98765 43210') as l1 \gset
+select save_listing(null, null, 'software_it', 'Avadhuta Tech', 'Custom software for small businesses', 'Nagarabhavi', 'T2', '+91 98765 43210', null) as l1 \gset
 select t.ok('the contact number is normalised to digits with country code',
   (select contact_phone from person_listings(:'c1p') where id = :'l1') = '919876543210');
-select t.denied($$select save_listing(null, null, 'plumber', 'X', 'Pipes and taps', null, '9876543210')$$, '23514', 'business name must be at least 2 characters');
-select t.denied($$select save_listing(null, null, 'astronaut', 'Moon Co', 'Trips to the moon', null, '9876543210')$$, '23514', 'category must be from the list');
-select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', null, '12345')$$, 'P0001', 'phone must be valid', 'valid contact phone');
-select save_listing(:'l1'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', '9876543210');
+select t.denied($$select save_listing(null, null, 'plumber', 'X', 'Pipes and taps', 'Main Rd', 'T2', '9876543210', null)$$, '23514', 'business name must be at least 2 characters');
+select t.denied($$select save_listing(null, null, 'astronaut', 'Moon Co', 'Trips to the moon', 'Main Rd', 'T2', '9876543210', null)$$, '23514', 'category must be from the list');
+select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', 'Main Rd', 'T2', '12345', null)$$, 'P0001', 'phone must be valid', 'valid contact phone');
+select save_listing(:'l1'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', 'T2', '9876543210', null);
 select t.ok('editing own listing updates it', (select description from person_listings(:'c1p') where id = :'l1') = 'Custom software and apps');
-select save_listing(null, null, 'doctor', 'Home Clinic', 'General physician, evenings', null, '9876500000');
-select save_listing(null, null, 'tutor', 'Maths Tuition', 'Class 8 to 12 maths', null, '9876500001');
-select t.denied($$select save_listing(null, null, 'painter', 'Walls', 'Interior painting jobs', null, '9876500002')$$, 'P0001', 'at most 3 listings per person', 'at most 3');
+select save_listing(null, null, 'doctor', 'Home Clinic', 'General physician, evenings', 'Main Rd', 'T2', '9876500000', null);
+select save_listing(null, null, 'tutor', 'Maths Tuition', 'Class 8 to 12 maths', 'Main Rd', 'T2', '9876500001', null);
+select t.denied($$select save_listing(null, null, 'painter', 'Walls', 'Interior painting jobs', 'Main Rd', 'T2', '9876500002', null)$$, 'P0001', 'at most 3 listings per person', 'at most 3');
 
 -- a resident cannot touch another person's listing, and cannot write the table directly
 select (select id from people where full_name = 'Dee Zero') as s2p \gset
-select t.denied($$select save_listing(null, '$$ || :'s2p' || $$', 'doctor', 'Fake', 'Listing for someone else', null, '9876543210')$$, 'P0001', 'a resident cannot create a listing for someone else', 'your own');
+select t.denied($$select save_listing(null, '$$ || :'s2p' || $$', 'doctor', 'Fake', 'Listing for someone else', 'Main Rd', 'T2', '9876543210', null)$$, 'P0001', 'a resident cannot create a listing for someone else', 'your own');
 select t.denied($$insert into business_listings (person_id, category, business_name, description, contact_phone) values ('$$ || :'c1p' || $$', 'doctor', 'Direct', 'Direct insert attempt', '9876543210')$$, '42501', 'a resident cannot insert into the table directly');
 select t.ok('a resident cannot read the table directly (RLS)', (select count(*) from business_listings) = 0);
 
 -- the directory: visible to verified residents, searchable, respects hidden_from_directory
 set request.jwt.claim.sub = :A1;
-select save_listing(null, :'s2p'::uuid, 'electrician', 'Dee Electric', 'Wiring and repairs', 'Block 14', '9811111111') as l2 \gset
+select save_listing(null, :'s2p'::uuid, 'electrician', 'Dee Electric', 'Wiring and repairs', 'Block 14', 'T2', '9811111111', null) as l2 \gset
 select t.ok('an admin can create a listing on behalf of a resident', :'l2' is not null);
 set request.jwt.claim.sub = :C1;
 select t.ok('a verified resident sees everyone''s visible listings', (select count(*) from list_services()) = 4);
@@ -1422,6 +1422,48 @@ select t.ok('create, update, delete and hide are audited with the actor',
   (select count(*) from audit_log where action in ('listing_created', 'listing_updated', 'listing_deleted', 'listing_hidden')
      and target_table = 'business_listings' and actor is not null) >= 6);
 
+-- approval flow, door mapping and owner-less admin listings
+\echo == business listings: approval
+set request.jwt.claim.sub = :C1;
+select save_listing(null, null, 'software_it', 'Avadhuta Tech', 'Custom software for small businesses', 'Nagarabhavi', 'T2', '9876543210', null) as l4 \gset
+select t.ok('a resident''s new listing is pending', (select status from person_listings(:'c1p') where id = :'l4') = 'pending');
+select save_listing(:'l4'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', 'T2', '9876543210', null);
+select t.ok('editing keeps it pending', (select status from person_listings(:'c1p') where id = :'l4') = 'pending');
+select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', 'Main Rd', 'ZZZ9', '9876543210', null)$$, 'P0001', 'an unknown door is rejected', 'door');
+select t.denied($$select save_listing(null, null, 'plumber', 'Pipes Co', 'Pipes and taps', 'Main Rd', null, '9876543210', null)$$, 'P0001', 'a resident must give a door', 'door');
+select t.denied($$select set_listing_status('$$ || :'l4' || $$', 'approved')$$, 'P0001', 'a resident cannot approve', 'admins only');
+select t.denied($$select * from pending_listings()$$, 'P0001', 'a resident cannot read the queue', 'admins only');
+set request.jwt.claim.sub = :D0;
+select t.ok('another resident does not see a pending listing', (select count(*) from list_services(null, 'Avadhuta')) = 0);
+select t.denied($$select save_listing('$$ || :'l4' || $$'::uuid, null, 'software_it', 'Hijack', 'Hijacked listing', 'Main Rd', 'T2', '9876543210', null)$$, 'P0001', 'a resident cannot edit another''s pending listing', 'your own');
+set request.jwt.claim.sub = :A1;
+select t.ok('admin sees the pending listing in the queue', (select count(*) from pending_listings() where id = :'l4') = 1);
+select set_listing_status(:'l4'::uuid, 'approved');
+set request.jwt.claim.sub = :D0;
+select t.ok('after approval other residents see it', (select count(*) from list_services(null, 'Avadhuta')) = 1);
+set request.jwt.claim.sub = :C1;
+select save_listing(:'l4'::uuid, null, 'software_it', 'Avadhuta Tech', 'Custom software and apps', 'Bengaluru', ' t2 ', '9876543210', null);
+select t.ok('editing an approved listing sends it back to pending and normalises the door',
+  (select status || door_no from person_listings(:'c1p') where id = :'l4') = 'pendingT2');
+set request.jwt.claim.sub = :A1;
+select set_listing_status(:'l4'::uuid, 'rejected');
+set request.jwt.claim.sub = :C1;
+select t.ok('rejected rows do not count towards the cap of 3', (select count(*) from person_listings(:'c1p') where status <> 'rejected') = 2);
+set request.jwt.claim.sub = :A1;
+select save_listing(null, null, 'store_supermarket', 'Corner Store', null, '1st Cross', null, null, null) as l3 \gset
+select t.ok('admin can add a shop with no person, door, phone or description',
+  (select person_id is null and status = 'approved' and contact_phone is null and door_no is null from business_listings where id = :'l3'));
+set request.jwt.claim.sub = :D0;
+select t.ok('residents see the shop without an owner name', (select owner_name is null from list_services('store_supermarket') limit 1));
+reset role;
+set role anon;
+select t.denied($$select set_listing_status('00000000-0000-0000-0000-000000000000', 'approved')$$, '42501', 'anon cannot set status');
+select t.denied($$select * from pending_listings()$$, '42501', 'anon cannot read the queue');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('approve and reject are audited',
+  (select count(*) from audit_log where action in ('listing_approved', 'listing_rejected') and actor is not null) >= 2);
 
 -- ------------------------------------------------------------------ public door numbers
 \echo == public door numbers
