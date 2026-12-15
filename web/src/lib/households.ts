@@ -6,6 +6,7 @@ export type Card = {
   listed: boolean
   names: string[]
   phones: string[]
+  sub_status: 'paid' | 'unpaid' | 'none'
 }
 
 export type Member = {

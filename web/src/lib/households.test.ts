@@ -18,6 +18,7 @@ function card(over: Partial<Card> & { house_no: string }): Card {
     listed: true,
     names: [],
     phones: [],
+    sub_status: 'none',
     ...over,
   }
 }

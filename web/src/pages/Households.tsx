@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useHouseholds } from '../lib/useHouseholds'
+import { subBadge } from '../lib/subBadge'
 import { filterByRoad, roadOptions, roadsLine, searchCards } from '../lib/households'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
@@ -103,6 +104,7 @@ export default function Households() {
         <ul className="card-grid">
           {results.map((c, i) => {
             const roads = roadsLine(c)
+            const badge = subBadge(c.sub_status)
             return (
               <li key={c.house_no}>
                 <Link
@@ -112,6 +114,10 @@ export default function Households() {
                 >
                   <span className="door-tile" aria-label={`Door ${c.house_no}`}>
                     <strong className="house-no" data-long={c.house_no.length > 5 ? '' : undefined}>{c.house_no}</strong>
+                    <span className={`sub-badge sub-${badge.tone}`} title={badge.label}>
+                      {badge.icon && <Icon name={badge.icon} size={14} />}
+                      <span className="visually-hidden">{badge.label}</span>
+                    </span>
                   </span>
                   <span className="house-main">
                     {c.head_name

@@ -65,6 +65,12 @@ main.wide { max-width: 1100px; }
 .house-main { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1; min-width: 0; padding: 10px 0; }
 /* Door number as an avatar-style tile that runs the full height of the card. */
 .door-tile { display: flex; align-items: center; justify-content: center; flex: none; width: 4.75rem; padding: 8px 6px; text-align: center; background: linear-gradient(160deg, var(--accent), #2f7fb1); color: var(--accent-ink); overflow-wrap: anywhere; }
+.door-tile { position: relative; }
+.sub-badge { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; border: 2px solid #fff; box-sizing: border-box; }
+.sub-badge .icon { stroke-width: 3; }
+.sub-paid { background: #1a7f37; }
+.sub-unpaid { background: #c62828; }
+.sub-none { display: none; }
 .door-tile .house-no { color: inherit; font-size: 20px; line-height: 1.15; }
 .door-tile .house-no[data-long] { font-size: 15px; }
 .house-card .house-chevron { align-self: center; }
