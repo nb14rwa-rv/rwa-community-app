@@ -39,9 +39,11 @@ test('residents must give address, door and phone; admins only name and category
   assert.match(validateListing({ ...ok, address: '', door_no: '', contact_phone: '12', description: '' }, admin) ?? '', /valid contact/)
 })
 
-test('a door number with a space inside is rejected, one with edge spaces is fine', () => {
-  assert.match(validateListing({ ...ok, door_no: '9 1A' }, res) ?? '', /door/i)
+test('a door number may have inner spaces, dashes or lower case; only an over-long one is rejected', () => {
+  assert.equal(validateListing({ ...ok, door_no: '91 a' }, res), null)
+  assert.equal(validateListing({ ...ok, door_no: '13-1a' }, res), null)
   assert.equal(validateListing({ ...ok, door_no: ' 91a ' }, res), null)
+  assert.match(validateListing({ ...ok, door_no: 'x'.repeat(17) }, res) ?? '', /door/i)
 })
 
 test('phone helpers normalise to a country code and tolerate a missing number', () => {

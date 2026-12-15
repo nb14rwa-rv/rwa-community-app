@@ -14,7 +14,7 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<Service[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<{ kind: 'add'; category: string } | { kind: 'mine' } | null>(null)
+  const [sheet, setSheet] = useState<{ kind: 'add'; category: string } | { kind: 'edit'; listing: Service } | { kind: 'mine' } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const searching = q.trim() !== ''
 
@@ -32,6 +32,12 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
 
   async function setHidden(s: Service, hidden: boolean) {
     const { error: err } = await supabase.rpc('set_listing_hidden', { p_id: s.id, p_hidden: hidden })
+    if (err) setError(err.message); else load()
+  }
+
+  async function remove(s: Service) {
+    if (!window.confirm(`Remove "${s.business_name}" from the directory?`)) return
+    const { error: err } = await supabase.rpc('delete_listing', { p_id: s.id })
     if (err) setError(err.message); else load()
   }
 
@@ -67,7 +73,8 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
       {rows && !error && searching && visible.length === 0 && <StateMessage kind="nomatch" message="No match." />}
       {rows && visible.map((g) => (
         <BusinessRow key={g.category} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
-          showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden} />
+          showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
+          onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
       ))}
 
       <BottomSheet open={sheet?.kind === 'add'} title="Add a business" onClose={closeSheet}>
@@ -76,8 +83,14 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
             onSaved={(m) => { setSheet(null); setNotice(m); load() }} onCancel={closeSheet} />
         )}
       </BottomSheet>
+      <BottomSheet open={sheet?.kind === 'edit'} title="Edit business" onClose={closeSheet}>
+        {sheet?.kind === 'edit' && (
+          <ListingForm personId={null} isAdmin listing={sheet.listing}
+            onSaved={(m) => { setSheet(null); setNotice(m); load() }} onCancel={closeSheet} />
+        )}
+      </BottomSheet>
       <BottomSheet open={sheet?.kind === 'mine'} title="My listings" onClose={closeSheet}>
-        {sheet?.kind === 'mine' && <PersonListings personId={null} isAdmin={false} defaultDoor={defaultDoor} />}
+        {sheet?.kind === 'mine' && <PersonListings personId={null} isAdmin={isAdmin} defaultDoor={defaultDoor} />}
       </BottomSheet>
     </div>
   )

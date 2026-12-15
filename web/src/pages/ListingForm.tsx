@@ -64,7 +64,7 @@ export default function ListingForm({ personId, listing, isAdmin, defaultCategor
         <input inputMode="tel" value={f.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} />
       </label>
       <label>{isAdmin ? 'Door number (optional)' : 'Door number (where you live)'}
-        <input value={f.door_no} maxLength={12} autoCapitalize="characters" onChange={(e) => set('door_no', e.target.value)} />
+        <input value={f.door_no} maxLength={16} autoCapitalize="characters" onChange={(e) => set('door_no', e.target.value)} />
       </label>
       <label>What you offer (optional)
         <textarea rows={2} maxLength={300} value={f.description} onChange={(e) => set('description', e.target.value)} />

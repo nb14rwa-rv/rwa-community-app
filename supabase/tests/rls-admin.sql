@@ -1465,6 +1465,22 @@ set request.jwt.claim.sub = :A1;
 select t.ok('approve and reject are audited',
   (select count(*) from audit_log where action in ('listing_approved', 'listing_rejected') and actor is not null) >= 2);
 
+-- review fixes: door matching, rejected edits, queue detail
+\echo == business listings: review fixes
+reset role;
+insert into houses (house_no, plot_no) values ('T4/9B', 4);
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select save_listing(null, null, 'plumber', 'Door Test Plumbing', 'Pipes and taps', 'Main Rd', ' t4-9b ', '9876500009', 'https://example.com') as l5 \gset
+select t.ok('a hyphenated lower-case door resolves to the stored door', (select door_no from person_listings(:'c1p') where id = :'l5') = 'T4/9B');
+set request.jwt.claim.sub = :A1;
+select t.ok('the queue shows description, website and hidden',
+  (select description = 'Pipes and taps' and website = 'https://example.com' and hidden = false from pending_listings() where id = :'l5'));
+select set_listing_status(:'l5'::uuid, 'rejected');
+set request.jwt.claim.sub = :C1;
+select t.denied($$select save_listing('$$ || :'l5' || $$'::uuid, null, 'plumber', 'Door Test Plumbing', 'Pipes and taps', 'Main Rd', 'T2', '9876500009', null)$$, 'P0001', 'a resident cannot edit a rejected listing', 'rejected');
+set request.jwt.claim.sub = :A1;
+
 -- ------------------------------------------------------------------ public door numbers
 \echo == public door numbers
 reset role;

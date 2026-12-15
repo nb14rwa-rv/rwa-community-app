@@ -102,7 +102,7 @@ export function validateListing(f: ListingForm, { isAdmin }: { isAdmin: boolean 
   if (address.length > 200) return 'The address is limited to 200 characters.'
   const door = f.door_no.trim()
   if (!door && !isAdmin) return 'Enter your door number.'
-  if (door && (/\s/.test(door) || door.length > 12)) return 'Enter the door number without spaces, for example 91A.'
+  if (door.length > 16) return 'That door number is too long.'
   const phone = f.contact_phone.trim()
   if (!phone && !isAdmin) return 'Enter a contact number.'
   if (phone) {

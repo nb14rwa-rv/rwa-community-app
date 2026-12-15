@@ -2,9 +2,10 @@ import { Icon } from '../components/Icon'
 import { callHref, directionsHref, displayPhone, whatsappHref, type Service } from '../lib/services'
 
 /** One category: a heading and a sideways-scrolling row of business cards ending in an "add yours" card. */
-export default function BusinessRow({ category, label, items, isAdmin, showAdd, onAdd, onHide }: {
+export default function BusinessRow({ category, label, items, isAdmin, showAdd, onAdd, onHide, onEdit, onRemove }: {
   category: string; label: string; items: Service[]; isAdmin: boolean; showAdd: boolean
   onAdd: (category: string) => void; onHide: (s: Service, hidden: boolean) => void
+  onEdit: (s: Service) => void; onRemove: (s: Service) => void
 }) {
   return (
     <section className="biz-row" id={`cat-${category}`} aria-labelledby={`cat-h-${category}`}>
@@ -19,6 +20,7 @@ export default function BusinessRow({ category, label, items, isAdmin, showAdd, 
               <div className="service-head">
                 <strong>{s.business_name}</strong>
                 {s.status === 'pending' && <span className="tag">Waiting for approval</span>}
+                {s.status === 'rejected' && <span className="tag">Rejected</span>}
                 {s.hidden && <span className="tag">Hidden</span>}
               </div>
               {s.description && <p>{s.description}</p>}
@@ -32,6 +34,8 @@ export default function BusinessRow({ category, label, items, isAdmin, showAdd, 
                 {dir && <a className="secondary press" href={dir} target="_blank" rel="noopener noreferrer"><Icon name="map-pin" size={18} /> Directions</a>}
                 {s.website && <a className="secondary press" href={s.website} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={18} /> Website</a>}
                 {isAdmin && <button className="secondary press" onClick={() => onHide(s, !s.hidden)}>{s.hidden ? 'Unhide' : 'Hide'}</button>}
+                {isAdmin && <button className="secondary press" onClick={() => onEdit(s)}>Edit</button>}
+                {isAdmin && <button className="secondary press" onClick={() => onRemove(s)}>Remove</button>}
               </div>
             </li>
           )

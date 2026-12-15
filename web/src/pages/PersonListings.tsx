@@ -58,7 +58,7 @@ export default function PersonListings({ personId: given, isAdmin = false, defau
       ))}
       {editing ? (
         <ListingForm
-          personId={given}
+          personId={personId}
           isAdmin={isAdmin}
           defaultDoor={defaultDoor}
           listing={editing === 'new' ? undefined : editing}

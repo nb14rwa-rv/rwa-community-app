@@ -7,11 +7,11 @@ import { guessCategory, normalisePhone, buildInsertSql } from './businesses-lib.
 const rows = parseCsv(readFileSync(new URL('./fixtures/businesses.csv', import.meta.url), 'utf8'));
 
 test('guessCategory maps keywords to the directory categories and defaults to other', () => {
-  assert.equal(guessCategory('Anjali beauty parlour'), 'beautician');
-  assert.equal(guessCategory("Pookie's Cat Haven"), 'pet_care');
-  assert.equal(guessCategory('Eshwari Travels'), 'travel_courier');
-  assert.equal(guessCategory('Skin Theory Clinic'), 'doctor');
-  assert.equal(guessCategory('Smash Hit Badminton Academy'), 'yoga_fitness');
+  assert.equal(guessCategory('Rosewood beauty parlour'), 'beautician');
+  assert.equal(guessCategory("Whiskers' Cat Haven"), 'pet_care');
+  assert.equal(guessCategory('Sample Travels'), 'travel_courier');
+  assert.equal(guessCategory('Example Skin Clinic'), 'doctor');
+  assert.equal(guessCategory('Example Badminton Academy'), 'yoga_fitness');
   assert.equal(guessCategory('Little Joy Academy Preschool'), 'academy_classes');
   assert.equal(guessCategory('Mystery Works'), 'other');
 });
@@ -25,7 +25,7 @@ test('normalisePhone gives 91 plus ten digits, or null when it cannot be a phone
 
 test('buildInsertSql escapes quotes, nulls the missing, approves, has no person, and is safe to run twice', () => {
   const sql = buildInsertSql(rows);
-  assert.match(sql, /'Pookie''s Cat Haven'/);
+  assert.match(sql, /'Whiskers'' Cat Haven'/);
   assert.match(sql, /'918904200000'/);
   assert.match(sql, /'approved'/);
   assert.doesNotMatch(sql, /person_id/);
