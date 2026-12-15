@@ -1523,6 +1523,37 @@ select t.ok('and re-files the rejected listing under other', (select category fr
 select save_listing(null, null, 'other', 'Sun Co', null, '1st Cross', null, null, null, 'Windmills') as l9 \gset
 select t.ok('an admin suggesting a category gets it approved at once', (select status from listing_categories where label = 'Windmills') = 'approved');
 
+-- review fixes: adding approves a pending match, pending categories are pruned, internals are not client-callable
+\echo == listing categories: review fixes
+select t.ok('clients cannot execute the internal category functions',
+  not has_function_privilege('authenticated', 'make_category(text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'prune_pending_category(text)', 'execute'));
+set request.jwt.claim.sub = :D0;
+select save_listing(null, null, 'other', 'Stitch Co', 'Tailoring work', 'Main Rd', 'T2', '9876500013', null, 'Tailoring') as l10 \gset
+set request.jwt.claim.sub = :A1;
+select add_category('tailoring') as tl \gset
+select t.ok('adding a category that is pending approves it', (select status from listing_categories where slug = :'tl') = 'approved');
+set request.jwt.claim.sub = :D0;
+select delete_listing(:'l10'::uuid);
+select save_listing(null, null, 'other', 'Kite Co', 'Kite repair', 'Main Rd', 'T2', '9876500014', null, 'Kite Repair') as l11 \gset
+select delete_listing(:'l11'::uuid);
+select t.ok('deleting the only listing removes its pending category', (select count(*) from listing_categories where label = 'Kite Repair') = 0);
+select save_listing(null, null, 'other', 'Yo Co', 'Yo-yo lessons', 'Main Rd', 'T2', '9876500015', null, 'Yo-Yo Lessons') as l12 \gset
+select save_listing(:'l12'::uuid, null, 'plumber', 'Yo Co', 'Yo-yo lessons', 'Main Rd', 'T2', '9876500015', null);
+select t.ok('moving a listing to another category removes the pending one it left', (select count(*) from listing_categories where label = 'Yo-Yo Lessons') = 0);
+select delete_listing(:'l12'::uuid);
+select save_listing(null, null, 'other', 'Wax Co', 'Candles', 'Main Rd', 'T2', '9876500016', null, 'Candle Making') as l13 \gset
+set request.jwt.claim.sub = :C1;
+select delete_listing(:'l6'::uuid);
+select save_listing(null, null, 'other', 'Wick Co', 'Candle wicks', 'Main Rd', 'T2', '9876500017', null, 'candle making') as l14 \gset
+set request.jwt.claim.sub = :A1;
+select set_listing_status(:'l13'::uuid, 'rejected');
+select t.ok('rejecting one of two listings keeps the shared pending category', (select count(*) from listing_categories where label = 'Candle Making') = 1);
+select set_listing_status(:'l14'::uuid, 'rejected');
+select t.ok('rejecting the last one removes it and re-files both under other',
+  (select count(*) from listing_categories where label = 'Candle Making') = 0
+  and (select count(*) from business_listings where id in (:'l13', :'l14') and category = 'other') = 2);
+
 -- ------------------------------------------------------------------ public door numbers
 \echo == public door numbers
 reset role;

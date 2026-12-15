@@ -14,7 +14,7 @@ const KEYWORDS = [
   ['astrology', ['astro']],
   ['travel_courier', ['travels', 'courier']],
   ['dry_cleaning', ['dry clean', 'laundry']],
-  ['solar', ['solar']],
+  ['solar', ['solar', 'sunfactory']],
   ['event_planning', ['events', 'balloons', 'buntings']],
   ['photographer', ['photography', 'photo']],
   ['software_it', ['technolog', 'software', 'telecom']],

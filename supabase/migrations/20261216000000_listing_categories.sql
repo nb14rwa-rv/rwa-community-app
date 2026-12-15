@@ -64,12 +64,19 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_label text := btrim(coalesce(p_label, ''));
   v_slug text;
+  v_status text;
   v_base text;
   v_n int := 1;
 begin
   if category_norm(v_label) = '' then raise exception 'enter a category name'; end if;
-  select slug into v_slug from listing_categories where category_norm(label) = category_norm(v_label);
-  if found then return v_slug; end if;
+  select slug, status into v_slug, v_status from listing_categories where category_norm(label) = category_norm(v_label);
+  if found then
+    if p_status = 'approved' and v_status = 'pending' then
+      update listing_categories set status = 'approved' where slug = v_slug;
+      perform log_action('category_approved', 'listing_categories', v_slug);
+    end if;
+    return v_slug;
+  end if;
   v_base := trim(both '_' from regexp_replace(lower(v_label), '[^a-z0-9]+', '_', 'g'));
   if v_base !~ '^[a-z]' then v_base := 'c_' || v_base; end if;
   v_base := left(v_base, 36);
@@ -81,6 +88,18 @@ begin
   perform log_action(case when p_status = 'approved' then 'category_added' else 'category_suggested' end,
                      'listing_categories', v_slug);
   return v_slug;
+end $$;
+
+-- Internal: drop a pending category once no live (non-rejected) listing uses it; rejected ones fall back to other.
+create function prune_pending_category(p_slug text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_slug is null then return; end if;
+  if exists (select 1 from listing_categories where slug = p_slug and status = 'pending')
+     and not exists (select 1 from business_listings where category = p_slug and status <> 'rejected') then
+    update business_listings set category = 'other' where category = p_slug;
+    delete from listing_categories where slug = p_slug;
+  end if;
 end $$;
 
 create function add_category(p_label text) returns text
@@ -113,11 +132,12 @@ declare
   v_id uuid := p_id;
   v_status text;
   v_category text := p_category;
+  v_old_cat text;
 begin
   if not (v_admin or is_verified_resident()) then raise exception 'not allowed: residents only'; end if;
 
   if v_id is not null then
-    select person_id, status into v_person, v_status from business_listings where id = v_id for update;
+    select person_id, status, category into v_person, v_status, v_old_cat from business_listings where id = v_id for update;
     if not found then raise exception 'listing not found'; end if;
   elsif v_admin then
     v_person := p_person_id;
@@ -181,6 +201,7 @@ begin
      where id = v_id;
     perform log_action('listing_updated', 'business_listings', v_id::text,
                        jsonb_build_object('person_id', v_person, 'category', v_category));
+    if v_old_cat is distinct from v_category then perform prune_pending_category(v_old_cat); end if;
   end if;
   return v_id;
 end $$;
@@ -198,13 +219,26 @@ begin
   update business_listings set status = p_status, updated_at = now() where id = p_id;
   if p_status = 'approved' then
     update listing_categories set status = 'approved' where slug = v_cat and status = 'pending';
-  elsif exists (select 1 from listing_categories where slug = v_cat and status = 'pending')
-        and not exists (select 1 from business_listings where category = v_cat and id <> p_id) then
-    update business_listings set category = 'other' where id = p_id;
-    delete from listing_categories where slug = v_cat;
+  else
+    perform prune_pending_category(v_cat);
   end if;
   perform log_action(case when p_status = 'approved' then 'listing_approved' else 'listing_rejected' end,
                      'business_listings', p_id::text);
+end $$;
+
+create or replace function delete_listing(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_person uuid; v_cat text;
+begin
+  if not (is_admin() or is_verified_resident()) then raise exception 'not allowed: residents only'; end if;
+  select person_id, category into v_person, v_cat from business_listings where id = p_id;
+  if not found then raise exception 'listing not found'; end if;
+  if not is_admin() and v_person is distinct from my_person_id() then
+    raise exception 'not allowed: you can only edit your own listings';
+  end if;
+  delete from business_listings where id = p_id;
+  perform log_action('listing_deleted', 'business_listings', p_id::text, jsonb_build_object('person_id', v_person));
+  perform prune_pending_category(v_cat);
 end $$;
 
 drop function pending_listings();
@@ -226,9 +260,10 @@ begin
      order by bl.created_at;
 end $$;
 
-revoke execute on function category_norm(text), make_category(text, text), add_category(text), list_categories(),
+revoke execute on function category_norm(text), make_category(text, text), prune_pending_category(text), add_category(text), list_categories(),
   save_listing(uuid, uuid, text, text, text, text, text, text, text, text), set_listing_status(uuid, text),
   pending_listings() from public, anon;
 grant execute on function category_norm(text), add_category(text), list_categories(),
   save_listing(uuid, uuid, text, text, text, text, text, text, text, text), set_listing_status(uuid, text),
   pending_listings() to authenticated;
+revoke execute on function make_category(text, text), prune_pending_category(text) from authenticated;

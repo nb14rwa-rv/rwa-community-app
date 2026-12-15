@@ -18,7 +18,7 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
   const [sheet, setSheet] = useState<{ kind: 'add'; category: string } | { kind: 'edit'; listing: Service } | { kind: 'mine' } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const searching = q.trim() !== ''
-  const { categories, reload: reloadCategories } = useCategories()
+  const { categories, loaded: categoriesLoaded, error: categoriesError, reload: reloadCategories } = useCategories()
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('list_services', { p_category: null, p_q: q.trim() || null })
@@ -72,8 +72,9 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
       {notice && <p className="success" role="status">{notice} <button className="link press" onClick={() => setNotice(null)}>Dismiss</button></p>}
 
       {error && <StateMessage kind="error" message={`Could not load businesses: ${error}`} />}
+      {categoriesError && <StateMessage kind="error" message={`Could not load categories: ${categoriesError}`} onRetry={reloadCategories} />}
       {rows && !error && searching && visible.length === 0 && <StateMessage kind="nomatch" message="No match." />}
-      {rows && visible.map((g) => (
+      {rows && categoriesLoaded && !categoriesError && visible.map((g) => (
         <BusinessRow key={g.category} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
           showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
           onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
