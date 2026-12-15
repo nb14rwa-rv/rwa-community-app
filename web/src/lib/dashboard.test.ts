@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { percent, donutSlices, reminderForGroup, reminderForDoor, yearsAfter, OVERDUE_FROM, OVERDUE_TO, formatRupees, isStale, headlineTiles } from './dashboard.ts'
+import { percent, donutSlices, reminderForGroup, reminderForDoor, yearsAfter, OVERDUE_FROM, OVERDUE_TO, formatRupees, isStale, headlineTiles, yearsSummary } from './dashboard.ts'
 import type { Headline } from './dashboard.ts'
 import { fyLabel } from './fees.ts'
 
@@ -172,4 +172,12 @@ test('outstanding is amber and says "as entered up to" when payments are stale, 
   const nothing = tile({ ...HEAD, days_stale: null, last_payment_on: null }, 'outstanding')
   assert.equal(nothing.tone, 'warn')
   assert.ok(!/NaN|undefined|null/.test(nothing.caption))
+})
+
+test('yearsSummary compresses runs and lists gaps', () => {
+  assert.equal(yearsSummary([]), '')
+  assert.equal(yearsSummary([2022]), '2022-23')
+  assert.equal(yearsSummary([2024, 2022]), '2022-23 and 2024-25')
+  assert.equal(yearsSummary([2021, 2022, 2023, 2024]), '2021-22 to 2024-25')
+  assert.equal(yearsSummary([2021, 2022, 2024]), '2021-22, 2022-23, 2024-25')
 })

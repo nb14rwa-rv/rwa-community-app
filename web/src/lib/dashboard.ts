@@ -182,3 +182,14 @@ export function headlineTiles(h: Headline): HeadlineTile[] {
     },
   ]
 }
+
+/** Short text for the years a door owes: "2022-23", "2022-23 and 2024-25", or "2021-22 to 2024-25" for a run of three or more. */
+export function yearsSummary(years: number[]): string {
+  const ys = [...new Set(years)].sort((a, b) => a - b)
+  if (ys.length === 0) return ''
+  if (ys.length === 1) return fyLabel(ys[0])
+  const run = ys.every((y, i) => i === 0 || y === ys[i - 1] + 1)
+  if (run && ys.length >= 3) return `${fyLabel(ys[0])} to ${fyLabel(ys[ys.length - 1])}`
+  if (ys.length === 2) return `${fyLabel(ys[0])} and ${fyLabel(ys[1])}`
+  return ys.map((y) => fyLabel(y)).join(', ')
+}
