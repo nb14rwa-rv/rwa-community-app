@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  validateListing, callHref, whatsappHref, displayPhone, categoryLabel, CATEGORIES,
-  groupByCategory, directionsHref, associationWhatsappHref, type Service,
+  validateListing, callHref, whatsappHref, displayPhone, categoryLabel, NEW_CATEGORY,
+  groupByCategory, directionsHref, associationWhatsappHref, type Service, type Category,
 } from './services.ts'
 
 const ok = {
   category: 'electrician', business_name: 'Sri Electric', description: 'Wiring and repairs', address: '1st Cross, NGEF',
-  door_no: '91A', contact_phone: '98765 43210', website: '',
+  door_no: '91A', contact_phone: '98765 43210', website: '', new_category: '',
 }
 const res = { isAdmin: false }
 const admin = { isAdmin: true }
@@ -67,43 +67,46 @@ test('directionsHref builds a free Maps search link and is null without an addre
   assert.equal(directionsHref({ business_name: 'A B', address: '  ' }), null)
 })
 
-test('groupByCategory returns every category in order, empty ones included, other last, items sorted by name', () => {
+const cats: Category[] = [
+  { slug: 'doctor', label: 'Doctor', status: 'approved' },
+  { slug: 'plumber', label: 'Plumber', status: 'approved' },
+  { slug: 'solar', label: 'Solar', status: 'approved' },
+  { slug: 'other', label: 'Other', status: 'approved' },
+  { slug: 'pet_taxi', label: 'Pet Taxi', status: 'pending' },
+]
+
+test('groupByCategory returns every approved category in order, empty ones included, other last, items sorted by name', () => {
   const rows = [svc({ id: '1', category: 'plumber', business_name: 'Zed' }), svc({ id: '2', category: 'plumber', business_name: 'Alpha' }),
     svc({ id: '3', category: 'other', business_name: 'M' })]
-  const g = groupByCategory(rows)
-  assert.deepEqual(g.map((x) => x.category), CATEGORIES.map((c) => c.value))
-  assert.equal(g[g.length - 1].category, 'other')
+  const g = groupByCategory(rows, [cats[3], cats[0], cats[1], cats[2], cats[4]])
+  assert.deepEqual(g.map((x) => x.category), ['doctor', 'plumber', 'solar', 'other'])
   assert.deepEqual(g.find((x) => x.category === 'plumber')?.items.map((s) => s.business_name), ['Alpha', 'Zed'])
   assert.equal(g.find((x) => x.category === 'doctor')?.items.length, 0)
   assert.equal(g.find((x) => x.category === 'doctor')?.label, 'Doctor')
 })
 
-test('an unknown category from the server falls into other rather than vanishing', () => {
-  const g = groupByCategory([svc({ category: 'zzz', business_name: 'Lost' })])
-  assert.equal(g[g.length - 1].items.length, 1)
+test('a row in an unknown or still-pending category falls into other rather than vanishing', () => {
+  const g = groupByCategory([svc({ category: 'zzz', business_name: 'Lost' }), svc({ id: '2', category: 'pet_taxi', business_name: 'Taxi Co' })], cats)
+  assert.equal(g[g.length - 1].category, 'other')
+  assert.deepEqual(g[g.length - 1].items.map((s) => s.business_name), ['Lost', 'Taxi Co'])
 })
 
-test('every category has a unique value and a label, and the new ones exist', () => {
-  assert.equal(new Set(CATEGORIES.map((c) => c.value)).size, CATEGORIES.length)
-  assert.equal(categoryLabel('software_it'), 'Software / IT')
-  assert.equal(categoryLabel('unknown'), 'unknown')
-  for (const v of ['pet_care', 'travel_courier', 'store_supermarket', 'academy_classes', 'astrology', 'building_materials']) {
-    assert.ok(CATEGORIES.some((c) => c.value === v), v)
-  }
-  assert.equal(CATEGORIES[CATEGORIES.length - 1].value, 'other')
+test('with no categories loaded yet, everything lands in a single other group', () => {
+  const g = groupByCategory([svc({ business_name: 'A' })], [])
+  assert.equal(g.length, 1)
+  assert.equal(g[0].category, 'other')
+  assert.equal(g[0].items.length, 1)
 })
 
-test('the category list matches the latest category check in the migrations', async () => {
-  const fs = await import('node:fs')
-  const path = await import('node:path')
-  const dir = path.join(process.cwd(), '..', 'supabase', 'migrations')
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
-  let block = ''
-  for (const f of files) {
-    const sql = fs.readFileSync(path.join(dir, f), 'utf8')
-    const m = /category (?:text check \()?in \(([^)]*)\)/s.exec(sql)
-    if (m) block = m[1]
-  }
-  const inSql = [...block.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()
-  assert.deepEqual(inSql, CATEGORIES.map((c) => c.value).sort())
+test('categoryLabel uses the loaded list and falls back to the raw value', () => {
+  assert.equal(categoryLabel('solar', cats), 'Solar')
+  assert.equal(categoryLabel('pet_taxi', cats), 'Pet Taxi')
+  assert.equal(categoryLabel('unknown', cats), 'unknown')
+})
+
+test('choosing a new category needs a name of 2 to 40 characters', () => {
+  assert.match(validateListing({ ...ok, category: NEW_CATEGORY, new_category: '' }, res) ?? '', /category name/i)
+  assert.match(validateListing({ ...ok, category: NEW_CATEGORY, new_category: 'x' }, res) ?? '', /2 to 40/)
+  assert.match(validateListing({ ...ok, category: NEW_CATEGORY, new_category: 'x'.repeat(41) }, res) ?? '', /2 to 40/)
+  assert.equal(validateListing({ ...ok, category: NEW_CATEGORY, new_category: 'Pet Taxi' }, res), null)
 })
