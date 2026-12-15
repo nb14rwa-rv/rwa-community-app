@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import StateMessage from '../components/StateMessage'
 import Services from './Services'
 import { telHref, whatsappChatUrl } from '../lib/memberFormat'
@@ -164,7 +165,7 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
                     <span className="dir-phone">
                       <a className="dir-act" href={telHref(r.phone)} aria-label={`Call ${r.full_name}, ${r.phone}`}><Icon name="phone" size={16} />{r.phone}</a>
                       {whatsappChatUrl(r.phone) && (
-                        <a className="dir-act" href={whatsappChatUrl(r.phone)!} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${r.full_name}`}><Icon name="message-circle" size={16} />WhatsApp</a>
+                        <a className="dir-act" href={whatsappChatUrl(r.phone)!} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${r.full_name}`}><WhatsAppIcon size={16} />WhatsApp</a>
                       )}
                     </span>
                   )}

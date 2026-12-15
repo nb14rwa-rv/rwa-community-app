@@ -1,14 +1,15 @@
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import { businessInitial, callHref, directionsHref, displayPhone, whatsappHref, type Service } from '../lib/services'
 
 /** One category: a heading and a sideways-scrolling row of business cards ending in an "add yours" card. */
-export default function BusinessRow({ category, label, items, isAdmin, showAdd, onAdd, onHide, onEdit, onRemove }: {
-  category: string; label: string; items: Service[]; isAdmin: boolean; showAdd: boolean
+export default function BusinessRow({ category, label, items, isAdmin, showAdd, alt, onAdd, onHide, onEdit, onRemove }: {
+  category: string; label: string; items: Service[]; isAdmin: boolean; showAdd: boolean; alt: boolean
   onAdd: (category: string) => void; onHide: (s: Service, hidden: boolean) => void
   onEdit: (s: Service) => void; onRemove: (s: Service) => void
 }) {
   return (
-    <section className="biz-row" id={`cat-${category}`} aria-labelledby={`cat-h-${category}`}>
+    <section className={alt ? 'biz-row alt' : 'biz-row'} id={`cat-${category}`} aria-labelledby={`cat-h-${category}`}>
       <h3 id={`cat-h-${category}`}>{label} <span className="muted">{items.length > 0 ? `(${items.length})` : ''}</span></h3>
       <ul className="biz-scroll" role="list" tabIndex={0} aria-label={`${label} businesses, scroll sideways`}>
         {items.map((s) => {
@@ -31,12 +32,12 @@ export default function BusinessRow({ category, label, items, isAdmin, showAdd, 
                 </div>
               </div>
               {s.description && <p className="biz-desc">{s.description}</p>}
-              {dir && <a className="biz-line biz-addr" href={dir} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${s.business_name}: ${s.address}`}><Icon name="map-pin" size={16} /><span>{s.address}</span><Icon name="chevron-right" size={16} /></a>}
               {s.website && <a className="biz-line" href={s.website} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={16} /><span>Website</span></a>}
-              {(call || wa) && (
+              {(call || wa || dir) && (
                 <div className="biz-actions">
                   {call && <a className="dir-act biz-call" href={call} aria-label={`Call ${s.business_name}, ${displayPhone(s.contact_phone)}`}><Icon name="phone" size={16} />{displayPhone(s.contact_phone)}</a>}
-                  {wa && <a className="dir-act" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${s.business_name}`}><Icon name="message-circle" size={16} />WhatsApp</a>}
+                  {wa && <a className="dir-act biz-half" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${s.business_name}`}><WhatsAppIcon size={16} />WhatsApp</a>}
+                  {dir && <a className="dir-act biz-half" href={dir} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${s.business_name}`}><Icon name="map-pin" size={16} />Directions</a>}
                 </div>
               )}
               {isAdmin && (

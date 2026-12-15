@@ -75,8 +75,8 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
       {error && <StateMessage kind="error" message={`Could not load businesses: ${error}`} />}
       {categoriesError && <StateMessage kind="error" message={`Could not load categories: ${categoriesError}`} onRetry={reloadCategories} />}
       {rows && !error && searching && visible.length === 0 && <StateMessage kind="nomatch" message="No match." />}
-      {rows && categoriesLoaded && !categoriesError && visible.map((g) => (
-        <BusinessRow key={g.category} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
+      {rows && categoriesLoaded && !categoriesError && visible.map((g, i) => (
+        <BusinessRow key={g.category} alt={i % 2 === 1} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
           showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
           onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
       ))}

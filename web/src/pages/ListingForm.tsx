@@ -79,7 +79,9 @@ export default function ListingForm({ personId, listing, isAdmin, categories, de
         <input value={f.door_no} maxLength={16} autoCapitalize="characters" onChange={(e) => set('door_no', e.target.value)} />
       </label>
       <label>What you offer (optional)
-        <textarea rows={2} maxLength={300} value={f.description} onChange={(e) => set('description', e.target.value)} />
+        <textarea rows={5} maxLength={300} value={f.description} onChange={(e) => set('description', e.target.value)}
+          placeholder="Services, timings, rates, anything a neighbour should know. You can use several lines." />
+        <span className="muted" aria-live="polite">{300 - f.description.length} characters left</span>
       </label>
       <label>Website (optional)
         <input inputMode="url" value={f.website} placeholder="https://" onChange={(e) => set('website', e.target.value)} />
