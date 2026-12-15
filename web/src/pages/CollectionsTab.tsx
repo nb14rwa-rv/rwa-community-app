@@ -7,6 +7,7 @@ import type { ReminderLast } from '../lib/reminders'
 import { OVERDUE_FROM, OVERDUE_TO, formatRupees, isStale, percent, reminderForDoor, reminderForGroup, yearsAfter, yearsSummary } from '../lib/dashboard'
 import type { OverdueDoor, YearCollection } from '../lib/dashboard'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import './dashboard.css'
 
 type Props = {
@@ -100,8 +101,8 @@ function SendReminder({ text, label, door, lastSentAt, onSent }: {
   }
   return (
     <div className="send-reminder">
-      <button type="button" className={confirming ? 'copy-btn secondary press' : 'copy-btn press'} onClick={send} disabled={busy}>
-        <Icon name="message-circle" size={18} /> {confirming ? `Reminded ${status.days === 0 ? 'today' : `${status.days} day${status.days === 1 ? '' : 's'} ago`}. Send again?` : label}
+      <button type="button" className={confirming ? 'wa-btn confirming press' : 'wa-btn press'} onClick={send} disabled={busy}>
+        <WhatsAppIcon size={20} color="currentColor" /> {confirming ? `Reminded ${status.days === 0 ? 'today' : `${status.days} day${status.days === 1 ? '' : 's'} ago`}. Send again?` : label}
       </button>
       {confirming && <button type="button" className="link press" onClick={() => setConfirming(false)}>Cancel</button>}
       <small className={status.recent ? 'muted reminded-recent' : 'muted'}>{status.text}</small>
