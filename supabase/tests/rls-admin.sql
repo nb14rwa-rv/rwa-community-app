@@ -497,6 +497,32 @@ select t.ok('resident gets no dashboard_collections rows', (select count(*) from
 select t.ok('resident gets no dashboard_overdue_doors rows', (select count(*) from dashboard_overdue_doors()) = 0);
 select t.ok('resident gets no dashboard_headline rows', (select count(*) from dashboard_headline()) = 0);
 
+-- ------------------------------------------------------------------ 5d. reminder log
+\echo == 5d. reminder log
+set request.jwt.claim.sub = :A1;
+select house_no as rm_house from rwa_memberships where ended_on is null order by house_no limit 1 \gset
+select t.ok('no reminders logged yet', (select count(*) from reminders_last()) = 0);
+select log_reminder('door', :'rm_house');
+select log_reminder('door', :'rm_house');
+select log_reminder('group');
+select t.ok('reminders_last: door has 2 sends, group has 1',
+  (select times from reminders_last() where kind = 'door' and house_no = :'rm_house') = 2
+  and (select times from reminders_last() where kind = 'group' and house_no is null) = 1);
+select t.ok('last_sent_at is just now', (select last_sent_at from reminders_last() where kind = 'group') > now() - interval '1 minute');
+select t.ok('reminder sends are audited', (select count(*) from audit_log where action = 'reminder_sent' and actor = :A1) = 3);
+select t.denied($$select log_reminder('door')$$, '23514', 'a door reminder needs a door');
+select t.denied($$select log_reminder('group', '91A')$$, '23514', 'a group reminder cannot name a door');
+select t.denied($$insert into reminder_log (kind) values ('group')$$, '42501', 'admin cannot insert reminder rows directly');
+select t.ok('admin cannot update reminder rows (0 rows)', t.rows_affected($$update reminder_log set kind = 'group'$$) = 0);
+select t.ok('admin cannot delete reminder rows (0 rows)', t.rows_affected('delete from reminder_log') = 0);
+set request.jwt.claim.sub = :A3;
+select t.ok('auditor reads no reminders', (select count(*) from reminders_last()) = 0 and (select count(*) from reminder_log) = 0);
+select t.denied($$select log_reminder('group')$$, '42501', 'auditor cannot log a reminder');
+set request.jwt.claim.sub = :C1;
+select t.ok('resident reads no reminders', (select count(*) from reminders_last()) = 0 and (select count(*) from reminder_log) = 0);
+select t.denied($$select log_reminder('group')$$, '42501', 'resident cannot log a reminder');
+set request.jwt.claim.sub = :A1;
+
 -- ------------------------------------------------------------------ 6. audit log integrity
 \echo == 6. audit log
 set request.jwt.claim.sub = :A1;
