@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import ProfileFields from './ProfileFields'
+import { EMPTY_PROFILE, profileTouched, saveProfile, type ProfileForm } from '../lib/memberProfile'
 
 const EMPTY = { name: '', age: '', gender: '', relType: '', relName: '', phone: '', rwa: '' }
 
@@ -11,7 +13,9 @@ const EMPTY = { name: '', age: '', gender: '', relType: '', relName: '', phone: 
 export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo: string; isAdmin: boolean; onAdded: () => void }) {
   const [open, setOpen] = useState(false)
   const [f, setF] = useState(EMPTY)
+  const [pf, setPf] = useState<ProfileForm>(EMPTY_PROFILE)
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof EMPTY, v: string) => setF({ ...f, [k]: v })
 
@@ -21,7 +25,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
     const age = f.age.trim() === '' ? null : Number(f.age)
     if (age !== null && (!Number.isInteger(age) || age < 0 || age > 130)) { setError('Age must be a whole number from 0 to 130.'); return }
     setBusy(true); setError(null)
-    const { error: err } = await supabase.rpc('add_household_member', {
+    const { data: newId, error: err } = await supabase.rpc('add_household_member', {
       p_house_no: houseNo,
       p_full_name: f.name,
       p_age: age,
@@ -31,13 +35,20 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       p_phone: f.phone.trim() || null,
       p_rwa_role: isAdmin && f.rwa ? f.rwa : null,
     })
+    if (err) { setBusy(false); setError(err.message); return }
+    const perr = profileTouched(pf) ? await saveProfile(newId as string, pf) : null
     setBusy(false)
-    if (err) { setError(err.message); return }
-    setF(EMPTY); setOpen(false); onAdded()
+    setF(EMPTY); setPf(EMPTY_PROFILE); setOpen(false); onAdded()
+    setNote(perr ? `The person was added, but the work and blood group details were not saved: ${perr}. Open Edit on their card to try again.` : null)
   }
 
   if (!open) {
-    return <button className="btn-icon press add-family" onClick={() => setOpen(true)}><Icon name="users" size={18} />Add a family member</button>
+    return (
+      <>
+        {note && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{note}</span></p>}
+        <button className="btn-icon press add-family" onClick={() => { setNote(null); setOpen(true) }}><Icon name="users" size={18} />Add a family member</button>
+      </>
+    )
   }
   return (
     <form className="record-form surface add-family-form" onSubmit={submit}>
@@ -58,6 +69,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       </label>
       {f.relType && <label>That relative's name<input value={f.relName} onChange={(e) => set('relName', e.target.value)} autoComplete="off" /></label>}
       <label>Mobile (optional, shared with this household only)<input inputMode="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></label>
+      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} hasPhone={f.phone.trim() !== ''} />
       {isAdmin && (
         <label>Pays the RWA fees for this door?
           <select value={f.rwa} onChange={(e) => set('rwa', e.target.value)}>

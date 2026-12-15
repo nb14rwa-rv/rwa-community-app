@@ -39,6 +39,7 @@ export const iconNames = [
   'triangle-alert',
   'refresh-cw',
   'lock',
+  'briefcase',
 ] as const
 
 export type IconName = typeof iconNames[number]
@@ -125,6 +126,10 @@ export const icons: Record<IconName, Shape[]> = {
   'map-pin': [
     { tag: 'path', attrs: {d: 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0'} },
     { tag: 'circle', attrs: {cx: 12,cy: 10,r: 3} },
+  ],
+  'briefcase': [
+    { tag: 'path', attrs: {d: 'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'} },
+    { tag: 'rect', attrs: {width: 20,height: 14,x: 2,y: 6,rx: 2} },
   ],
   'user': [
     { tag: 'path', attrs: {d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'} },

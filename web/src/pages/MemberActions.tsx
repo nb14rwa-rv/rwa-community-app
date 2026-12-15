@@ -2,20 +2,31 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import type { Member } from '../lib/households'
+import ProfileFields from './ProfileFields'
+import { saveProfile, toForm, type Profile, type ProfileForm } from '../lib/memberProfile'
 
 const REL = ['Father', 'Husband', 'Mother', 'Other']
 
 /** Edit or remove one person on a door. The server decides who may: a resident can't remove a member, a payer or the head. */
-export default function MemberActions({ member, onChanged }: { member: Member; onChanged: () => void }) {
+export default function MemberActions({ member, profile, houseNo, isAdmin = false, onChanged }: { member: Member; profile?: Profile; houseNo: string; isAdmin?: boolean; onChanged: () => void }) {
   const [mode, setMode] = useState<'idle' | 'edit' | 'remove'>('idle')
   const [f, setF] = useState({
     name: member.full_name, age: member.age == null ? '' : String(member.age), gender: member.gender ?? '',
     relType: member.relative_type ?? '', relName: member.relative_name ?? '',
   })
+  const [pf, setPf] = useState<ProfileForm>(toForm(profile))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
   const close = () => { setMode('idle'); setError(null) }
+
+  async function makeHead() {
+    if (!window.confirm(`Make ${member.full_name} the head of family for door ${houseNo}? Their first name and surname initial show in the public door lookup.`)) return
+    setBusy(true); setError(null)
+    const { error: err } = await supabase.rpc('set_household_head', { p_house_no: houseNo, p_person_id: member.person_id })
+    setBusy(false)
+    if (err) setError(err.message); else onChanged()
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -27,8 +38,10 @@ export default function MemberActions({ member, onChanged }: { member: Member; o
       p_person_id: member.person_id, p_full_name: f.name, p_age: age, p_gender: f.gender || null,
       p_relative_type: f.relType || null, p_relative_name: f.relName.trim() || null,
     })
+    if (err) { setBusy(false); setError(err.message); return }
+    const perr = await saveProfile(member.person_id, pf)
     setBusy(false)
-    if (err) { setError(err.message); return }
+    if (perr) { setError(`Details saved, but work and blood group were not: ${perr}`); onChanged(); return }
     close(); onChanged()
   }
 
@@ -45,6 +58,8 @@ export default function MemberActions({ member, onChanged }: { member: Member; o
       <div className="row member-actions">
         <button className="secondary press" onClick={() => setMode('edit')}>Edit</button>
         <button className="secondary press" onClick={() => setMode('remove')}>Remove</button>
+        {isAdmin && !member.is_head && <button className="secondary press" disabled={busy} onClick={makeHead}>Make head</button>}
+        {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       </div>
     )
   }
@@ -78,6 +93,7 @@ export default function MemberActions({ member, onChanged }: { member: Member; o
         </select>
       </label>
       {f.relType && <label>That relative's name<input value={f.relName} onChange={(e) => set('relName', e.target.value)} autoComplete="off" /></label>}
+      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} hasPhone={(member.phones ?? []).some((p) => p.trim() !== '')} whose={f.name.split(' ')[0] || 'this person'} />
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row form-actions">
         <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save'}</button>

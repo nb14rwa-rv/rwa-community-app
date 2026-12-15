@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 
-/** Admin: pick someone already on this door and register them as the person who pays the RWA fees for it. */
+/** Admin: pick someone already on this door who is not yet registered and register them as an owner or tenant member. */
 export default function RegisterPayer({ candidates, onDone }: { candidates: { person_id: string; full_name: string }[]; onDone: () => void }) {
   const [open, setOpen] = useState(false)
   const [person, setPerson] = useState('')
@@ -21,11 +21,11 @@ export default function RegisterPayer({ candidates, onDone }: { candidates: { pe
     setOpen(false); setPerson(''); onDone()
   }
 
-  if (!open) return <button className="secondary press add-family" onClick={() => setOpen(true)}><Icon name="indian-rupee" size={18} />Register who pays the RWA fees</button>
+  if (!open) return <button className="secondary press add-family" onClick={() => setOpen(true)}><Icon name="indian-rupee" size={18} />Register an RWA member</button>
   return (
     <form className="record-form surface add-family-form" onSubmit={submit}>
-      <h3>Who pays the RWA fees for this door?</h3>
-      <p className="muted">One person pays for the whole family. Pick them once.</p>
+      <h3>Register someone on this door as an RWA member</h3>
+      <p className="muted">Usually one person pays for the whole family, so the rest are covered. People already registered are not listed.</p>
       <label>Person
         <select value={person} onChange={(e) => setPerson(e.target.value)} required>
           <option value="">Choose…</option>

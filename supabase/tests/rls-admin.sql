@@ -1797,5 +1797,113 @@ select t.ok('edit and remove are not executable by anon',
   not has_function_privilege('anon', 'edit_household_member(uuid,text,int,text,text,text)', 'execute')
   and not has_function_privilege('anon', 'remove_household_member(uuid)', 'execute'));
 
+-- ------------------------------------------------------------------ member profile: occupation, blood group, opt-ins
+\echo == member profile
+reset role;
+set role anon;
+select t.denied($$select set_member_profile(gen_random_uuid(), 'x', 'O+')$$, '42501', 'anon cannot execute set_member_profile');
+select t.denied($$select member_profiles('T2')$$, '42501', 'anon cannot execute member_profiles');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select add_household_member('T2', 'Donor Dan', 40, 'M', null, null, '9876543210') as dd \gset
+select add_household_member('T2', 'Kid Kiran', 12, 'M', null, null, '9876543211') as kk \gset
+select add_household_member('T2', 'No Phone Nina', 30, 'F') as nn \gset
+select add_household_member('T2', 'No Age Anil', null, 'M', null, null, '9876543212') as na \gset
+select set_member_profile(:'dd', '  Cardiac   Surgeon ', 'o+', true, true);
+select t.ok('a resident records occupation and blood group for a family member: tidied, upper-cased',
+  (select occupation = 'Cardiac Surgeon' and blood_group = 'O+' and share_occupation and share_blood_donor from people where id = :'dd'));
+select t.ok('member_profiles returns them to the household',
+  (select count(*) from member_profiles('T2') where person_id = :'dd' and blood_group = 'O+') = 1);
+select t.ok('the directory shows an opted-in person with occupation, blood group and a phone, even though unconfirmed',
+  (select count(*) from directory() where full_name = 'Donor Dan' and occupation = 'Cardiac Surgeon' and blood_group = 'O+' and phone = '9876543210') = 1);
+select t.denied($$select set_member_profile('$$ || :'kk' || $$', 'Student', 'A+', false, true)$$, 'P0001', 'under 18 cannot be listed as a donor', 'aged 18');
+select t.denied($$select set_member_profile('$$ || :'na' || $$', null, 'A+', false, true)$$, 'P0001', 'an unknown age cannot be listed as a donor', 'aged 18');
+select t.denied($$select set_member_profile('$$ || :'nn' || $$', null, 'A+', false, true)$$, 'P0001', 'a donor needs a phone number on file', 'phone number');
+select t.denied($$select set_member_profile('$$ || :'dd' || $$', 'Doctor', 'Z+', false, false)$$, 'P0001', 'a bad blood group is refused', 'blood group must be');
+select t.denied($$select set_member_profile('$$ || :'dd' || $$', null, 'O+', true, false)$$, 'P0001', 'sharing an occupation needs an occupation', 'add an occupation');
+select t.denied($$select set_member_profile('$$ || :'dd' || $$', '$$ || repeat('x', 61) || $$', null)$$, 'P0001', 'an occupation over 60 characters is refused', 'too long');
+-- minors can still hold a blood group privately, just not be listed
+select set_member_profile(:'kk', 'Student', 'A+', false, false);
+select t.ok('a minor''s blood group is stored but never listed',
+  (select blood_group from people where id = :'kk') = 'A+'
+  and (select count(*) from directory() where full_name = 'Kid Kiran') = 0);
+-- withdrawal and blood group removal
+select set_member_profile(:'dd', 'Cardiac Surgeon', 'O+', true, false);
+select t.ok('turning the donor switch off removes the blood group from the directory but keeps the occupation',
+  (select count(*) from directory() where full_name = 'Donor Dan' and blood_group is null and occupation = 'Cardiac Surgeon') = 1);
+select set_member_profile(:'dd', 'Cardiac Surgeon', null, true, true);
+select t.ok('clearing the blood group also switches the donor opt-in off',
+  (select not share_blood_donor and blood_group is null from people where id = :'dd'));
+select set_member_profile(:'dd', 'Cardiac Surgeon', 'O+', false, true);
+select t.ok('an unshared occupation is not in the directory, a shared donor is',
+  (select count(*) from directory() where full_name = 'Donor Dan' and occupation is null and blood_group = 'O+') = 1);
+-- hidden people never appear
+reset role;
+update people set hidden_from_directory = true where id = :'dd';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('a person hidden from the directory is never listed, opted in or not',
+  (select count(*) from directory() where full_name = 'Donor Dan') = 0);
+reset role;
+update people set hidden_from_directory = false where id = :'dd';
+set role authenticated;
+-- a removed person leaves the lists
+set request.jwt.claim.sub = :C1;
+select add_household_member('T2', 'Gone Gita', 35, 'F', null, null, '9876543213') as gg \gset
+select set_member_profile(:'gg', 'Lawyer', 'B+', true, true);
+select t.ok('an opted-in person is listed', (select count(*) from directory() where full_name = 'Gone Gita') = 1);
+select remove_household_member(:'gg');
+select t.ok('a person removed from the door leaves the directory', (select count(*) from directory() where full_name = 'Gone Gita') = 0);
+-- other households and signed-in people
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.denied($$select set_member_profile('$$ || :'dd' || $$', 'Hacked', 'A+')$$, 'P0001', 'another household cannot set a profile', 'own door');
+select t.ok('another household reads no profiles for this door', (select count(*) from member_profiles('T2')) = 0);
+select t.ok('but a resident of another door still sees the opted-in person in the directory',
+  (select count(*) from directory() where full_name = 'Donor Dan' and blood_group = 'O+') = 1);
+set request.jwt.claim.sub = :C1;
+select t.denied($$select set_member_profile('$$ || :'hl' || $$', 'Renamed', 'A+')$$, 'P0001', 'a housemate cannot set the profile of a person who has signed in', 'signed in');
+select set_member_profile(:'c1p', 'Teacher', 'AB-', false, false);
+select t.ok('a signed-in person can set their own profile', (select blood_group from people where id = :'c1p') = 'AB-');
+set request.jwt.claim.sub = :A1;
+select set_member_profile(:'hl', 'Plumber', 'B-', true, false);
+select t.ok('an admin can set the profile of a person who has signed in', (select occupation from people where id = :'hl') = 'Plumber');
+select t.ok('profile changes are audited with before and after',
+  (select count(*) from audit_log where action = 'member_profile_set' and target_id = :'dd' and actor = :C1
+     and detail->'after'->>'blood_group' = 'O+') >= 1);
+-- add cap: a household can add at most 20 people, an admin is not capped
+reset role;
+insert into people (house_no, full_name, source)
+  select 'T3', 'Filler ' || g, 'self' from generate_series(1, greatest(0, 20 - (select count(*) from people where house_no = 'T3'))) g;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.denied($$select add_household_member('T3', 'One Too Many')$$, 'P0001', 'a household cannot add more than 20 people', 'most people');
+set request.jwt.claim.sub = :A1;
+select add_household_member('T3', 'Admin Can Add') as ac \gset
+select t.ok('an admin is not capped', (select count(*) from people where id = :'ac') = 1);
+select t.ok('the new functions are not executable by anon',
+  not has_function_privilege('anon', 'set_member_profile(uuid,text,text,boolean,boolean)', 'execute')
+  and not has_function_privilege('anon', 'member_profiles(text)', 'execute'));
+
+-- ------------------------------------------------------------------ set_household_head
+\echo == set_household_head
+reset role;
+set role anon;
+select t.denied($$select set_household_head('T2', gen_random_uuid())$$, '42501', 'anon cannot execute set_household_head');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.denied($$select set_household_head('T2', '$$ || :'dd' || $$')$$, 'P0001', 'a resident cannot set the head', 'admins only');
+set request.jwt.claim.sub = :A1;
+select set_household_head('T2', :'dd');
+select t.ok('an admin can change the head of a door to another person on it',
+  (select person_id from house_heads where house_no = 'T2') = :'dd'
+  and (select head_name from household_cards() where house_no = 'T2') = 'Donor Dan');
+select t.denied($$select set_household_head('T2', '$$ || :'ac' || $$')$$, 'P0001', 'the head must be on the same door', 'not on this door');
+select t.denied($$select set_household_head('NOPE', '$$ || :'dd' || $$')$$, 'P0001', 'an unknown door is refused', 'unknown door');
+select t.ok('changing the head is audited with the old and new person',
+  (select count(*) from audit_log where action = 'household_head_set' and target_id = 'T2'
+     and detail->>'new_person' = :'dd' and detail ? 'old_person') >= 1);
+select t.ok('set_household_head is not executable by anon', not has_function_privilege('anon', 'set_household_head(text,uuid)', 'execute'));
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
