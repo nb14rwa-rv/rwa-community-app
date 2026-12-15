@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql, planTypeFix } from './fees-lib.mjs';
+import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql, planTypeFix, stablePersonId } from './fees-lib.mjs';
 
 const path = (f) => new URL(`./${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
@@ -312,4 +312,19 @@ test('planTypeFix: a hand-picked person links the row; a different name (new own
   assert.equal(r.unmatched.length, 0);
   assert.deepEqual(r.items.filter((i) => i.person_id === P1).map((i) => i.year), [2021, 2022, 2023, 2024, 2025, 2026]);
   assert.deepEqual(r.items.filter((i) => i.person_id === P2).map((i) => [i.year, i.receipt]), [[2026, null]]);
+});
+
+test('planTypeFix: a joint register name linked to one of its people keeps the history', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111';
+  const row = { house_no: '1', name: 'Sudesh V / Girish L', m_type: '', status: '', y2017: '', y2018: '', y2019: '', y2020: '', y2021: '9/010121', y2022: '', y2023: '', y2024: '', y2025: '', y2026: '' };
+  const r = planTypeFix({ register: [row], choices: new Map([['1', 'AM']]), people: [{ house_no: '1', person_id: P1, full_name: 'Sudesh V' }], links: new Map([['1', P1]]) });
+  assert.equal(r.items.find((i) => i.year === 2021).receipt.no, '9');
+  assert.equal(r.items.length, 6);
+});
+
+test('stablePersonId: same door and name always give the same valid UUID; different input differs', () => {
+  const a = stablePersonId('24', 'Dr Srinivas M R');
+  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(a, stablePersonId('24', 'Dr Srinivas M R'));
+  assert.notEqual(a, stablePersonId('89', 'Dr Srinivas M R'));
 });

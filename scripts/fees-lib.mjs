@@ -1,4 +1,5 @@
 // Pure helpers for the fee register import (no I/O).
+import { createHash } from 'node:crypto';
 import { q } from './csv-util.mjs';
 import { sameName } from './name-match.mjs';
 
@@ -97,7 +98,9 @@ export function planTypeFix({ register, choices, people, links = new Map() }) {
     const linked = links.get(String(row.house_no).trim());
     const m = linked ? { status: 'matched', person_id: linked } : matchMembership(row.house_no, row.name, people);
     const picked = linked ? people.find((p) => p.person_id === linked) : null;
-    const newOwner = Boolean(linked) && !(picked && sameName(row.name, picked.full_name));
+    // A joint register name ("A / B", "A & B") is the same household when any one of its names is the picked person.
+    const regNames = [row.name, ...String(row.name).split(/[/&]|\band\b/i).map((x) => x.trim()).filter(Boolean)];
+    const newOwner = Boolean(linked) && !(picked && regNames.some((n) => sameName(n, picked.full_name)));
     if (m.status !== 'matched' || used.has(m.person_id)) {
       unmatched.push({ house_no: row.house_no, name: row.name, reason: m.status === 'matched' ? 'duplicate_person' : m.status === 'none' ? 'no_person_match' : 'ambiguous' });
       continue;
@@ -111,4 +114,13 @@ export function planTypeFix({ register, choices, people, links = new Map() }) {
     }
   }
   return { memberships, items, unmatched };
+}
+
+/** A repeatable UUID for a person who is not in the database yet, so re-running the build never makes a second person. */
+export function stablePersonId(houseNo, fullName) {
+  const h = createHash('sha1').update(`rwa-register:${houseNo}:${fullName}`).digest();
+  h[6] = (h[6] & 0x0f) | 0x50;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const x = h.subarray(0, 16).toString('hex');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
 }
