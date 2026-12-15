@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import Services from './Services'
-import { BLOOD_GROUPS, filterDirectory } from '../lib/profileUtils'
+import { BLOOD_GROUPS, filterDirectory, groupByHouse } from '../lib/profileUtils'
 
 type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean; occupation: string | null; blood_group: string | null }
 
@@ -89,6 +89,8 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   }, [isAdmin])
 
   const shown = useMemo(() => filterDirectory(rows, q, group), [rows, q, group])
+  const households = useMemo(() => groupByHouse(shown), [shown])
+  const filtering = q.trim() !== '' || group !== ''
   const donorCount = rows.filter((r) => r.blood_group).length
   const unclaimed = rows.filter((r) => !r.claimed).length
 
@@ -137,20 +139,29 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
         <StateMessage kind="empty" message="No residents are listed yet. Residents appear here once their house claim has been approved." />
       )}
       {loaded && !error && rows.length > 0 && shown.length === 0 && <StateMessage kind="nomatch" message="No match." />}
+      {loaded && !error && rows.length > 0 && shown.length > 0 && (
+        <p className="muted dir-count" aria-live="polite">
+          {filtering ? `${shown.length} ${shown.length === 1 ? 'person' : 'people'} at ${households.length} ${households.length === 1 ? 'house' : 'houses'}` : `${households.length} houses`}
+        </p>
+      )}
       <ul className="dir-list">
-        {shown.map((r, i) => (
+        {households.map((h, i) => (
           <li
-            key={i}
+            key={h.house_no.toLowerCase()}
             className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
             style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
           >
-            <span className="door-tile" aria-label={`Door ${r.house_no}`}><strong className="house-no" data-long={r.house_no.length > 5 ? '' : undefined}>{r.house_no}</strong></span>
+            <span className="door-tile" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>
             <span className="dir-body">
-              <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
-              {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
-              {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
-              {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
-              {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
+              {h.members.map((r, j) => (
+                <span key={j} className="dir-member">
+                  <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
+                  {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
+                  {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
+                  {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
+                  {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
+                </span>
+              ))}
             </span>
           </li>
         ))}
