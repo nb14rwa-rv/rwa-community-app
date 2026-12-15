@@ -20,6 +20,7 @@ import Install from './pages/Install'
 import InstallBanner from './components/InstallBanner'
 import WhatsAppFab from './components/WhatsAppFab'
 import QuickPaymentFab from './components/QuickPaymentFab'
+import ComplaintFab from './components/ComplaintFab'
 import { useInstall } from './lib/useInstall'
 
 function Footer() {
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="*" element={<Signed />} />
       </Routes>
       <WhatsAppFab />
+      <ComplaintFab />
     </BrowserRouter>
   )
 }
