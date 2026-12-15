@@ -7,7 +7,7 @@ import { categoryLabel, displayPhone, type Listing } from '../lib/services'
 const MAX = 3
 
 /** One person's own listings with add, edit and delete. personId null = the signed-in resident (resolved here). */
-export default function PersonListings({ personId: given }: { personId: string | null }) {
+export default function PersonListings({ personId: given, isAdmin = false, defaultDoor = '' }: { personId: string | null; isAdmin?: boolean; defaultDoor?: string }) {
   const [personId, setPersonId] = useState<string | null>(given)
   const [rows, setRows] = useState<Listing[] | null>(null)
   const [editing, setEditing] = useState<Listing | 'new' | null>(null)
@@ -47,6 +47,7 @@ export default function PersonListings({ personId: given }: { personId: string |
           <div>
             <strong>{l.business_name}</strong> <span className="tag">{categoryLabel(l.category)}</span>
             {l.hidden && <span className="tag">Hidden by committee</span>}
+            {l.status !== 'approved' && <span className="tag">{l.status === 'pending' ? 'Waiting for approval' : 'Not approved'}</span>}
             <div className="muted">{displayPhone(l.contact_phone)}</div>
           </div>
           <div className="row">
@@ -57,13 +58,15 @@ export default function PersonListings({ personId: given }: { personId: string |
       ))}
       {editing ? (
         <ListingForm
-          personId={given}
+          personId={personId}
+          isAdmin={isAdmin}
+          defaultDoor={defaultDoor}
           listing={editing === 'new' ? undefined : editing}
           onSaved={() => { setEditing(null); load() }}
           onCancel={() => setEditing(null)}
         />
-      ) : rows.length < MAX ? (
-        <button className="btn-icon press" onClick={() => setEditing('new')}><Icon name="check" size={18} />Add a service</button>
+      ) : rows.filter((r) => r.status !== 'rejected').length < MAX ? (
+        <button className="btn-icon press" onClick={() => setEditing('new')}><Icon name="check" size={18} />Add a business</button>
       ) : <p className="muted">The most you can list is {MAX}.</p>}
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
     </div>

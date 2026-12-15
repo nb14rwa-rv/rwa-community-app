@@ -101,7 +101,7 @@ function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pic
                   {isAdmin && (
                     <details>
                       <summary>Services listed</summary>
-                      <PersonListings personId={m.person_id} />
+                      <PersonListings personId={m.person_id} isAdmin />
                     </details>
                   )}
                 </li>

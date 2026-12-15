@@ -18,6 +18,7 @@ import Privacy from './pages/Privacy'
 import Join from './pages/Join'
 import Install from './pages/Install'
 import InstallBanner from './components/InstallBanner'
+import WhatsAppFab from './components/WhatsAppFab'
 import { useInstall } from './lib/useInstall'
 
 function Footer() {
@@ -41,6 +42,7 @@ export default function App() {
         <Route path="/install" element={<main><Install /></main>} />
         <Route path="*" element={<Signed />} />
       </Routes>
+      <WhatsAppFab />
     </BrowserRouter>
   )
 }
@@ -98,7 +100,7 @@ function Signed() {
           <Route path="/" element={verified || me.isAdmin ? <Households /> : <NeedsInvite me={me} />} />
           <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
-          <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
+          <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />
           <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />

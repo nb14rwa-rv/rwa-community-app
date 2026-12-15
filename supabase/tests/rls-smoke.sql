@@ -153,6 +153,7 @@ select 'unlinked house_claims (expect 0)', count(*) from house_claims;
 select 'unlinked fee_charges (expect 0)', count(*) from fee_charges;
 select 'unlinked payments (expect 0)', count(*) from payments;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
+select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text)', 'execute');
 select 'public_door_numbers returns door numbers only (expect SETOF text)', pg_get_function_result('public_door_numbers'::regproc);
 select 'unlinked household_memberships (expect 0)', count(*) from household_memberships;
 select 'unlinked person_phones (expect 0)', count(*) from person_phones;

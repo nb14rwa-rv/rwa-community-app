@@ -1,24 +1,29 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
+import BottomSheet from '../components/BottomSheet'
+import BusinessRow from './BusinessRow'
+import ListingForm from './ListingForm'
 import PersonListings from './PersonListings'
-import { CATEGORIES, callHref, categoryLabel, displayPhone, whatsappHref, type Service } from '../lib/services'
+import { CATEGORIES, groupByCategory, type Service } from '../lib/services'
+import './services.css'
 
-/** Services directory: who in the community does what, with a call button. Signed-in residents and admins only. */
-export default function Services({ isAdmin }: { isAdmin: boolean }) {
-  const [category, setCategory] = useState('')
+/** Business directory: one sideways row per category, with an "add yours" card. Signed-in residents and admins only. */
+export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boolean; defaultDoor?: string }) {
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<Service[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [mine, setMine] = useState(false)
+  const [sheet, setSheet] = useState<{ kind: 'add'; category: string } | { kind: 'edit'; listing: Service } | { kind: 'mine' } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const searching = q.trim() !== ''
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase.rpc('list_services', { p_category: category || null, p_q: q.trim() || null })
+    const { data, error: err } = await supabase.rpc('list_services', { p_category: null, p_q: q.trim() || null })
     if (err) { setError(err.message); setRows([]); return }
     setError(null)
     setRows((data as Service[] | null) ?? [])
-  }, [category, q])
+  }, [q])
 
   useEffect(() => {
     const t = setTimeout(() => { load() }, 250)   // light debounce while typing
@@ -30,52 +35,63 @@ export default function Services({ isAdmin }: { isAdmin: boolean }) {
     if (err) setError(err.message); else load()
   }
 
+  async function remove(s: Service) {
+    if (!window.confirm(`Remove "${s.business_name}" from the directory?`)) return
+    const { error: err } = await supabase.rpc('delete_listing', { p_id: s.id })
+    if (err) setError(err.message); else load()
+  }
+
+  const groups = useMemo(() => groupByCategory(rows ?? []), [rows])
+  const visible = searching ? groups.filter((g) => g.items.length > 0) : groups
+  const closeSheet = useCallback(() => setSheet(null), [])
+
+  function jump(category: string) {
+    if (category) document.getElementById(`cat-${category}`)?.scrollIntoView({ block: 'start' })
+  }
+
   return (
     <div className="services">
       <div className="row">
-        <select aria-label="Filter by what they do" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">All services</option>
+        <select aria-label="Jump to a category" value="" onChange={(e) => jump(e.target.value)}>
+          <option value="">Jump to a category…</option>
           {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
       </div>
       <div className="search-bar">
         <Icon name="search" size={20} className="search-icon" />
         <input type="search" inputMode="search" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Search a service or a name" aria-label="Search services" autoComplete="off" />
+          placeholder="Search a business, service or place" aria-label="Search businesses" autoComplete="off" />
       </div>
 
-      <button className="secondary press" onClick={() => setMine(!mine)} aria-expanded={mine}>
-        {mine ? 'Close my services' : 'List my services'}
-      </button>
-      {mine && <PersonListings personId={null} />}
+      <div className="row">
+        <button className="secondary press" onClick={() => setSheet({ kind: 'mine' })}>My listings</button>
+        {isAdmin && <button className="secondary press" onClick={() => setSheet({ kind: 'add', category: '' })}>Add business</button>}
+      </div>
+      {notice && <p className="success" role="status">{notice} <button className="link press" onClick={() => setNotice(null)}>Dismiss</button></p>}
 
-      {error && <StateMessage kind="error" message={`Could not load services: ${error}`} />}
-      {rows && !error && rows.length === 0 && (
-        <StateMessage kind="empty" message={category || q ? 'No match.' : 'Nobody has listed a service yet. Be the first: tap "List my services".'} />
-      )}
-      <ul className="dir-list">
-        {(rows ?? []).map((s) => (
-          <li key={s.id} className="service-card surface">
-            <div className="service-head">
-              <strong>{s.business_name}</strong>
-              <span className="tag">{categoryLabel(s.category)}</span>
-              {s.hidden && <span className="tag">Hidden</span>}
-            </div>
-            <p>{s.description}</p>
-            {s.service_area && <p className="muted"><Icon name="map-pin" size={14} /> {s.service_area}</p>}
-            <p className="muted"><Icon name="user" size={14} /> {s.owner_name}{s.house_no ? `, door ${s.house_no}` : ''}</p>
-            <div className="row">
-              <a className="btn-icon press" href={callHref(s.contact_phone)}><Icon name="phone" size={18} />Call {displayPhone(s.contact_phone)}</a>
-              <a className="secondary press" href={whatsappHref(s.contact_phone)} target="_blank" rel="noopener noreferrer">
-                <Icon name="message-circle" size={18} /> WhatsApp
-              </a>
-              {isAdmin && (
-                <button className="secondary press" onClick={() => setHidden(s, !s.hidden)}>{s.hidden ? 'Unhide' : 'Hide'}</button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {error && <StateMessage kind="error" message={`Could not load businesses: ${error}`} />}
+      {rows && !error && searching && visible.length === 0 && <StateMessage kind="nomatch" message="No match." />}
+      {rows && visible.map((g) => (
+        <BusinessRow key={g.category} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
+          showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
+          onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
+      ))}
+
+      <BottomSheet open={sheet?.kind === 'add'} title="Add a business" onClose={closeSheet}>
+        {sheet?.kind === 'add' && (
+          <ListingForm personId={null} isAdmin={isAdmin} defaultCategory={sheet.category} defaultDoor={isAdmin ? '' : defaultDoor}
+            onSaved={(m) => { setSheet(null); setNotice(m); load() }} onCancel={closeSheet} />
+        )}
+      </BottomSheet>
+      <BottomSheet open={sheet?.kind === 'edit'} title="Edit business" onClose={closeSheet}>
+        {sheet?.kind === 'edit' && (
+          <ListingForm personId={null} isAdmin listing={sheet.listing}
+            onSaved={(m) => { setSheet(null); setNotice(m); load() }} onCancel={closeSheet} />
+        )}
+      </BottomSheet>
+      <BottomSheet open={sheet?.kind === 'mine'} title="My listings" onClose={closeSheet}>
+        {sheet?.kind === 'mine' && <PersonListings personId={null} isAdmin={isAdmin} defaultDoor={defaultDoor} />}
+      </BottomSheet>
     </div>
   )
 }

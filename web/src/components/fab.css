@@ -1,0 +1,12 @@
+/* Floating WhatsApp button. Below 700px it sits above the bottom tab bar; z-index is under the bottom sheet. */
+.wa-fab {
+  position: fixed; z-index: 10;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  width: 56px; height: 56px; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-card); background: #128c7e; color: #fff; box-shadow: var(--glass-shadow);
+  transition: transform var(--dur-fast);
+}
+.wa-fab:hover { transform: scale(1.05); }
+@media (min-width: 700px) { .wa-fab { bottom: 20px; } }
+@media print { .wa-fab { display: none; } }
