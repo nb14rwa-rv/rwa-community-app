@@ -42,6 +42,17 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
 
 export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; houses?: string[] }) {
   const [params, setParams] = useSearchParams()
+  // Keep the search bar (and, on Services, the category headings) directly under the sticky header.
+  useEffect(() => {
+    const header = document.querySelector('header')
+    if (!header) return
+    const set = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(header)
+    return () => ro.disconnect()
+  }, [])
+
   const tab = params.get('tab') === 'people' ? 'people' : 'services'
   const selectTab = (t: 'people' | 'services') => {
     const next = new URLSearchParams(params)
@@ -70,17 +81,6 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-
-  // Keep the search bar directly under the sticky header.
-  useEffect(() => {
-    const header = document.querySelector('header')
-    if (!header) return
-    const set = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`)
-    set()
-    const ro = new ResizeObserver(set)
-    ro.observe(header)
-    return () => ro.disconnect()
-  }, [])
 
   useEffect(() => {
     load(isAdmin).then((r) => {

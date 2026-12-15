@@ -46,6 +46,16 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
   const groups = useMemo(() => groupByCategory(rows ?? [], categories), [rows, categories])
   const visible = groups.filter((g) => g.items.length > 0)
   const empty = searching ? [] : groups.filter((g) => g.items.length === 0)
+  // Category headings stick just below the sticky header and search bar, so they need the search bar's height.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.services .search-bar')
+    if (!bar) return
+    const set = () => document.documentElement.style.setProperty('--search-h', `${bar.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [])
   const closeSheet = useCallback(() => setSheet(null), [])
 
   function jump(category: string) {
