@@ -3,22 +3,20 @@ import { Icon } from './Icon'
 import { inviteRequestMessage, supportWhatsAppUrl, validateInviteRequest } from '../lib/invite'
 import { matchDoor } from '../lib/households'
 import { useDoors } from '../lib/useDoors'
+import { ASSOCIATION_WHATSAPP } from '../lib/services'
 
 /**
  * "Ask the committee for an invite": collects door (required), name and mobile (optional) and opens WhatsApp with
  * them already in the message. The app cannot know these for someone who is not linked yet, so the person types them.
  */
 export default function RequestInvite({ defaultName = '', startOpen = false }: { defaultName?: string; startOpen?: boolean }) {
-  const number = import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined
+  const number = ASSOCIATION_WHATSAPP
   const [open, setOpen] = useState(startOpen)
   const [name, setName] = useState(defaultName)
   const [door, setDoor] = useState('')
   const [mobile, setMobile] = useState('')
   const [error, setError] = useState<string | null>(null)
   const doors = useDoors()
-
-  // Without a configured support number there is nowhere to send the request.
-  if (!supportWhatsAppUrl(number, 'x')) return null
 
   function send(e: React.FormEvent) {
     e.preventDefault()
