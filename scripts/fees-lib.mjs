@@ -37,11 +37,12 @@ export function parseCell(raw, { today = new Date().toISOString().slice(0, 10) }
 
 export function chargePlan({ m_type, status, cells }) {
   const mt = String(m_type ?? '').trim().toUpperCase();
-  if (mt !== 'LM' && mt !== 'AM') return null;
+  // AMO: an owner who never paid the one-time life-membership fee but pays the yearly subscription (payer O).
+  if (mt !== 'LM' && mt !== 'AM' && mt !== 'AMO') return null;
   if (String(status ?? '').trim().toUpperCase() === 'V') return null;
   const start = YEARS.find((y) => parseCell(cells[y]).kind !== 'blank');
   if (start === undefined) return null;
-  return { payerKind: mt === 'LM' ? 'O' : 'T', years: CHARGE_YEARS.filter((y) => y >= start) };
+  return { payerKind: mt === 'LM' || mt === 'AMO' ? 'O' : 'T', years: CHARGE_YEARS.filter((y) => y >= start) };
 }
 
 export function matchMembership(houseNo, name, memberships) {
@@ -73,4 +74,35 @@ export function buildImportSql(items) {
   }
   out.push('commit;');
   return out.join('\n') + '\n';
+}
+
+/**
+ * Plan the import for register rows whose M Type was blank and has now been confirmed by a person.
+ * choices: Map(house_no -> 'LM' | 'AM' | 'AMO' | 'SKIP'); people: [{house_no, person_id, full_name}] from the live database.
+ * Returns the rwa_memberships to create, the charge items (same shape buildImportSql takes) and the rows left out.
+ * AMO is stored as an AM membership whose subscription is paid as an owner.
+ */
+export function planTypeFix({ register, choices, people }) {
+  const memberships = [], items = [], unmatched = [];
+  const used = new Set();
+  for (const row of register) {
+    const type = choices.get(String(row.house_no).trim());
+    if (!type || type === 'SKIP') continue;
+    const cells = Object.fromEntries(YEARS.map((y) => [y, row[`y${y}`] ?? '']));
+    const plan = chargePlan({ m_type: type, status: row.status, cells });
+    if (!plan) { unmatched.push({ house_no: row.house_no, name: row.name, reason: 'no_charge_plan' }); continue; }
+    const m = matchMembership(row.house_no, row.name, people);
+    if (m.status !== 'matched' || used.has(m.person_id)) {
+      unmatched.push({ house_no: row.house_no, name: row.name, reason: m.status === 'matched' ? 'duplicate_person' : m.status === 'none' ? 'no_person_match' : 'ambiguous' });
+      continue;
+    }
+    used.add(m.person_id);
+    memberships.push({ person_id: m.person_id, house_no: row.house_no, type: type === 'LM' ? 'LM' : 'AM' });
+    for (const year of plan.years) {
+      const c = parseCell(cells[year]);
+      if (c.kind === 'paid_no_receipt' || c.kind === 'unknown') continue; // left out for review, as in the main import
+      items.push({ person_id: m.person_id, house_no: row.house_no, payerKind: plan.payerKind, year, receipt: c.kind === 'receipt' ? { no: c.no, date: c.date } : null });
+    }
+  }
+  return { memberships, items, unmatched };
 }

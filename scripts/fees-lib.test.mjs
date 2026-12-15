@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql } from './fees-lib.mjs';
+import { YEARS, CHARGE_YEARS, parseCell, chargePlan, matchMembership, buildImportSql, planTypeFix } from './fees-lib.mjs';
 
 const path = (f) => new URL(`./${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
@@ -279,4 +279,24 @@ test('review csv guards formulas and normalises m_type', () => {
   assert.equal(r.status, 0);
   const review = readFileSync(join(r.out, 'fees-door-fallback-review.csv'), 'utf8');
   assert.equal(review, "house_no,register_name,member_name,m_type,years_with_entries\n30/A,'=cmd Aa,'@evil Quark,LM,1\n");
+});
+
+test('chargePlan: AMO is an owner who pays the subscription only (payer O)', () => {
+  const cells = { 2021: '', 2022: '12/010122', 2023: '', 2024: '', 2025: '', 2026: '' };
+  const plan = chargePlan({ m_type: 'AMO', status: '', cells });
+  assert.equal(plan.payerKind, 'O');
+  assert.deepEqual(plan.years, [2022, 2023, 2024, 2025, 2026]);
+});
+
+test('planTypeFix: confirmed types create memberships and charges; skipped and unknown people are left out', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111', P2 = '22222222-2222-4222-8222-222222222222';
+  const reg = (house_no, name, y2022, y2023) => ({ house_no, name, m_type: '', status: '', y2017: '', y2018: '', y2019: '', y2020: '', y2021: '', y2022, y2023, y2024: '', y2025: '', y2026: '' });
+  const register = [reg('1', 'Asha Rao', '5/010122', ''), reg('2', 'Ben Kumar', '6/020223', ''), reg('3', 'Cy Dev', '7/030323', ''), reg('4', 'No Person', 'NP', '')];
+  const choices = new Map([['1', 'AMO'], ['2', 'LM'], ['3', 'SKIP'], ['4', 'AM']]);
+  const people = [{ house_no: '1', person_id: P1, full_name: 'Asha Rao' }, { house_no: '2', person_id: P2, full_name: 'Ben Kumar' }];
+  const r = planTypeFix({ register, choices, people });
+  assert.deepEqual(r.memberships, [{ person_id: P1, house_no: '1', type: 'AM' }, { person_id: P2, house_no: '2', type: 'LM' }]);
+  assert.deepEqual(r.items.filter((i) => i.person_id === P1).map((i) => [i.payerKind, i.year]), [['O', 2022], ['O', 2023], ['O', 2024], ['O', 2025], ['O', 2026]]);
+  assert.equal(r.items.find((i) => i.person_id === P2 && i.year === 2022).receipt.no, '6');
+  assert.deepEqual(r.unmatched.map((u) => [u.house_no, u.reason]), [['4', 'no_person_match']]);
 });
