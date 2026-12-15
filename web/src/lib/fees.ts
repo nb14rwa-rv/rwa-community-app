@@ -68,6 +68,13 @@ export function groupByPerson(
   return out
 }
 
+/** People at a door who still owe something, with the total due. Used by the quick record-payment sheet. */
+export function payersWithDues(rows: FeeRow[]): { person_id: string; full_name: string; payer_kind: 'O' | 'T'; due: number }[] {
+  return groupByPerson(rows)
+    .map((g) => ({ person_id: g.person_id, full_name: g.full_name, payer_kind: g.payer_kind, due: personOutstanding(g.years) }))
+    .filter((p) => p.due > 0)
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function formatDate(iso: string): string {

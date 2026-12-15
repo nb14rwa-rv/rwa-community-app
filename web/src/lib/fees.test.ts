@@ -7,6 +7,7 @@ import {
   dueAmount,
   outstandingTotal,
   groupByPerson,
+  payersWithDues,
   paidDetail,
   formatDate,
   type FeeRow,
@@ -142,4 +143,19 @@ test('paidMessage names the door, amount and note and leaves room for the UTR', 
   assert.match(m, /door 91A/)
   assert.match(m, /RWA-91A-O-2026/)
   assert.match(m, /UTR\): $/)
+})
+
+test('payersWithDues lists only people who still owe, with what they owe, by name', () => {
+  const row = (person_id: string, full_name: string, year: number, amount: number, paid_amount: number, kind: 'O' | 'T'): FeeRow => ({
+    person_id, full_name, fee_type: 'subscription', year, amount, paid_amount, paid: paid_amount >= amount,
+    payer_kind: kind, house_no: '91A', receipt_no: null, paid_on: null,
+  })
+  const out = payersWithDues([
+    row('t', 'Asha', 2026, 1000, 0, 'T'),
+    row('o', 'Ravi', 2025, 1000, 400, 'O'),
+    row('o', 'Ravi', 2026, 1000, 0, 'O'),
+    row('x', 'Paid Up', 2026, 1000, 1000, 'O'),
+  ])
+  assert.deepEqual(out.map((p) => [p.person_id, p.due, p.payer_kind]), [['t', 1000, 'T'], ['o', 1600, 'O']])
+  assert.deepEqual(payersWithDues([]), [])
 })
