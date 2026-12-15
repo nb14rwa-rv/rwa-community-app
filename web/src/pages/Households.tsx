@@ -59,7 +59,7 @@ export default function Households() {
         <div className="road-filter">
           {mains.length > 0 && (
             <label>Main road
-              <select value={main} onChange={(e) => { setMain(e.target.value); setCross('') }}>
+              <select className={main ? 'on' : undefined} value={main} onChange={(e) => { setMain(e.target.value); setCross('') }}>
                 <option value="">All main roads</option>
                 {mains.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
@@ -67,14 +67,14 @@ export default function Households() {
           )}
           {crosses.length > 0 && (
             <label>Cross road
-              <select value={cross} onChange={(e) => { setCross(e.target.value); setMain('') }}>
+              <select className={cross ? 'on' : undefined} value={cross} onChange={(e) => { setCross(e.target.value); setMain('') }}>
                 <option value="">All cross roads</option>
                 {crosses.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
           )}
           {filtering && (
-            <button type="button" className="link press" onClick={() => { setMain(''); setCross('') }}>
+            <button type="button" className="road-clear press" onClick={() => { setMain(''); setCross('') }}>
               <Icon name="x" size={16} /> Clear roads
             </button>
           )}
@@ -112,12 +112,9 @@ export default function Households() {
                   style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
                   to={`/door?no=${encodeURIComponent(c.house_no)}`}
                 >
-                  <span className="door-tile" aria-label={doorLabel(c.house_no, c.sub_status)}>
+                  <span className={`door-tile tile-${badge.tone}`} aria-label={doorLabel(c.house_no, c.sub_status)}>
                     <strong className="house-no" data-long={c.house_no.length > 5 ? '' : undefined}>{c.house_no}</strong>
-                    <span className={`sub-badge sub-${badge.tone}`} title={badge.label}>
-                      {badge.icon && <Icon name={badge.icon} size={14} />}
-                      <span className="visually-hidden">{badge.label}</span>
-                    </span>
+                    {badge.icon && <Icon name={badge.icon} size={16} className="tile-mark" />}
                   </span>
                   <span className="house-main">
                     {c.head_name
