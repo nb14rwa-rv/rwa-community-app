@@ -24,3 +24,10 @@ export function relativeText(type: string | null, name: string | null): string |
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/\s+/g, '')}`
 }
+
+/** wa.me chat link for an Indian mobile number (10 digits, or with 91 in front), or null when it cannot be a mobile. */
+export function whatsappChatUrl(phone: string): string | null {
+  let digits = phone.replace(/\D/g, '')
+  if (digits.length === 10) digits = '91' + digits
+  return /^91[6-9]\d{9}$/.test(digits) ? `https://wa.me/${digits}` : null
+}

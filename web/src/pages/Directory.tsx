@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import Services from './Services'
+import { telHref, whatsappChatUrl } from '../lib/memberFormat'
 import { BLOOD_GROUPS, filterDirectory, groupByHouse } from '../lib/profileUtils'
 
 type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean; occupation: string | null; blood_group: string | null }
@@ -156,7 +157,15 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
               {h.members.map((r, j) => (
                 <li key={j} className="dir-member">
                   <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
-                  {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
+                  {r.phone && (
+                    <span className="dir-phone">
+                      <span className="dir-number">{r.phone}</span>
+                      <a className="dir-act" href={telHref(r.phone)} aria-label={`Call ${r.full_name}`}><Icon name="phone" size={16} />Call</a>
+                      {whatsappChatUrl(r.phone) && (
+                        <a className="dir-act" href={whatsappChatUrl(r.phone)!} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${r.full_name}`}><Icon name="message-circle" size={16} />WhatsApp</a>
+                      )}
+                    </span>
+                  )}
                   {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
                   {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
                   {isAdmin && !r.claimed && <span className="tag">not claimed</span>}

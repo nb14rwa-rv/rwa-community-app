@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ageGenderText, relativeText, telHref } from './memberFormat.ts'
+import { ageGenderText, relativeText, telHref, whatsappChatUrl } from './memberFormat.ts'
 
 test('ageGenderText joins age and gender, or whichever exists', () => {
   assert.equal(ageGenderText(32, 'F'), '32 F')
@@ -31,4 +31,16 @@ test('relativeText with a name but no or unknown type shows just a generic label
 test('telHref strips spaces and keeps the number', () => {
   assert.equal(telHref('98450 12345'), 'tel:9845012345')
   assert.equal(telHref(' +91 98450 12345 '), 'tel:+919845012345')
+})
+
+test('whatsappChatUrl opens a plain chat, adding +91 to a 10 digit number', () => {
+  assert.equal(whatsappChatUrl('98450 12345'), 'https://wa.me/919845012345')
+  assert.equal(whatsappChatUrl('+91 98450-12345'), 'https://wa.me/919845012345')
+  assert.equal(whatsappChatUrl('919845012345'), 'https://wa.me/919845012345')
+})
+
+test('whatsappChatUrl gives nothing for a number that cannot be a mobile', () => {
+  assert.equal(whatsappChatUrl('12345'), null)
+  assert.equal(whatsappChatUrl(''), null)
+  assert.equal(whatsappChatUrl('080 2345 6789'), null)
 })
