@@ -13,6 +13,8 @@ test('guessCategory maps keywords to the directory categories and defaults to ot
   assert.equal(guessCategory('Example Skin Clinic'), 'doctor');
   assert.equal(guessCategory('Example Badminton Academy'), 'yoga_fitness');
   assert.equal(guessCategory('Little Joy Academy Preschool'), 'academy_classes');
+  assert.equal(guessCategory('Evershine Dry Cleaners - Nagarabhavi'), 'dry_cleaning');
+  assert.equal(guessCategory('Bright Solar Pvt Ltd'), 'solar');
   assert.equal(guessCategory('Mystery Works'), 'other');
 });
 

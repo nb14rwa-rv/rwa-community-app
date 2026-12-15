@@ -13,6 +13,8 @@ const KEYWORDS = [
   ['insurance_finance', ['insurance', 'advisory', 'finance']],
   ['astrology', ['astro']],
   ['travel_courier', ['travels', 'courier']],
+  ['dry_cleaning', ['dry clean', 'laundry']],
+  ['solar', ['solar']],
   ['event_planning', ['events', 'balloons', 'buntings']],
   ['photographer', ['photography', 'photo']],
   ['software_it', ['technolog', 'software', 'telecom']],
