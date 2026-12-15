@@ -21,7 +21,9 @@ export default function BusinessRow({ category, label, items, isAdmin, showAdd, 
               <div className="biz-head">
                 <span className="biz-initial" aria-hidden="true">{businessInitial(s.business_name)}</span>
                 <div className="biz-title">
-                  <strong>{s.business_name}</strong>
+                  {s.website
+                    ? <a className="biz-name-link" href={s.website} target="_blank" rel="noopener noreferrer" aria-label={`${s.business_name}, opens website`}><strong>{s.business_name}</strong><Icon name="external-link" size={14} /></a>
+                    : <strong>{s.business_name}</strong>}
                   <span className="biz-tags">
                     {s.house_no && <span className="tag biz-neighbour">Neighbour · Door {s.house_no}</span>}
                     {s.status === 'pending' && <span className="tag">Waiting for approval</span>}
@@ -32,7 +34,6 @@ export default function BusinessRow({ category, label, items, isAdmin, showAdd, 
                 </div>
               </div>
               {s.description && <p className="biz-desc">{s.description}</p>}
-              {s.website && <a className="biz-line" href={s.website} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={16} /><span>Website</span></a>}
               {(call || wa || dir) && (
                 <div className="biz-actions">
                   {call && <a className="dir-act biz-call" href={call} aria-label={`Call ${s.business_name}, ${displayPhone(s.contact_phone)}`}><Icon name="phone" size={16} />{displayPhone(s.contact_phone)}</a>}

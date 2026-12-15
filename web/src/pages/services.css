@@ -18,12 +18,11 @@
 .biz-initial { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--r-ctl); background: linear-gradient(160deg, #5a6a7c, #66768a); color: var(--accent-ink); font-weight: 700; font-size: 18px; }
 .biz-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; align-items: flex-start; }
 .biz-title strong { overflow-wrap: anywhere; line-height: 1.25; }
+.biz-name-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+.biz-name-link .icon { margin-left: 4px; vertical-align: -1px; }
 .biz-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .biz-tags .tag { margin-left: 0; }
 .biz-tags .biz-neighbour { background: #e3f0f9; color: var(--accent); font-weight: 600; }
-.biz-line { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
-.biz-line .icon { flex: none; }
-.biz-line span { flex: 1; min-width: 0; }
 .biz-actions { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: auto; }
 .biz-actions .dir-act { justify-content: center; }
 .biz-call { flex: 1 1 auto; min-width: 0; }
