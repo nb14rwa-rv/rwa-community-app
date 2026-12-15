@@ -32,3 +32,15 @@
 .person-listings { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.5rem 0; }
 .services { display: flex; flex-direction: column; gap: 0.75rem; }
 .services a.secondary, .service-card a.secondary { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.9rem; background: var(--surface-fill); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-ctl); text-decoration: none; }
+
+.pay-to { margin: 0; }
+.pay-cta { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 52px; border-radius: var(--r-card); background: var(--accent); color: #fff; font-weight: 600; font-size: 1.05rem; text-decoration: none; }
+.pay-other { width: 100%; }
+.pay-other summary { min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--accent); }
+.pay-qr-box { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.pay-copy { display: flex; flex-direction: column; gap: 0.4rem; width: 100%; }
+.pay-copy button { min-height: 44px; justify-content: center; word-break: break-all; }
+.pay-done { width: 100%; border-top: 1px solid rgba(0,0,0,0.08); padding-top: 0.75rem; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
+.pay-paid { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 48px; width: 100%; border: 2px solid var(--accent); border-radius: var(--r-card); color: var(--accent); font-weight: 600; text-decoration: none; }
+.pay-done-next .pay-paid { background: var(--accent); color: #fff; }
+.pay-pending { display: flex; align-items: center; gap: 0.4rem; margin: 0; }
