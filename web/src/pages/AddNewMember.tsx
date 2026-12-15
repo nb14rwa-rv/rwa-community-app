@@ -17,10 +17,10 @@ export default function AddNewMember({ personId, onDone }: { personId: string; o
     setOpen(false); onDone()
   }
 
-  if (!open) return <button className="secondary press" onClick={() => setOpen(true)}>Add as new member</button>
+  if (!open) return <button className="secondary press" onClick={() => setOpen(true)}>Register as RWA member</button>
   return (
     <div className="record-form">
-      <label>New member is a
+      <label>RWA member type
         <select value={role} onChange={(e) => setRole(e.target.value as 'owner' | 'tenant')}>
           <option value="owner">Owner (membership fee + subscription)</option>
           <option value="tenant">Tenant (subscription only)</option>
