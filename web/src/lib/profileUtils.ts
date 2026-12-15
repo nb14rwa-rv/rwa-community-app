@@ -29,6 +29,20 @@ export function filterDirectory<T extends { blood_group?: string | null; house_n
   })
 }
 
+/** One group per door (case and spacing ignored), doors in numeric order, members by name. */
+export function groupByHouse<T extends { house_no: string; full_name: string }>(rows: T[]): { house_no: string; members: T[] }[] {
+  const groups = new Map<string, { house_no: string; members: T[] }>()
+  for (const r of rows) {
+    const key = r.house_no.trim().toLowerCase()
+    const g = groups.get(key)
+    if (g) g.members.push(r)
+    else groups.set(key, { house_no: r.house_no.trim(), members: [r] })
+  }
+  const out = [...groups.values()]
+  for (const g of out) g.members.sort((a, b) => a.full_name.localeCompare(b.full_name))
+  return out.sort((a, b) => a.house_no.localeCompare(b.house_no, undefined, { numeric: true }))
+}
+
 export type ProfileForm = { occupation: string; blood: string; shareOcc: boolean; shareDonor: boolean; occTouched: boolean; donorTouched: boolean }
 export const EMPTY_PROFILE: ProfileForm = { occupation: '', blood: '', shareOcc: false, shareDonor: false, occTouched: false, donorTouched: false }
 

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import StateMessage from '../components/StateMessage'
 import Services from './Services'
-import { BLOOD_GROUPS, filterDirectory } from '../lib/profileUtils'
+import { telHref, whatsappChatUrl } from '../lib/memberFormat'
+import { BLOOD_GROUPS, filterDirectory, groupByHouse } from '../lib/profileUtils'
 
 type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean; occupation: string | null; blood_group: string | null }
 
@@ -40,19 +42,30 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
 
 export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; houses?: string[] }) {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'services' ? 'services' : 'people'
+  // Keep the search bar (and, on Services, the category headings) directly under the sticky header.
+  useEffect(() => {
+    const header = document.querySelector('header')
+    if (!header) return
+    const set = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(header)
+    return () => ro.disconnect()
+  }, [])
+
+  const tab = params.get('tab') === 'people' ? 'people' : 'services'
   const selectTab = (t: 'people' | 'services') => {
     const next = new URLSearchParams(params)
-    if (t === 'services') next.set('tab', 'services'); else next.delete('tab')
+    if (t === 'people') next.set('tab', 'people'); else next.delete('tab')
     setParams(next, { replace: true })
   }
   return (
     <section>
       <h2>Directory</h2>
-      <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'services' ? 1 : 0 } as CSSProperties}>
+      <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'people' ? 1 : 0 } as CSSProperties}>
         <span className="seg-indicator" aria-hidden="true" />
-        <button role="tab" className="seg-tab" id="tab-people" aria-selected={tab === 'people'} aria-controls="panel-dir" onClick={() => selectTab('people')}>People</button>
         <button role="tab" className="seg-tab" id="tab-services" aria-selected={tab === 'services'} aria-controls="panel-dir" onClick={() => selectTab('services')}>Services</button>
+        <button role="tab" className="seg-tab" id="tab-people" aria-selected={tab === 'people'} aria-controls="panel-dir" onClick={() => selectTab('people')}>People</button>
       </div>
       <div role="tabpanel" id="panel-dir" aria-labelledby={`tab-${tab}`}>
         {tab === 'services' ? <Services isAdmin={isAdmin} defaultDoor={houses[0] ?? ''} /> : <PeopleDirectory isAdmin={isAdmin} />}
@@ -69,17 +82,6 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Keep the search bar directly under the sticky header.
-  useEffect(() => {
-    const header = document.querySelector('header')
-    if (!header) return
-    const set = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`)
-    set()
-    const ro = new ResizeObserver(set)
-    ro.observe(header)
-    return () => ro.disconnect()
-  }, [])
-
   useEffect(() => {
     load(isAdmin).then((r) => {
       setRows(r.rows)
@@ -89,6 +91,8 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   }, [isAdmin])
 
   const shown = useMemo(() => filterDirectory(rows, q, group), [rows, q, group])
+  const households = useMemo(() => groupByHouse(shown), [shown])
+  const filtering = q.trim() !== '' || group !== ''
   const donorCount = rows.filter((r) => r.blood_group).length
   const unclaimed = rows.filter((r) => !r.claimed).length
 
@@ -137,21 +141,37 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
         <StateMessage kind="empty" message="No residents are listed yet. Residents appear here once their house claim has been approved." />
       )}
       {loaded && !error && rows.length > 0 && shown.length === 0 && <StateMessage kind="nomatch" message="No match." />}
+      {loaded && !error && filtering && shown.length > 0 && (
+        <p className="muted dir-count" aria-live="polite">
+          {`${shown.length} ${shown.length === 1 ? 'person' : 'people'} at ${households.length} ${households.length === 1 ? 'house' : 'houses'}`}
+        </p>
+      )}
       <ul className="dir-list">
-        {shown.map((r, i) => (
+        {households.map((h, i) => (
           <li
-            key={i}
+            key={h.house_no.toLowerCase()}
             className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
             style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
           >
-            <span className="door-tile" aria-label={`Door ${r.house_no}`}><strong className="house-no" data-long={r.house_no.length > 5 ? '' : undefined}>{r.house_no}</strong></span>
-            <span className="dir-body">
-              <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
-              {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
-              {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
-              {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
-              {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
-            </span>
+            <span className="door-tile" role="img" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>
+            <ul className="dir-body dir-members">
+              {h.members.map((r, j) => (
+                <li key={j} className="dir-member">
+                  <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
+                  {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
+                  {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
+                  {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
+                  {r.phone && (
+                    <span className="dir-phone">
+                      <a className="dir-act" href={telHref(r.phone)} aria-label={`Call ${r.full_name}, ${r.phone}`}><Icon name="phone" size={16} />{r.phone}</a>
+                      {whatsappChatUrl(r.phone) && (
+                        <a className="dir-act" href={whatsappChatUrl(r.phone)!} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${r.full_name}`}><WhatsAppIcon size={16} />WhatsApp</a>
+                      )}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>

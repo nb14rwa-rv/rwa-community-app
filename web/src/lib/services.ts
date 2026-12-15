@@ -1,3 +1,4 @@
+import { parseIndianPhone } from './indianPhone.ts'
 /** A directory category, loaded from the database (see useCategories). Pending ones are only visible to admins. */
 export type Category = { slug: string; label: string; status: 'approved' | 'pending' }
 
@@ -30,17 +31,21 @@ export function categoryLabel(value: string, categories: Category[]): string {
   return categories.find((c) => c.slug === value)?.label ?? value
 }
 
-function phoneDigits(phone: string): string {
-  const d = phone.replace(/\D/g, '')
-  return d.length === 10 ? `91${d}` : d
+export const callHref = (phone: string | null): string | null => {
+  if (!phone) return null
+  const p = parseIndianPhone(phone)
+  return p ? `tel:+91${p.national}` : `tel:${phone.replace(/\D/g, '')}`
 }
-export const callHref = (phone: string | null): string | null => (phone ? `tel:+${phoneDigits(phone)}` : null)
-export const whatsappHref = (phone: string | null): string | null => (phone ? `https://wa.me/${phoneDigits(phone)}` : null)
+/** A WhatsApp chat link for a mobile only; a landline or an unreadable number gets none. */
+export const whatsappHref = (phone: string | null): string | null => {
+  const p = phone ? parseIndianPhone(phone) : null
+  return p && !p.landline ? `https://wa.me/91${p.national}` : null
+}
 export const associationWhatsappHref = (): string => `https://wa.me/${ASSOCIATION_WHATSAPP}`
 export function displayPhone(phone: string | null): string {
   if (!phone) return ''
-  const d = phoneDigits(phone)
-  return d.startsWith('91') && d.length === 12 ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : `+${d}`
+  const p = parseIndianPhone(phone)
+  return p && !p.landline ? `+91 ${p.national.slice(0, 5)} ${p.national.slice(5)}` : phone.trim()
 }
 
 /** A free Google Maps search link (no API key). Null when there is no address to search. */
@@ -96,4 +101,10 @@ export function validateListing(f: ListingForm, { isAdmin }: { isAdmin: boolean 
   const site = f.website.trim()
   if (site && !/^https?:\/\//i.test(site)) return 'The website must start with http:// or https://.'
   return null
+}
+
+/** The first letter or digit of a business name, upper-cased, for its tile. A bullet when there is none. */
+export function businessInitial(name: string): string {
+  const m = name.match(/[\p{L}\p{N}]/u)
+  return m ? m[0].toLocaleUpperCase() : '\u2022'
 }

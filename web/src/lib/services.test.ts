@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  validateListing, callHref, whatsappHref, displayPhone, categoryLabel, NEW_CATEGORY,
+  validateListing, businessInitial, callHref, whatsappHref, displayPhone, categoryLabel, NEW_CATEGORY,
   groupByCategory, directionsHref, associationWhatsappHref, type Service, type Category,
 } from './services.ts'
 
@@ -109,4 +109,25 @@ test('choosing a new category needs a name of 2 to 40 characters', () => {
   assert.match(validateListing({ ...ok, category: NEW_CATEGORY, new_category: 'x' }, res) ?? '', /2 to 40/)
   assert.match(validateListing({ ...ok, category: NEW_CATEGORY, new_category: 'x'.repeat(41) }, res) ?? '', /2 to 40/)
   assert.equal(validateListing({ ...ok, category: NEW_CATEGORY, new_category: 'Pet Taxi' }, res), null)
+})
+
+test('a landline with a trunk 0 gets the right call link and no WhatsApp', () => {
+  assert.equal(callHref('080 2345 6789'), 'tel:+918023456789')
+  assert.equal(whatsappHref('080 2345 6789'), null)
+  assert.equal(displayPhone('080 2345 6789'), '080 2345 6789')
+})
+
+test('a number we cannot read still gets a call link as typed and no WhatsApp', () => {
+  assert.equal(callHref('12345'), 'tel:12345')
+  assert.equal(whatsappHref('12345'), null)
+  assert.equal(displayPhone('12345'), '12345')
+})
+
+test('businessInitial is the first letter or digit, upper-cased, skipping symbols and spaces', () => {
+  assert.equal(businessInitial('Ramesh Plumbing Works'), 'R')
+  assert.equal(businessInitial('  \u201cnandini\u201d milk'), 'N')
+  assert.equal(businessInitial('3 Star Tailors'), '3')
+  assert.equal(businessInitial('\u0CB6\u0CCD\u0CB0\u0CC0 Stores'), '\u0CB6')
+  assert.equal(businessInitial('***'), '\u2022')
+  assert.equal(businessInitial(''), '\u2022')
 })

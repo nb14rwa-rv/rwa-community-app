@@ -44,7 +44,18 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
   }
 
   const groups = useMemo(() => groupByCategory(rows ?? [], categories), [rows, categories])
-  const visible = searching ? groups.filter((g) => g.items.length > 0) : groups
+  const visible = groups.filter((g) => g.items.length > 0)
+  const empty = searching ? [] : groups.filter((g) => g.items.length === 0)
+  // Category headings stick just below the sticky header and search bar, so they need the search bar's height.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.services .search-bar')
+    if (!bar) return
+    const set = () => document.documentElement.style.setProperty('--search-h', `${bar.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [])
   const closeSheet = useCallback(() => setSheet(null), [])
 
   function jump(category: string) {
@@ -74,11 +85,20 @@ export default function Services({ isAdmin, defaultDoor = '' }: { isAdmin: boole
       {error && <StateMessage kind="error" message={`Could not load businesses: ${error}`} />}
       {categoriesError && <StateMessage kind="error" message={`Could not load categories: ${categoriesError}`} onRetry={reloadCategories} />}
       {rows && !error && searching && visible.length === 0 && <StateMessage kind="nomatch" message="No match." />}
-      {rows && categoriesLoaded && !categoriesError && visible.map((g) => (
-        <BusinessRow key={g.category} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
+      {rows && categoriesLoaded && !categoriesError && visible.map((g, i) => (
+        <BusinessRow key={g.category} alt={i % 2 === 1} category={g.category} label={g.label} items={g.items} isAdmin={isAdmin}
           showAdd={!searching} onAdd={(category) => setSheet({ kind: 'add', category })} onHide={setHidden}
           onEdit={(listing) => setSheet({ kind: 'edit', listing })} onRemove={remove} />
       ))}
+      {rows && categoriesLoaded && !categoriesError && empty.length > 0 && (
+        <section className="biz-empty" aria-labelledby="biz-empty-h">
+          <h3 id="biz-empty-h">Nobody listed yet</h3>
+          <p className="muted">Tap a category to add the first business.</p>
+          <div className="row">
+            {empty.map((g) => <button key={g.category} className="secondary press" onClick={() => setSheet({ kind: 'add', category: g.category })}>{g.label}</button>)}
+          </div>
+        </section>
+      )}
 
       <BottomSheet open={sheet?.kind === 'add'} title="Add a business" onClose={closeSheet}>
         {sheet?.kind === 'add' && (

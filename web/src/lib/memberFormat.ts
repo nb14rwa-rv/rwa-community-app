@@ -1,3 +1,4 @@
+import { parseIndianPhone } from './indianPhone.ts'
 const RELATIVE_LABEL: Record<string, string> = {
   Father: "Father's name",
   Husband: "Husband's name",
@@ -23,4 +24,10 @@ export function relativeText(type: string | null, name: string | null): string |
 /** tel: link target with whitespace removed. */
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/\s+/g, '')}`
+}
+
+/** wa.me chat link for an Indian mobile number, or null for a landline or a number that cannot be read. */
+export function whatsappChatUrl(phone: string): string | null {
+  const p = parseIndianPhone(phone)
+  return p && !p.landline ? `https://wa.me/91${p.national}` : null
 }
