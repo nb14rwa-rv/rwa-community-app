@@ -2,10 +2,10 @@ import type { CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/iconData'
-import { useCountUp } from '../lib/useCountUp'
 import { useDashboard } from '../lib/useDashboard'
 import { formatDate } from '../lib/fees'
-import type { Overview } from '../lib/dashboard'
+import { headlineTiles, isStale } from '../lib/dashboard'
+import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
 import './subscription.css'
@@ -23,7 +23,7 @@ export default function Dashboard() {
     else next.delete('tab')
     setParams(next, { replace: true })
   }
-  const { status, error, overview, collections, overdue, recordedUntil, retry } = data
+  const { status, error, overview, headline, collections, overdue, recordedUntil, retry } = data
 
   return (
     <div className="dashboard">
@@ -49,7 +49,11 @@ export default function Dashboard() {
 
       {status === 'ready' && overview && (
         <>
-          {recordedUntil && <p className="muted">Payments recorded up to {formatDate(recordedUntil)}</p>}
+          {recordedUntil && (
+            <p className={headline && isStale(headline.days_stale) ? 'stale-note' : 'muted'}>
+              Payments recorded up to {formatDate(recordedUntil)}
+            </p>
+          )}
           <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'collections' ? 1 : 0 } as CSSProperties}>
             <span className="seg-indicator" aria-hidden="true" />
             <button role="tab" className="seg-tab" id="tab-overview" aria-selected={tab === 'overview'} aria-controls="panel-dash" onClick={() => selectTab('overview')}>Overview</button>
@@ -57,8 +61,8 @@ export default function Dashboard() {
           </div>
           <div role="tabpanel" id="panel-dash" aria-labelledby={`tab-${tab}`}>
             {tab === 'overview'
-              ? <OverviewTab overview={overview} />
-              : <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} />}
+              ? <OverviewTab overview={overview} headline={headline} />
+              : <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} />}
           </div>
         </>
       )}
@@ -66,43 +70,39 @@ export default function Dashboard() {
   )
 }
 
-function Tile({ label, value, icon }: { label: string; value: number; icon: IconName }) {
-  const shown = useCountUp(value)
+const TILE_ICON: Record<string, IconName> = {
+  collected: 'indian-rupee',
+  outstanding: 'triangle-alert',
+  members: 'house',
+  signedin: 'users',
+  heads: 'badge-check',
+  needs: 'inbox',
+}
+
+function Tile({ tile }: { tile: HeadlineTile }) {
   return (
-    <div className="tile">
-      <Icon name={icon} size={20} className="tile-icon" />
-      <span className="tile-value">{shown}</span>
-      <span className="tile-label">{label}</span>
+    <div className={`tile tone-${tile.tone}`}>
+      <Icon name={TILE_ICON[tile.key] ?? 'circle-check'} size={20} className="tile-icon" />
+      <span className={tile.value.length > 12 ? 'tile-value tile-value-long' : 'tile-value'}>{tile.value}</span>
+      <span className="tile-label">{tile.label}</span>
+      <span className="tile-caption">{tile.caption}</span>
     </div>
   )
 }
 
-function OverviewTab({ overview: o }: { overview: Overview }) {
-  const tiles: { label: string; value: number; icon: IconName }[] = [
-    { label: 'Members', value: o.members_lm + o.members_am, icon: 'users' },
-    { label: 'Life members', value: o.members_lm, icon: 'badge-check' },
-    { label: 'Tenants', value: o.members_am, icon: 'key-round' },
-    { label: 'Doors', value: o.doors_total, icon: 'house' },
-  ]
+function OverviewTab({ overview: o, headline }: { overview: Overview; headline: Headline | null }) {
   return (
     <>
-      <div className="tiles">
-        {tiles.map((t) => <Tile key={t.label} {...t} />)}
-      </div>
+      {headline && (
+        <div className="tiles">
+          {headlineTiles(headline).map((t) => <Tile key={t.key} tile={t} />)}
+        </div>
+      )}
       <DonutChart
         title="Membership"
         slices={[
           { label: 'Life members', value: o.members_lm, tone: 'accent' },
           { label: 'Tenants', value: o.members_am, tone: 'good' },
-        ]}
-      />
-      <DonutChart
-        title="Door status"
-        slices={[
-          { label: 'Occupied', value: o.doors_occupied, tone: 'good' },
-          { label: 'Vacant', value: o.doors_vacant, tone: 'muted' },
-          { label: 'Unknown', value: o.doors_unknown, tone: 'accent' },
-          { label: 'Disputed', value: o.doors_disputed, tone: 'bad' },
         ]}
       />
     </>
