@@ -3,16 +3,22 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import { CATEGORIES, validateListing, type Listing, type ListingForm as Form } from '../lib/services'
 
-/** Create or edit one service listing. personId null means the signed-in resident's own. */
-export default function ListingForm({ personId, listing, onSaved, onCancel }: {
-  personId: string | null; listing?: Listing; onSaved: () => void; onCancel: () => void
+/**
+ * Create or edit one business listing. personId null = the signed-in resident's own (or, for an admin, a shop with no
+ * person). Residents' saves wait for committee approval; admins' go live at once.
+ */
+export default function ListingForm({ personId, listing, isAdmin, defaultCategory = '', defaultDoor = '', onSaved, onCancel }: {
+  personId: string | null; listing?: Listing; isAdmin: boolean; defaultCategory?: string; defaultDoor?: string
+  onSaved: (message: string) => void; onCancel: () => void
 }) {
   const [f, setF] = useState<Form>({
-    category: listing?.category ?? '',
+    category: listing?.category ?? defaultCategory,
     business_name: listing?.business_name ?? '',
     description: listing?.description ?? '',
-    service_area: listing?.service_area ?? '',
+    address: listing?.address ?? '',
+    door_no: listing?.door_no ?? defaultDoor,
     contact_phone: listing?.contact_phone ?? '',
+    website: listing?.website ?? '',
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -20,7 +26,7 @@ export default function ListingForm({ personId, listing, onSaved, onCancel }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    const problem = validateListing(f)
+    const problem = validateListing(f, { isAdmin })
     if (problem) { setError(problem); return }
     setBusy(true); setError(null)
     const { error: err } = await supabase.rpc('save_listing', {
@@ -28,39 +34,48 @@ export default function ListingForm({ personId, listing, onSaved, onCancel }: {
       p_person_id: personId,
       p_category: f.category,
       p_business_name: f.business_name.trim(),
-      p_description: f.description.trim(),
-      p_service_area: f.service_area.trim() || null,
-      p_contact_phone: f.contact_phone.trim(),
+      p_description: f.description.trim() || null,
+      p_address: f.address.trim() || null,
+      p_door_no: f.door_no.trim() || null,
+      p_contact_phone: f.contact_phone.trim() || null,
+      p_website: f.website.trim() || null,
     })
     setBusy(false)
     if (err) { setError(err.message); return }
-    onSaved()
+    onSaved(isAdmin ? 'Saved.' : 'Sent to the committee for approval. It will show once approved.')
   }
 
+  const req = isAdmin ? ' (optional)' : ''
   return (
     <form className="record-form" onSubmit={submit}>
-      <label>What do you do?
+      <label>Category
         <select value={f.category} onChange={(e) => set('category', e.target.value)}>
           <option value="">Choose…</option>
           {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
       </label>
-      <label>Business or practice name
+      <label>Business name
         <input value={f.business_name} maxLength={80} onChange={(e) => set('business_name', e.target.value)} />
       </label>
-      <label>What you offer
-        <textarea rows={3} maxLength={300} value={f.description} onChange={(e) => set('description', e.target.value)} />
+      <label>Business address{req}
+        <textarea rows={2} maxLength={200} value={f.address} onChange={(e) => set('address', e.target.value)} />
       </label>
-      <label>Area you serve (optional)
-        <input value={f.service_area} maxLength={100} onChange={(e) => set('service_area', e.target.value)} />
-      </label>
-      <label>Contact number
+      <label>Contact number{req}
         <input inputMode="tel" value={f.contact_phone} onChange={(e) => set('contact_phone', e.target.value)} />
       </label>
-      <p className="muted">Shown to signed-in residents of this community only.</p>
+      <label>{isAdmin ? 'Door number (optional)' : 'Door number (where you live)'}
+        <input value={f.door_no} maxLength={12} autoCapitalize="characters" onChange={(e) => set('door_no', e.target.value)} />
+      </label>
+      <label>What you offer (optional)
+        <textarea rows={2} maxLength={300} value={f.description} onChange={(e) => set('description', e.target.value)} />
+      </label>
+      <label>Website (optional)
+        <input inputMode="url" value={f.website} placeholder="https://" onChange={(e) => set('website', e.target.value)} />
+      </label>
+      <p className="muted">Shown to signed-in residents of this community only.{isAdmin ? '' : ' The committee approves each listing first.'}</p>
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row">
-        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save'}</button>
+        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : isAdmin ? 'Save' : 'Send for approval'}</button>
         <button className="secondary press" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </form>

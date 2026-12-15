@@ -34,7 +34,7 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
   return { rows, error: null }
 }
 
-export default function Directory({ isAdmin }: { isAdmin: boolean }) {
+export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; houses?: string[] }) {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'services' ? 'services' : 'people'
   const selectTab = (t: 'people' | 'services') => {
@@ -51,7 +51,7 @@ export default function Directory({ isAdmin }: { isAdmin: boolean }) {
         <button role="tab" className="seg-tab" id="tab-services" aria-selected={tab === 'services'} aria-controls="panel-dir" onClick={() => selectTab('services')}>Services</button>
       </div>
       <div role="tabpanel" id="panel-dir" aria-labelledby={`tab-${tab}`}>
-        {tab === 'services' ? <Services isAdmin={isAdmin} /> : <PeopleDirectory isAdmin={isAdmin} />}
+        {tab === 'services' ? <Services isAdmin={isAdmin} defaultDoor={houses[0] ?? ''} /> : <PeopleDirectory isAdmin={isAdmin} />}
       </div>
     </section>
   )
