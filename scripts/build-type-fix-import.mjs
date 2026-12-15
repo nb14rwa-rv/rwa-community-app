@@ -1,4 +1,4 @@
-// Usage: node scripts/build-type-fix-import.mjs <fees-register.csv> <member-types-confirmed.csv> <people.csv> [outDir=seed-data]
+// Usage: node scripts/build-type-fix-import.mjs <fees-register.csv> <member-types-confirmed.csv> <people.csv> [outDir=seed-data] [--links=<person-links-confirmed.csv>] [--hold=door,door]
 // For register rows whose M Type was blank and has been confirmed (door,type with type LM | AM | AMO | SKIP).
 // people.csv (house_no,person_id,full_name) is exported from the live database and stays local.
 // Writes type-fix-import.sql (review before applying), type-fix-unmatched.csv and a counts-only type-fix-report.txt.
@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { parseCsv } from './csv-util.mjs';
 import { buildImportSql, planTypeFix } from './fees-lib.mjs';
 
-const [regPath, choicesPath, peoplePath, outDir = 'seed-data'] = process.argv.slice(2);
+const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
+const [regPath, choicesPath, peoplePath, outDir = 'seed-data'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const flag = (n) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3);
 if (!regPath || !choicesPath || !peoplePath) {
   console.error('usage: node scripts/build-type-fix-import.mjs <fees-register.csv> <member-types-confirmed.csv> <people.csv> [outDir]');
   process.exit(1);
@@ -21,7 +23,15 @@ for (const r of parseCsv(readFileSync(choicesPath, 'utf8'))) {
   choices.set(String(r.door).trim(), t);
 }
 
-const { memberships, items, unmatched } = planTypeFix({ register, choices, people });
+const links = new Map();
+const linksPath = flag('links');
+if (linksPath) {
+  for (const r of parseCsv(readFileSync(linksPath, 'utf8'))) {
+    if (r.person_id && r.person_id !== 'NONE') links.set(String(r.door).trim(), r.person_id);
+  }
+}
+for (const d of (flag('hold') ?? '').split(',').map((x) => x.trim()).filter(Boolean)) choices.set(d, 'SKIP'); // held back for a decision
+const { memberships, items, unmatched } = planTypeFix({ register, choices, people, links });
 const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
 const memberLines = memberships.map((m) =>
   `insert into rwa_memberships (person_id, house_no, type) select ${q(m.person_id)}, ${q(m.house_no)}, ${q(m.type)} ` +

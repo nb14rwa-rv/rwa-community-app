@@ -300,3 +300,16 @@ test('planTypeFix: confirmed types create memberships and charges; skipped and u
   assert.equal(r.items.find((i) => i.person_id === P2 && i.year === 2022).receipt.no, '6');
   assert.deepEqual(r.unmatched.map((u) => [u.house_no, u.reason]), [['4', 'no_person_match']]);
 });
+
+test('planTypeFix: a hand-picked person links the row; a different name (new owner) gets the current year only', () => {
+  const P1 = '11111111-1111-4111-8111-111111111111', P2 = '22222222-2222-4222-8222-222222222222';
+  const reg = (house_no, name) => ({ house_no, name, m_type: '', status: '', y2017: '', y2018: '', y2019: '', y2020: '', y2021: '9/010121', y2022: '10/010122', y2023: '', y2024: '', y2025: '', y2026: '' });
+  const register = [reg('1', 'Asha Rao'), reg('2', 'Old Owner')];
+  const choices = new Map([['1', 'AM'], ['2', 'AMO']]);
+  const people = [{ house_no: '1', person_id: P1, full_name: 'ASHA RAO' }, { house_no: '2', person_id: P2, full_name: 'Neha New' }];
+  const links = new Map([['1', P1], ['2', P2]]);
+  const r = planTypeFix({ register, choices, people, links });
+  assert.equal(r.unmatched.length, 0);
+  assert.deepEqual(r.items.filter((i) => i.person_id === P1).map((i) => i.year), [2021, 2022, 2023, 2024, 2025, 2026]);
+  assert.deepEqual(r.items.filter((i) => i.person_id === P2).map((i) => [i.year, i.receipt]), [[2026, null]]);
+});
