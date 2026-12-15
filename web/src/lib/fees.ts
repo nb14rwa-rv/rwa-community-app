@@ -117,7 +117,15 @@ export function isMobileDevice(ua: string): boolean {
   return /Android|iPhone|iPad|iPod/i.test(ua)
 }
 
-export type PayMode = 'upi' | 'bank_transfer' | 'cash'
+/** Text a resident sends to the committee after paying, so an admin can record the payment. */
+export function paidMessage(o: { name: string; houseNo: string; amount: number; note: string }): string {
+  return (
+    `Hi, I have paid Rs ${o.amount} by UPI for door ${o.houseNo} (${o.name}). ` +
+    `Payment note: ${o.note}\nUPI reference (UTR): `
+  )
+}
+
+export type PayMode ='upi' | 'bank_transfer' | 'cash'
 export type PaymentForm = { amount: string; mode: PayMode; paidOn: string; reference: string; receiptNo: string; receivedBy: string }
 
 /** Mirrors record_payment's rules so the form can explain a problem before the server does. */
