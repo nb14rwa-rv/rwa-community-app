@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { profileGaps, filterDirectory, type Profile } from './profileUtils.ts'
+import { profileGaps, filterDirectory, groupByHouse, type Profile } from './profileUtils.ts'
 
 const prof = (id: string, o: Partial<Profile> = {}): Profile =>
   ({ person_id: id, occupation: null, blood_group: null, share_occupation: false, share_blood_donor: false, ...o })
@@ -64,4 +64,34 @@ test('a saved profile keeps its saved sharing, a blank one starts untouched', ()
   const saved = toForm({ person_id: 'a', occupation: 'Doctor', blood_group: 'O+', share_occupation: false, share_blood_donor: false })
   assert.deepEqual(resolveShares(saved, 40), { shareOcc: false, shareDonor: false })
   assert.equal(toForm({ person_id: 'a', occupation: null, blood_group: null, share_occupation: false, share_blood_donor: false }).occTouched, false)
+})
+
+test('groupByHouse merges rows of one door, doors in numeric order, members by name', () => {
+  const g = groupByHouse([
+    { house_no: '10', full_name: 'Zed' }, { house_no: '9', full_name: 'Amy' }, { house_no: '10', full_name: 'Bob' },
+  ])
+  assert.deepEqual(g.map((x) => x.house_no), ['9', '10'])
+  assert.deepEqual(g[1].members.map((m) => m.full_name), ['Bob', 'Zed'])
+})
+
+test('groupByHouse treats case and spacing in a door as one door', () => {
+  const g = groupByHouse([{ house_no: '12a', full_name: 'A' }, { house_no: ' 12A ', full_name: 'B' }])
+  assert.equal(g.length, 1)
+  assert.equal(g[0].house_no, '12a')
+  assert.equal(g[0].members.length, 2)
+})
+
+test('groupByHouse of nothing is nothing', () => {
+  assert.deepEqual(groupByHouse([]), [])
+})
+
+test('search keeps only the matching member of a household, a door search keeps all', () => {
+  const hh = [
+    { house_no: '5', full_name: 'Bob K', occupation: null, blood_group: null },
+    { house_no: '5', full_name: 'Asha K', occupation: null, blood_group: null },
+  ]
+  const byName = groupByHouse(filterDirectory(hh, 'bob', ''))
+  assert.equal(byName.length, 1)
+  assert.deepEqual(byName[0].members.map((m) => m.full_name), ['Bob K'])
+  assert.equal(groupByHouse(filterDirectory(hh, '5', ''))[0].members.length, 2)
 })
