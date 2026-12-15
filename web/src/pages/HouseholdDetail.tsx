@@ -6,7 +6,11 @@ import { useHouseholdFees } from '../lib/useHouseholdFees'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import SubscriptionTab from './SubscriptionTab'
-import AddNewMember from './AddNewMember'
+import AddFamilyMember from './AddFamilyMember'
+import AddDoor from './AddDoor'
+import MemberActions from './MemberActions'
+import RegisterPayer from './RegisterPayer'
+import { useDoorMembers } from '../lib/useDoorMembers'
 import PersonListings from './PersonListings'
 import './subscription.css'
 
@@ -20,6 +24,7 @@ export default function HouseholdDetail({ isAdmin = false }: { isAdmin?: boolean
 function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
   const { members, status, error, retry } = useHouseholdDetail(houseNo)
   const fees = useHouseholdFees(houseNo)
+  const door = useDoorMembers(members.map((m) => m.person_id), isAdmin)
   const [params, setParams] = useSearchParams()
   const showTabs = fees.access === 'yes'
   // RWA subscription is the default tab; ?tab=family selects the family list.
@@ -52,15 +57,15 @@ function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
       {tab === 'subscription'
         ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} isAdmin={isAdmin} phones={phones} /></div>
         : showTabs
-          ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} onAdded={fees.retry} /></div>
-          : <Family members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} onAdded={fees.retry} />}
+          ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} onAdded={() => { fees.retry(); door.reload() }} /></div>
+          : <Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} onAdded={() => { fees.retry(); door.reload() }} />}
     </div>
   )
 }
 
 type DetailState = ReturnType<typeof useHouseholdDetail>
 
-function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'> & { isAdmin?: boolean; onAdded?: () => void }) {
+function Family({ houseNo, members, status, error, retry, isAdmin = false, canAdd = false, memberTypes = {}, onAdded }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'> & { houseNo: string; isAdmin?: boolean; canAdd?: boolean; memberTypes?: Record<string, 'LM' | 'AM'>; onAdded?: () => void }) {
   return (
     <>
         {status === 'loading' && (
@@ -91,13 +96,14 @@ function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pic
                     <strong>{m.full_name}</strong>
                     {m.is_head && <span className="tag head-tag"><Icon name="star" size={14} />Head</span>}
                     {!m.confirmed && <span className="tag">not confirmed yet</span>}
+                    {isAdmin && memberTypes[m.person_id] && <span className="tag">{memberTypes[m.person_id] === 'LM' ? 'Life member' : 'Associate member'}</span>}
                   </div>
                   {ageGender && <div>{ageGender}</div>}
                   {relative && <div>{relative}</div>}
                   {phones.map((p) => (
                     <div key={p}><a className="phone-link" href={telHref(p)}><Icon name="phone" size={16} />{p}</a></div>
                   ))}
-                  {isAdmin && <AddNewMember personId={m.person_id} onDone={() => onAdded?.()} />}
+                  {canAdd && <MemberActions member={m} onChanged={() => { retry(); onAdded?.() }} />}
                   {isAdmin && (
                     <details>
                       <summary>Services listed</summary>
@@ -109,6 +115,15 @@ function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pic
             })}
           </ul>
         )}
+
+        {status === 'ready' && canAdd && <AddFamilyMember houseNo={houseNo} isAdmin={isAdmin} onAdded={() => { retry(); onAdded?.() }} />}
+        {status === 'ready' && isAdmin && (
+          <RegisterPayer
+            candidates={Object.keys(memberTypes).length > 0 ? [] : members.map((m) => ({ person_id: m.person_id, full_name: m.full_name }))}
+            onDone={() => { retry(); onAdded?.() }}
+          />
+        )}
+        {status === 'ready' && isAdmin && <AddDoor houseNo={houseNo} />}
     </>
   )
 }

@@ -114,7 +114,6 @@ export default function Households() {
                 >
                   <span className={`door-tile tile-${badge.tone}`} aria-label={doorLabel(c.house_no, c.sub_status)}>
                     <strong className="house-no" data-long={c.house_no.length > 5 ? '' : undefined}>{c.house_no}</strong>
-                    {badge.icon && <Icon name={badge.icon} size={16} className="tile-mark" />}
                   </span>
                   <span className="house-main">
                     {c.head_name
