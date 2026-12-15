@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useHouseholds } from '../lib/useHouseholds'
-import { roadsLine, searchCards } from '../lib/households'
+import { doorLabel, subBadge } from '../lib/subBadge'
+import { filterByRoad, roadOptions, roadsLine, searchCards } from '../lib/households'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 
@@ -9,7 +10,12 @@ export default function Households() {
   const { cards, status, error, retry } = useHouseholds()
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
-  const results = useMemo(() => searchCards(cards, query), [cards, query])
+  const [main, setMain] = useState('')
+  const [cross, setCross] = useState('')
+  const mains = useMemo(() => roadOptions(cards, 'main_road'), [cards])
+  const crosses = useMemo(() => roadOptions(cards, 'cross_road'), [cards])
+  const filtering = main !== '' || cross !== ''
+  const results = useMemo(() => filterByRoad(searchCards(cards, query), { main, cross }), [cards, query, main, cross])
 
   // Keep the search bar directly under the sticky header, whatever height the header wraps to.
   useEffect(() => {
@@ -49,6 +55,33 @@ export default function Households() {
         </button>
       </div>
 
+      {status === 'ready' && (mains.length > 0 || crosses.length > 0) && (
+        <div className="road-filter">
+          {mains.length > 0 && (
+            <label>Main road
+              <select className={main ? 'on' : undefined} value={main} onChange={(e) => { setMain(e.target.value); setCross('') }}>
+                <option value="">All main roads</option>
+                {mains.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+          )}
+          {crosses.length > 0 && (
+            <label>Cross road
+              <select className={cross ? 'on' : undefined} value={cross} onChange={(e) => { setCross(e.target.value); setMain('') }}>
+                <option value="">All cross roads</option>
+                {crosses.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+          )}
+          {filtering && (
+            <button type="button" className="road-clear press" onClick={() => { setMain(''); setCross('') }}>
+              <Icon name="x" size={16} /> Clear roads
+            </button>
+          )}
+          <span className="muted" role="status">{results.length} {results.length === 1 ? 'household' : 'households'}</span>
+        </div>
+      )}
+
       {status === 'loading' && (
         <div className="card-grid" aria-busy="true" aria-label="Loading households">
           {Array.from({ length: 8 }, (_, i) => <div key={i} className="house-card surface skeleton" aria-hidden="true" />)}
@@ -62,7 +95,7 @@ export default function Households() {
       )}
 
       {status === 'ready' && results.length === 0 && (
-        query.trim() === ''
+        query.trim() === '' && !filtering
           ? <StateMessage kind="empty" message="No households yet" />
           : <StateMessage kind="nomatch" message="No match. Door numbers look like 91 or 13/1A." />
       )}
@@ -71,6 +104,7 @@ export default function Households() {
         <ul className="card-grid">
           {results.map((c, i) => {
             const roads = roadsLine(c)
+            const badge = subBadge(c.sub_status)
             return (
               <li key={c.house_no}>
                 <Link
@@ -78,7 +112,7 @@ export default function Households() {
                   style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
                   to={`/door?no=${encodeURIComponent(c.house_no)}`}
                 >
-                  <span className="door-tile" aria-label={`Door ${c.house_no}`}>
+                  <span className={`door-tile tile-${badge.tone}`} aria-label={doorLabel(c.house_no, c.sub_status)}>
                     <strong className="house-no" data-long={c.house_no.length > 5 ? '' : undefined}>{c.house_no}</strong>
                   </span>
                   <span className="house-main">

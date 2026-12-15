@@ -59,6 +59,12 @@ export default function Privacy() {
             of the public door-number lookup if you ask.
           </li>
           <li>
+            <strong>Occupation and blood group:</strong> optional, never required. Visible only to you, your household
+            and the committee. They appear in the resident directory only if you (or an adult in your household for a
+            relative who has not signed in) switch on listing your occupation, or listing you as an emergency blood
+            donor with a mobile number. Blood donors must be 18 or over. Switch it off any time and the entry goes at once.
+          </li>
+          <li>
             <strong>Age, gender and relatives' names:</strong> visible only to you, the people in your household and
             RWA administrators.
           </li>

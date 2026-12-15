@@ -4,8 +4,9 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import Services from './Services'
+import { BLOOD_GROUPS, filterDirectory } from '../lib/profileUtils'
 
-type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean }
+type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean; occupation: string | null; blood_group: string | null }
 
 const byHouse = (a: Row, b: Row) =>
   a.house_no.localeCompare(b.house_no, undefined, { numeric: true }) || a.full_name.localeCompare(b.full_name)
@@ -16,7 +17,7 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
   if (isAdmin) {
     const { data, error } = await supabase
       .from('people')
-      .select('house_no,full_name,phone,show_phone,confirmed')
+      .select('house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,age')
       .not('house_no', 'is', null)
       .limit(5000)
     if (error) return { rows: [], error: error.message }
@@ -25,6 +26,9 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
       full_name: p.full_name as string,
       phone: p.show_phone ? (p.phone as string | null) : null,
       claimed: Boolean(p.confirmed),
+      // Admins see the same shared details residents see, not the private ones.
+      occupation: p.share_occupation ? (p.occupation as string | null) : null,
+      blood_group: p.share_blood_donor && (p.age as number | null) !== null && (p.age as number) >= 18 ? (p.blood_group as string | null) : null,
     }))
     return { rows: rows.sort(byHouse), error: null }
   }
@@ -60,6 +64,7 @@ export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; 
 function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   const [rows, setRows] = useState<Row[]>([])
   const [q, setQ] = useState('')
+  const [group, setGroup] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -83,10 +88,8 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
     })
   }, [isAdmin])
 
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase()
-    return s ? rows.filter((r) => r.house_no.toLowerCase().includes(s) || r.full_name.toLowerCase().includes(s)) : rows
-  }, [rows, q])
+  const shown = useMemo(() => filterDirectory(rows, q, group), [rows, q, group])
+  const donorCount = rows.filter((r) => r.blood_group).length
   const unclaimed = rows.filter((r) => !r.claimed).length
 
   return (
@@ -105,8 +108,8 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
           inputMode="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by house number or name"
-          aria-label="Search the directory by house number or name"
+          placeholder="Search by house number, name or occupation"
+          aria-label="Search the directory by house number, name or occupation"
           autoComplete="off"
         />
         <button
@@ -121,6 +124,14 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
           <Icon name="x" size={18} />
         </button>
       </div>
+      {loaded && !error && donorCount > 0 && (
+        <div className="blood-filter" role="group" aria-label="Find a blood donor by group">
+          <span className="muted">Blood donors</span>
+          {BLOOD_GROUPS.map((g) => (
+            <button key={g} type="button" className={group === g ? 'chip on press' : 'chip press'} aria-pressed={group === g} onClick={() => setGroup(group === g ? '' : g)}>{g}</button>
+          ))}
+        </div>
+      )}
       {error && <StateMessage kind="error" message={`Could not load the directory: ${error}`} />}
       {loaded && !error && rows.length === 0 && (
         <StateMessage kind="empty" message="No residents are listed yet. Residents appear here once their house claim has been approved." />
@@ -137,6 +148,8 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
             <span className="dir-body">
               <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
               {r.phone && <span className="dir-phone"><Icon name="phone" size={16} /><a className="phone-link" href={`tel:${r.phone}`}>{r.phone}</a></span>}
+              {r.occupation && <span className="dir-occupation"><Icon name="briefcase" size={16} />{r.occupation}</span>}
+              {r.blood_group && <span className="tag donor-tag">Blood {r.blood_group} donor</span>}
               {isAdmin && !r.claimed && <span className="tag">not claimed</span>}
             </span>
           </li>

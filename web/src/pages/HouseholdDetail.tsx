@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useHouseholdDetail } from '../lib/useHouseholdDetail'
 import { ageGenderText, relativeText, telHref } from '../lib/memberFormat'
@@ -6,8 +6,13 @@ import { useHouseholdFees } from '../lib/useHouseholdFees'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import SubscriptionTab from './SubscriptionTab'
-import AddNewMember from './AddNewMember'
-import PersonListings from './PersonListings'
+import AddFamilyMember from './AddFamilyMember'
+import AddDoor from './AddDoor'
+import MemberActions from './MemberActions'
+import RegisterPayer from './RegisterPayer'
+import { useDoorMembers } from '../lib/useDoorMembers'
+import DoorListings from './DoorListings'
+import { profileGaps, useMemberProfiles, type Profile } from '../lib/memberProfile'
 import './subscription.css'
 
 export default function HouseholdDetail({ isAdmin = false }: { isAdmin?: boolean }) {
@@ -20,6 +25,8 @@ export default function HouseholdDetail({ isAdmin = false }: { isAdmin?: boolean
 function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
   const { members, status, error, retry } = useHouseholdDetail(houseNo)
   const fees = useHouseholdFees(houseNo)
+  const door = useDoorMembers(members.map((m) => m.person_id), isAdmin)
+  const profiles = useMemberProfiles(houseNo, isAdmin || fees.access === 'yes')
   const [params, setParams] = useSearchParams()
   const showTabs = fees.access === 'yes'
   // RWA subscription is the default tab; ?tab=family selects the family list.
@@ -52,15 +59,19 @@ function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
       {tab === 'subscription'
         ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} isAdmin={isAdmin} phones={phones} /></div>
         : showTabs
-          ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} onAdded={fees.retry} /></div>
-          : <Family members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} onAdded={fees.retry} />}
+          ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} profiles={profiles.byPerson} ownDoor={fees.access === 'yes'} onAdded={() => { fees.retry(); door.reload(); profiles.reload() }} /></div>
+          : <Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} profiles={profiles.byPerson} ownDoor={fees.access === 'yes'} onAdded={() => { fees.retry(); door.reload(); profiles.reload() }} />}
     </div>
   )
 }
 
 type DetailState = ReturnType<typeof useHouseholdDetail>
 
-function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'> & { isAdmin?: boolean; onAdded?: () => void }) {
+function Family({ houseNo, members, status, error, retry, isAdmin = false, canAdd = false, memberTypes = {}, profiles = {}, ownDoor = false, onAdded }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'> & { houseNo: string; isAdmin?: boolean; canAdd?: boolean; memberTypes?: Record<string, 'LM' | 'AM'>; profiles?: Record<string, Profile>; ownDoor?: boolean; onAdded?: () => void }) {
+  // Hidden for this visit only: this page never writes anything to the device.
+  const [dismissed, setDismissed] = useState(false)
+  const gaps = profileGaps(members, profiles)
+  const showPrompt = status === 'ready' && ownDoor && !dismissed && gaps.length > 0
   return (
     <>
         {status === 'loading' && (
@@ -79,6 +90,16 @@ function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pic
           <StateMessage kind="empty" message="No details available for this door." />
         )}
 
+        {showPrompt && (
+          <div className="profile-prompt surface" role="note">
+            <div>
+              <strong>Complete your family&apos;s details</strong>
+              <p className="muted">Add each adult&apos;s occupation and blood group if you like. Nothing is required, and nothing is shared unless you switch it on. Use Edit on a person&apos;s card.</p>
+            </div>
+            <button className="secondary press" onClick={() => setDismissed(true)}>Not now</button>
+          </div>
+        )}
+
         {status === 'ready' && members.length > 0 && (
           <ul className="member-list">
             {members.map((m) => {
@@ -91,24 +112,39 @@ function Family({ members, status, error, retry, isAdmin = false, onAdded }: Pic
                     <strong>{m.full_name}</strong>
                     {m.is_head && <span className="tag head-tag"><Icon name="star" size={14} />Head</span>}
                     {!m.confirmed && <span className="tag">not confirmed yet</span>}
+                    {isAdmin && memberTypes[m.person_id] && <span className="tag">{memberTypes[m.person_id] === 'LM' ? 'Life member' : 'Associate member'}</span>}
                   </div>
                   {ageGender && <div>{ageGender}</div>}
                   {relative && <div>{relative}</div>}
+                  {(profiles[m.person_id]?.occupation || profiles[m.person_id]?.blood_group) && (
+                    <div className="member-profile">
+                      {profiles[m.person_id]?.occupation && <span>{profiles[m.person_id]?.occupation}</span>}
+                      {profiles[m.person_id]?.blood_group && <span className="tag">Blood {profiles[m.person_id]?.blood_group}</span>}
+                      {profiles[m.person_id]?.share_blood_donor && <span className="tag donor-tag">Donor</span>}
+                    </div>
+                  )}
                   {phones.map((p) => (
                     <div key={p}><a className="phone-link" href={telHref(p)}><Icon name="phone" size={16} />{p}</a></div>
                   ))}
-                  {isAdmin && <AddNewMember personId={m.person_id} onDone={() => onAdded?.()} />}
-                  {isAdmin && (
-                    <details>
-                      <summary>Services listed</summary>
-                      <PersonListings personId={m.person_id} isAdmin />
-                    </details>
-                  )}
+                  {canAdd && <MemberActions member={m} houseNo={houseNo} isAdmin={isAdmin} profile={profiles[m.person_id]} key={`${m.person_id}-${profiles[m.person_id]?.occupation ?? ''}-${profiles[m.person_id]?.blood_group ?? ''}-${profiles[m.person_id]?.share_blood_donor ?? ''}-${profiles[m.person_id]?.share_occupation ?? ''}`} onChanged={() => { retry(); onAdded?.() }} />}
                 </li>
               )
             })}
           </ul>
         )}
+
+        {status === 'ready' && isAdmin && members.length > 0 && (
+          <DoorListings members={members.map((m) => ({ person_id: m.person_id, full_name: m.full_name }))} defaultDoor={houseNo} />
+        )}
+
+        {status === 'ready' && canAdd && <AddFamilyMember houseNo={houseNo} isAdmin={isAdmin} onAdded={() => { retry(); onAdded?.() }} />}
+        {status === 'ready' && isAdmin && (
+          <RegisterPayer
+            candidates={members.filter((m) => !memberTypes[m.person_id]).map((m) => ({ person_id: m.person_id, full_name: m.full_name }))}
+            onDone={() => { retry(); onAdded?.() }}
+          />
+        )}
+        {status === 'ready' && isAdmin && <AddDoor houseNo={houseNo} />}
     </>
   )
 }
