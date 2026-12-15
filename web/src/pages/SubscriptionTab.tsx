@@ -20,7 +20,6 @@ type Props = {
 
 export default function SubscriptionTab({ fees, isAdmin = false, phones = {} }: Props) {
   const { status, rows, recordedUntil, error, retry } = fees
-  const [open, setOpen] = useState<string | null>(null)
   const [recording, setRecording] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   const refresh = () => { setRecording(null); setVersion((v) => v + 1); retry() }
@@ -92,17 +91,8 @@ export default function SubscriptionTab({ fees, isAdmin = false, phones = {} }: 
               )}
             </div>
             {canPay && (
-              <button
-                className="pay-btn pay-person"
-                aria-label={`Pay Rs ${due} for ${g.full_name}`}
-                aria-expanded={open === g.person_id}
-                onClick={() => setOpen(open === g.person_id ? null : g.person_id)}
-              >
-                <Icon name="qr-code" size={18} /> Pay {due}
-              </button>
-            )}
-            {canPay && open === g.person_id && (
-              <PayQr amount={due} note={note} uri={upiUri({ vpa, payee, amount: due, note })} />
+              <PayQr amount={due} note={note} vpa={vpa} payee={payee} name={g.full_name}
+                houseNo={g.years[0]?.house_no ?? ''} uri={upiUri({ vpa, payee, amount: due, note })} />
             )}
             {isAdmin && (
               <div className="admin-pay">
