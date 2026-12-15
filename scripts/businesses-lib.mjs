@@ -16,7 +16,7 @@ const KEYWORDS = [
   ['dry_cleaning', ['dry clean', 'laundry']],
   ['solar', ['solar', 'sunfactory']],
   ['event_planning', ['events', 'balloons', 'buntings']],
-  ['photographer', ['photography', 'photo']],
+  ['photo_video', ['photography', 'photo', 'video']],
   ['software_it', ['technolog', 'software', 'telecom']],
   ['real_estate', ['properties', 'realty']],
   ['building_materials', ['timber', 'veneer']],
