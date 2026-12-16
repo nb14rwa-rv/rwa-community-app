@@ -9,15 +9,20 @@ export default function BottomSheet({ open, title, onClose, children }: {
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  // Callers pass a new onClose on every render. Keeping it in a ref stops the effect below from re-running
+  // (and stealing focus from whatever the user is typing in) each time the parent re-renders.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose })
 
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
     const panel = ref.current
-    panel?.focus()
+    // A field inside may already have focus (autoFocus); only take it when nothing inside does.
+    if (panel && !panel.contains(document.activeElement)) panel.focus()
     document.body.classList.add('sheet-open')
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); return }
+      if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); return }
       if (e.key !== 'Tab' || !panel) return
       const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)]
       if (items.length === 0) { e.preventDefault(); return }
@@ -31,7 +36,7 @@ export default function BottomSheet({ open, title, onClose, children }: {
       document.body.classList.remove('sheet-open')
       opener?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
   return (

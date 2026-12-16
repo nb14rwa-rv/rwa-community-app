@@ -47,6 +47,7 @@ export default function QuickPaymentFab() {
         <Icon name="indian-rupee" size={28} />
       </button>
       <BottomSheet open={open} title="Record a payment" onClose={close}>
+        <div className="pay-sheet">
         {step.kind === 'door' && (
           <form className="record-form" onSubmit={lookup}>
             <label>Door number
@@ -85,6 +86,7 @@ export default function QuickPaymentFab() {
             <button type="button" className="secondary press" onClick={close}>Done</button>
           </div>
         )}
+        </div>
       </BottomSheet>
     </>
   )
