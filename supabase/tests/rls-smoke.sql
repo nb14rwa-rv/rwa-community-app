@@ -159,6 +159,16 @@ select 'unlinked house_claims (expect 0)', count(*) from house_claims;
 select 'unlinked fee_charges (expect 0)', count(*) from fee_charges;
 select 'unlinked payments (expect 0)', count(*) from payments;
 select 'unlinked reminder_log (expect 0)', count(*) from reminder_log;
+select 'unlinked donations (expect 0)', count(*) from donations;
+do $$ begin
+  assert not has_table_privilege('anon', 'donations', 'select,insert,update,delete'), 'anon has no table privilege on donations';
+  assert not has_table_privilege('authenticated', 'donations', 'insert,update,delete'), 'authenticated cannot write donations directly';
+  assert (select count(*) from donations) = 0, 'unlinked user reads no donations';
+  assert not has_function_privilege('anon', 'record_donation(uuid,text,int,payment_method,date,text,text,text,text)', 'execute'), 'anon cannot call record_donation';
+  assert not has_function_privilege('anon', 'reverse_donation(uuid,text)', 'execute'), 'anon cannot call reverse_donation';
+  assert not has_function_privilege('anon', 'household_donations(text)', 'execute'), 'anon cannot call household_donations';
+  assert not has_function_privilege('anon', 'dashboard_donations()', 'execute'), 'anon cannot call dashboard_donations';
+end $$;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
 select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text,text)', 'execute');
 select 'anon execute on category functions (expect f)', has_function_privilege('anon', 'list_categories()', 'execute') or has_function_privilege('anon', 'add_category(text)', 'execute');

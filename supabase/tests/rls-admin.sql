@@ -2079,4 +2079,69 @@ select remove_category('rooftop_wind') as moved0 \gset
 select t.ok('removing an unused category needs no target', :moved0 = 0 and not exists (select 1 from listing_categories where slug = 'rooftop_wind'));
 select t.ok('removed categories leave the resident list', not exists (select 1 from list_categories() where slug in ('plumber', 'rooftop_wind')));
 reset role;
+-- ------------------------------------------------------------------ donations
+\echo == donations
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select count(*) as don_pay_before from payments \gset
+select count(*) as don_chg_before from fee_charges \gset
+select record_donation((select id from people where full_name = 'Seed Two'), null, 700, 'upi', current_date, 'DON-1', null, null, 'Hall fund') as don1 \gset
+select t.ok('a donation for a resident is linked to the person and their door',
+  (select donor_name = 'Seed Two' and house_no = 'T2' and amount = 700 and person_id is not null and purpose = 'Hall fund'
+     from donations where batch_id = :'don1'));
+select t.ok('a donation creates no payment and changes no fee charge',
+  (select count(*) from payments) = :don_pay_before and (select count(*) from fee_charges) = :don_chg_before);
+select t.ok('recording a donation is audited',
+  (select count(*) from audit_log where action = 'donation_recorded' and target_id = :'don1' and actor = :A1) = 1);
+select record_donation(null, '  Mr Outside ', 300, 'cash', current_date, null, 'DR-1', 'Treasurer') as don2 \gset
+select t.ok('an outsider donation keeps the typed name and has no door',
+  (select donor_name = 'Mr Outside' and house_no is null and person_id is null from donations where batch_id = :'don2'));
+select t.denied($$select record_donation((select id from people where full_name = 'Seed Two'), 'Also Named', 100, 'upi', current_date, 'DON-X')$$, 'P0001', 'a donation names a resident or a donor, not both', 'not both');
+select t.denied($$select record_donation(null, null, 100, 'upi', current_date, 'DON-X')$$, 'P0001', 'a donation needs a donor', 'donor name is required');
+select t.denied($$select record_donation(null, '   ', 100, 'upi', current_date, 'DON-X')$$, 'P0001', 'a blank donor name is refused', 'donor name is required');
+select t.denied($$select record_donation(null, 'Zero', 0, 'upi', current_date, 'DON-X')$$, 'P0001', 'a donation amount must be positive', 'more than zero');
+select t.denied($$select record_donation(null, 'Future', 100, 'upi', current_date + 1, 'DON-X')$$, 'P0001', 'a donation date cannot be in the future', 'future');
+select t.denied($$select record_donation(null, 'NoRef', 100, 'upi', current_date)$$, 'P0001', 'a UPI donation needs a bank reference', 'bank reference');
+select t.denied($$select record_donation(null, 'NoRcpt', 100, 'cash', current_date, null, 'R-X')$$, 'P0001', 'a cash donation needs a receipt number and received-by name', 'received-by');
+select t.denied($$select record_donation(null, 'Wordy', 100, 'upi', current_date, 'DON-Y', null, null, repeat('x', 121))$$, 'P0001', 'a donation purpose over 120 characters is refused', 'too long');
+select t.denied($$select record_donation(null, 'Dup', 100, 'upi', current_date, 'DON-1')$$, 'P0001', 'a bank reference already used by a donation is refused', 'already recorded');
+select t.denied($$select record_donation(null, 'DupPay', 100, 'upi', current_date, 'RWA-T2-O-2026')$$, 'P0001', 'a bank reference already used by a payment is refused for a donation', 'already recorded');
+select t.denied($$select record_payment((select id from people where full_name = 'Seed Two'), 100, 'upi', current_date, 'DON-1')$$, 'P0001', 'a bank reference already used by a donation is refused for a payment', 'already recorded');
+select t.denied($$select record_payment((select id from people where full_name = 'Seed Two'), 100, 'cash', current_date, null, 'DR-1', 'Treasurer')$$, 'P0001', 'a cash receipt number already used by a donation is refused for a payment', 'already recorded');
+
+-- a household member sees only their own door's donations
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident sees their own household donation', (select count(*) from household_donations('T2') where amount = 700 and not reversed and purpose = 'Hall fund') = 1);
+select t.ok('a resident sees nothing for another door', (select count(*) from household_donations('HP1')) = 0);
+select t.ok('a resident cannot read the donations table', (select count(*) from donations) = 0);
+select t.denied($$select record_donation(null, 'Sneaky', 100, 'upi', current_date, 'DON-S')$$, 'P0001', 'a resident cannot record a donation', 'admins only');
+select t.denied($$select reverse_donation(gen_random_uuid(), 'nope')$$, 'P0001', 'a resident cannot reverse a donation', 'admins only');
+select t.ok('a resident gets no dashboard donations row', (select count(*) from dashboard_donations()) = 0);
+set request.jwt.claim.sub = :E0;
+select t.ok('someone with no door sees no household donations', (select count(*) from household_donations('T2')) = 0);
+
+-- admin: any door, reversal, totals
+set request.jwt.claim.sub = :A1;
+select t.ok('an admin sees any door donations', (select count(*) from household_donations('T2')) = 1);
+select count(*) as don_n_before, coalesce(sum(total), 0) as don_total_before from dashboard_donations() \gset
+select t.ok('dashboard_donations is the net total for this financial year',
+  (select total from dashboard_donations()) = 1000 and (select n from dashboard_donations()) = 2 and (select fy from dashboard_donations()) = current_fy());
+select t.denied($$select reverse_donation('$$ || :'don1' || $$', '   ')$$, 'P0001', 'a donation reversal needs a reason', 'reason');
+select t.ok('reversing a donation reverses its rows', reverse_donation(:'don1', 'typo in amount') = 1);
+select t.denied($$select reverse_donation('$$ || :'don1' || $$', 'again')$$, 'P0001', 'a donation cannot be reversed twice', 'nothing to reverse');
+select t.ok('the reversal is audited with its reason',
+  (select count(*) from audit_log where action = 'donation_reversed' and target_id = :'don1' and detail->>'reason' = 'typo in amount') = 1);
+select t.ok('a reversed donation stays listed for the household, tagged reversed',
+  (select reversed from household_donations('T2') where amount = 700));
+select t.ok('after a reversal the net total and count drop it',
+  (select total from dashboard_donations()) = 300 and (select n from dashboard_donations()) = 1);
+select t.ok('a reference of a reversed donation can be used again',
+  record_donation(null, 'Retry', 700, 'upi', current_date, 'DON-1') is not null);
+select t.denied($$update donations set amount = 1$$, '42501', 'nobody can update donations directly');
+select t.denied($$delete from donations$$, '42501', 'nobody can delete donations directly');
+select t.ok('function results mention neither voter nor identifier',
+  pg_get_function_result('household_donations(text)'::regprocedure) !~* '(voter|identifier)');
+select t.ok('household_donations is not executable by anon', not has_function_privilege('anon', 'household_donations(text)', 'execute'));
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
