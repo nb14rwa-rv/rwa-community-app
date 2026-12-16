@@ -44,3 +44,7 @@
 .btn-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; background: var(--accent); color: var(--accent-ink); border-radius: var(--r-ctl); text-decoration: none; }
 /* Give the framed site room on wide screens. */
 .sheet:has(.complaint-body) { max-width: 900px; }
+
+/* The payment sheet stays at the bottom on wide screens too (other sheets centre from 700px up). */
+.sheet-backdrop:has(.pay-sheet) { align-items: flex-end; }
+.sheet:has(.pay-sheet) { border-radius: var(--r-card) var(--r-card) 0 0; }
