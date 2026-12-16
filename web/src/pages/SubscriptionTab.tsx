@@ -75,7 +75,7 @@ export default function SubscriptionTab({ fees, isAdmin = false, phones = {} }: 
                 due,
                 appUrl: window.location.origin,
               }),
-              isMobileDevice(navigator.userAgent),
+              isMobileDevice(navigator.userAgent, navigator.maxTouchPoints),
             )
           : null
         return (

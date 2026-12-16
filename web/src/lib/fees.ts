@@ -120,8 +120,9 @@ export function reminderUrl(phone: string | null | undefined, text: string, mobi
   return `https://web.whatsapp.com/send?${digits ? `phone=${digits}&` : ''}${q}`
 }
 
-export function isMobileDevice(ua: string): boolean {
-  return /Android|iPhone|iPad|iPod/i.test(ua)
+/** iPadOS 13+ Safari reports a Macintosh user agent, so a Mac with touch is an iPad. */
+export function isMobileDevice(ua: string, maxTouchPoints = 0): boolean {
+  return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)
 }
 
 /** Text a resident sends to the committee after paying, so an admin can record the payment. */

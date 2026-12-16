@@ -74,7 +74,7 @@ function SendReminder({ text, label, door, lastSentAt, onSent }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const status = reminderStatus(lastSentAt)
-  const mobile = isMobileDevice(navigator.userAgent)
+  const mobile = isMobileDevice(navigator.userAgent, navigator.maxTouchPoints)
 
   async function send() {
     if (status.recent && !confirming) { setConfirming(true); return }

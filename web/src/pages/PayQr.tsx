@@ -24,7 +24,7 @@ export default function PayQr({ uri, note, amount, vpa, payee, name, houseNo }: 
   const [copied, setCopied] = useState<'vpa' | 'note' | 'failed' | null>(null)
   const [tapped, setTapped] = useState(false)
   const [reported, setReported] = useState(false)
-  const mobile = typeof navigator !== 'undefined' && isMobileDevice(navigator.userAgent)
+  const mobile = typeof navigator !== 'undefined' && isMobileDevice(navigator.userAgent, navigator.maxTouchPoints)
 
   useEffect(() => {
     let cancelled = false
