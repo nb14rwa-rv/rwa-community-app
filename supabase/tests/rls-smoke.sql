@@ -9,6 +9,7 @@ insert into people (house_no, full_name, age, gender, source, seed_id) values ('
 -- bootstrap: two admins (A proposes B, B approves... bootstrap inserted directly)
 insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at)
 values ('00000000-0000-0000-0000-00000000000a','secretary','2026-01-01','2027-12-31',null,'00000000-0000-0000-0000-00000000000b',now());
+insert into admin_grants (user_id, is_super) values ('00000000-0000-0000-0000-00000000000a', true);
 
 set role authenticated;
 -- resident c1 claims 91A as owner
@@ -168,15 +169,18 @@ select 'unlinked person_phones (expect 0)', count(*) from person_phones;
 select 'unlinked person_identifiers (expect 0)', count(*) from person_identifiers;
 select 'unlinked houses (expect 0)', count(*) from houses;
 select 'unlinked committee_roles (expect 0)', count(*) from committee_roles;
+select 'unlinked admin_grants (expect 0)', count(*) from admin_grants;
 do $$ begin
   assert (select count(*) from houses) = 0, 'unlinked user reads no houses';
   assert (select count(*) from committee_roles) = 0, 'unlinked user reads no committee_roles';
+  assert (select count(*) from admin_grants) = 0, 'unlinked user reads no admin_grants';
 end $$;
 -- a verified resident (c1, 91A) sees only their own house row and still sees the committee
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 do $$ begin
   assert (select array_agg(house_no) from houses) = array['91A'], 'verified resident reads only their own house';
   assert (select count(*) from committee_roles) = 1, 'verified resident reads the committee';
+  assert (select count(*) from admin_grants) = 0, 'verified resident reads no admin_grants';
 end $$;
 select 'unlinked notices (verified residents only)', count(*) from notices;
 reset role;

@@ -58,13 +58,13 @@ begin execute q; get diagnostics n = row_count; return n; end $$;
 
 insert into auth.users values (:A1), (:A2), (:A3), (:E0), (:B1), (:C1), (:C2), (:D0);
 
--- A1 secretary and A2 treasurer approve each other (direct insert = the one-off bootstrap).
--- A3 is an auditor. E0 is an approved secretary whose term ended in 2021.
-insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at) values
-  (:A1, 'secretary', '2026-01-01', '2027-12-31', null, :A2, now()),
-  (:A2, 'treasurer', '2026-01-01', '2027-12-31', null, :A1, now()),
-  (:A3, 'auditor',   '2026-01-01', '2027-12-31', :A1,  :A2, now()),
-  (:E0, 'secretary', '2020-01-01', '2021-12-31', :A1,  :A2, now());
+-- A1 is the super admin, A2 an admin (direct insert = the one-off bootstrap, as in production).
+-- A3 is a former auditor with no access now. E0 was an admin whose access has ended.
+insert into admin_grants (user_id, is_super, granted_by, granted_at, ended_at, ended_by) values
+  (:A1, true,  null, now(), null, null),
+  (:A2, false, :A1,  now(), null, null),
+  (:E0, false, :A1,  now() - interval '30 days', now() - interval '1 day', :A1);
+
 
 insert into houses (house_no, plot_no) values ('T1', 1), ('T2', 2), ('T3', 3);
 insert into house_invites values
@@ -96,18 +96,18 @@ end $$;
 set role authenticated;
 
 -- ------------------------------------------------------------------ 1. who counts as admin
-\echo == 1. admin / auditor status
+\echo == 1. super admin / admin status
 set request.jwt.claim.sub = :A1;
-select t.ok('approved, in-term secretary is admin', is_admin());
+select t.ok('the super admin is an admin and a super admin', is_admin() and is_super_admin());
 set request.jwt.claim.sub = :A2;
-select t.ok('approved, in-term treasurer is admin', is_admin());
+select t.ok('an admin is an admin but not a super admin', is_admin() and not is_super_admin());
 set request.jwt.claim.sub = :A3;
-select t.ok('auditor is not admin', not is_admin());
-select t.ok('auditor is auditor', is_auditor());
+select t.ok('a former auditor is neither admin nor auditor', not is_admin() and not is_super_admin() and not is_auditor());
 set request.jwt.claim.sub = :E0;
-select t.ok('expired-term role is not admin', not is_admin());
+select t.ok('an admin whose access ended is not admin', not is_admin());
 set request.jwt.claim.sub = :D0;
-select t.ok('plain user is neither admin nor auditor', not is_admin() and not is_auditor());
+select t.ok('a plain user is neither admin nor super admin', not is_admin() and not is_super_admin());
+
 do $$
 declare r record; n bigint;
 begin
@@ -117,51 +117,43 @@ begin
   raise notice 'ok   a signed-in user can query every public table (RLS decides the rows)';
 end $$;
 
--- ------------------------------------------------------------------ 2. maker-checker
-\echo == 2. committee maker-checker
-set request.jwt.claim.sub = :A1;
-insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
-  values (:B1, 'committee_member', '2026-01-01', '2027-12-31', :A1);
-select t.ok('admin can propose a role', exists (select 1 from committee_roles where user_id = :B1 and approved_by is null));
-select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
-  'P0001', 'proposer cannot approve their own proposal', 'you proposed it');
-select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
-  values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000a2')$$,
-  '42501', 'cannot propose in someone else''s name');
-select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at)
-  values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a2', now())$$,
-  '42501', 'cannot insert a pre-approved role');
-select t.ok('admin cannot update committee_roles directly (0 rows)',
-  t.rows_affected($$update committee_roles set approved_by = '00000000-0000-0000-0000-0000000000a2'$$) = 0);
-select t.ok('admin cannot delete committee_roles directly (0 rows)', t.rows_affected('delete from committee_roles') = 0);
-select t.ok('proposal still unapproved after those attempts',
-  (select approved_by from committee_roles where user_id = :B1) is null);
-
-set request.jwt.claim.sub = :B1;
-select t.ok('nominee is not admin until approved', not is_admin());
-select t.ok('unapproved nominee gets no dashboard rows',
-  (select count(*) from dashboard_overview()) = 0
-  and (select count(*) from dashboard_collections()) = 0
-  and (select count(*) from dashboard_overdue_doors()) = 0);
-select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
-  'P0001', 'nominee cannot approve themselves', 'admins only');
-set request.jwt.claim.sub = :E0;
-select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
-  'P0001', 'expired admin cannot approve', 'admins only');
-set request.jwt.claim.sub = :D0;
-select t.denied($$insert into committee_roles (user_id, role, term_start, term_end, proposed_by)
-  values ('00000000-0000-0000-0000-0000000000d0', 'president', '2026-01-01', '2027-12-31', '00000000-0000-0000-0000-0000000000d0')$$,
-  '42501', 'non-admin cannot propose');
-select t.ok('a plain signed-in user cannot see the committee', (select count(*) from committee_roles) = 0);
-
+-- ------------------------------------------------------------------ 2. super admin adds and ends admins
+\echo == 2. admin grants
 set request.jwt.claim.sub = :A2;
-select approve_committee_role((select id from committee_roles where user_id = :B1));
-select t.ok('second admin approval is recorded',
-  exists (select 1 from committee_roles where user_id = :B1 and approved_by = :A2 and approved_at is not null));
-select t.denied($$select approve_committee_role((select id from committee_roles where user_id = '00000000-0000-0000-0000-0000000000b1'))$$,
-  'P0001', 'cannot approve twice', 'already approved');
+select t.denied($$select grant_admin(null, 'b1@example.org')$$, 'P0001', 'an admin cannot add admins', 'super admin');
+select t.denied($$select end_admin('00000000-0000-0000-0000-0000000000a1')$$, 'P0001', 'an admin cannot end admins', 'super admin');
+select t.ok('an admin gets no signed-in people list', (select count(*) from signed_in_people()) = 0);
+set request.jwt.claim.sub = :D0;
+select t.denied($$select grant_admin(null, 'b1@example.org')$$, 'P0001', 'a plain user cannot add admins', 'super admin');
+select t.ok('a plain user cannot read admin_grants', (select count(*) from admin_grants) = 0);
+select t.denied($$insert into admin_grants (user_id) values ('00000000-0000-0000-0000-0000000000d0')$$, '42501', 'nobody can insert grants directly');
+select t.ok('authenticated has no write privilege on admin_grants', not has_table_privilege('authenticated', 'admin_grants', 'insert') and not has_table_privilege('authenticated', 'admin_grants', 'update') and not has_table_privilege('authenticated', 'admin_grants', 'delete'));
+reset role;
+update auth.users set email = 'b1@example.org' where id = :B1;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.denied($$select grant_admin(null, 'nobody@example.org')$$, 'P0001', 'an unknown email is refused', 'has signed in');
+select t.denied($$select grant_admin()$$, 'P0001', 'a grant needs a person or an email', 'pick a person');
+select grant_admin(null, ' B1@Example.org ') as granted \gset
+select t.ok('the super admin adds an admin by email', :'granted' = :B1 and (select count(*) from admin_grants where user_id = :B1 and ended_at is null and not is_super) = 1);
+select t.ok('the grant is audited', (select count(*) from audit_log where action = 'admin_granted' and target_id = :B1) = 1);
+select t.denied($$select grant_admin(null, 'b1@example.org')$$, 'P0001', 'adding an existing admin is refused', 'already an admin');
 set request.jwt.claim.sub = :B1;
-select t.ok('nominee is admin once approved', is_admin());
+select t.ok('the new admin is an admin straight away', is_admin() and not is_super_admin());
+select t.ok('admin_list shows both admins and the super admin first', (select count(*) from admin_list()) = 3 and (select is_super from admin_list() limit 1));
+set request.jwt.claim.sub = :A1;
+select t.denied($$select end_admin('00000000-0000-0000-0000-0000000000a1')$$, 'P0001', 'the super admin cannot be ended', 'super admin cannot');
+select t.denied($$select end_admin('00000000-0000-0000-0000-0000000000d0')$$, 'P0001', 'ending a non-admin is refused', 'not an admin');
+select end_admin(:B1);
+select t.ok('ending removes admin access and is audited', not exists (select 1 from admin_grants where user_id = :B1 and ended_at is null)
+  and (select count(*) from audit_log where action = 'admin_ended' and target_id = :B1) = 1);
+set request.jwt.claim.sub = :B1;
+select t.ok('an ended admin is not admin', not is_admin());
+select t.ok('an ended admin sees no admin list', (select count(*) from admin_list()) = 0);
+set request.jwt.claim.sub = :A1;
+select grant_admin(null, 'b1@example.org');
+select t.ok('an ended admin can be added again', (select count(*) from admin_grants where user_id = :B1 and ended_at is null) = 1);
+
 
 -- ------------------------------------------------------------------ 3. claim moderation
 \echo == 3. claim moderation
@@ -317,24 +309,12 @@ select record_payment((select id from people where full_name = 'Dee Zero'), 500,
 set request.jwt.claim.sub = :C1;
 select t.ok('my_fee_status: part payments add up to paid', (select paid from my_fee_status() where full_name = 'Dee Zero'));
 
--- ------------------------------------------------------------------ 5. auditor
-\echo == 5. auditor
+-- ------------------------------------------------------------------ 5. auditor (role dropped)
+\echo == 5. former auditor has no access
 set request.jwt.claim.sub = :A3;
-select t.ok('auditor reads fee charges', (select count(*) from fee_charges) = 2);
-select t.ok('auditor reads payments', (select count(*) from payments) = 3);
-select t.ok('auditor reads fee rates', (select count(*) from fee_rates) > 0);
-select t.ok('auditor reads the audit log', (select count(*) from audit_log) > 0);
-select t.ok('auditor reads notices', (select count(*) from notices) = 1);
-select t.ok('auditor cannot read people (age data stays private)', (select count(*) from people) = 0);
-select t.ok('auditor cannot read invite hashes', (select count(*) from house_invites) = 0);
-select t.ok('auditor cannot read claims', (select count(*) from house_claims) = 0);
-select t.ok('auditor gets an empty directory', (select count(*) from directory()) = 0);
-select t.denied($$insert into payments (amount, method, reference, paid_on) values (100, 'upi', 'x', current_date)$$, '42501', 'auditor cannot record payments');
-select t.denied(format('insert into fee_charges (person_id, house_no, fee_type, year, amount) values (%L, ''T2'', ''membership'', 2026, 1000)', :'s2'),
-  '42501', 'auditor cannot create charges');
-select t.ok('auditor cannot update fee rates (0 rows)', t.rows_affected('update fee_rates set amount = 1') = 0);
-select t.denied(format('select approve_claim(%L)', :'c2b_claim'), 'P0001', 'auditor cannot approve claims', 'not allowed');
-select t.denied(format('select reject_claim(%L, ''no'')', :'c2b_claim'), 'P0001', 'auditor cannot reject claims', 'admins only');
+select t.ok('a former auditor reads no fee charges, payments, audit log or notices',
+  (select count(*) from fee_charges) = 0 and (select count(*) from payments) = 0
+  and (select count(*) from audit_log) = 0 and (select count(*) from notices) = 0);
 
 -- ------------------------------------------------------------------ 5b. committee dashboard
 \echo == 5b. committee dashboard
@@ -740,8 +720,7 @@ reset role;
 -- A4 is an approved, in-term committee_member with no capability. Synthetic IDs only.
 \set A4 '''00000000-0000-0000-0000-0000000000a4'''
 insert into auth.users values (:A4);
-insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at) values
-  (:A4, 'committee_member', '2026-01-01', '2027-12-31', :A1, :A2, now());
+insert into admin_grants (user_id, granted_by) values (:A4, :A1);
 -- bootstrap holders by direct insert as the postgres role: A1 approved by A2, A2 approved by A1
 insert into admin_capabilities (user_id, capability, proposed_by, approved_by, approved_at) values
   (:A1, 'voter_ids', null, :A2, now()),
@@ -813,23 +792,23 @@ set request.jwt.claim.sub = :A4;
 select t.ok('A4 now holds the capability', has_capability('voter_ids'));
 select t.ok('A4 now reads voter ids', (select count(*) from person_identifiers) = 2);
 
--- term-aware: an ended term loses access at once, capability row notwithstanding
+-- an ended admin loses access at once, capability row notwithstanding
 reset role;
-update committee_roles set term_end = current_date - 1 where user_id = :A2;
+update admin_grants set ended_at = now(), ended_by = :A1 where user_id = :A2;
 set role authenticated;
 set request.jwt.claim.sub = :A2;
-select t.ok('expired-term holder is not admin', not is_admin());
-select t.ok('expired-term holder gets no dashboard rows',
+select t.ok('ended admin is not admin', not is_admin());
+select t.ok('ended admin gets no dashboard rows',
   (select count(*) from dashboard_overview()) = 0
   and (select count(*) from dashboard_collections()) = 0
   and (select count(*) from dashboard_overdue_doors()) = 0);
-select t.ok('expired-term holder fails has_capability', not has_capability('voter_ids'));
-select t.ok('expired-term holder reads 0 voter ids', (select count(*) from person_identifiers) = 0);
+select t.ok('ended admin fails has_capability', not has_capability('voter_ids'));
+select t.ok('ended admin reads 0 voter ids', (select count(*) from person_identifiers) = 0);
 select t.denied(format('insert into person_identifiers (person_id, voter_id, origin) values (%L, ''REJ0000002'', ''roll_pdf'')', :'pv1'),
-  '42501', 'expired-term holder cannot write voter ids', 'row-level security');
-select t.denied(format('select approve_capability(%L)', gen_random_uuid()), 'P0001', 'expired-term holder cannot approve capabilities', 'admins only');
+  '42501', 'ended admin cannot write voter ids', 'row-level security');
+select t.denied(format('select approve_capability(%L)', gen_random_uuid()), 'P0001', 'ended admin cannot approve capabilities', 'admins only');
 reset role;
-update committee_roles set term_end = '2027-12-31' where user_id = :A2;
+update admin_grants set ended_at = null, ended_by = null where user_id = :A2;
 set role authenticated;
 select t.ok('restored holder has access again', has_capability('voter_ids') and (select count(*) from person_identifiers) = 2);
 
@@ -1405,8 +1384,7 @@ set request.jwt.claim.sub = :A1;
 select t.ok('closed reads: admin sees every house', (select count(*) from houses) = :houses_all);
 select t.ok('closed reads: admin sees the committee', (select count(*) from committee_roles) = :committee_all);
 set request.jwt.claim.sub = :A3;
-select t.ok('closed reads: auditor sees every house', (select count(*) from houses) = :houses_all);
-select t.ok('closed reads: auditor sees the committee', (select count(*) from committee_roles) = :committee_all);
+select t.ok('closed reads: a former auditor sees 0 houses', (select count(*) from houses) = 0);
 
 -- failed-redeem cap: at most 20 invite_redeem_failed rows per account per hour
 set request.jwt.claim.sub = :X3;

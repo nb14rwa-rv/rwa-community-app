@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import AdminsSection from './AdminsSection'
 import InvitesSection from './InvitesSection'
 import ListingsSection from './ListingsSection'
 import AdminSection from '../components/AdminSection'
@@ -9,7 +10,7 @@ import './admin.css'
 type Claim = { id: string; house_no: string; claimed_role: string; full_name: string; phone: string | null; created_at: string }
 type SeedPerson = { id: string; house_no: string; full_name: string; age: number | null; source: string }
 
-export default function Admin() {
+export default function Admin({ isSuper = false }: { isSuper?: boolean }) {
   const [claims, setClaims] = useState<Claim[]>([])
   const [seeds, setSeeds] = useState<Record<string, SeedPerson[]>>({})
   const [pick, setPick] = useState<Record<string, string>>({})
@@ -46,6 +47,7 @@ export default function Admin() {
     <h1><Icon name="shield-check" size={24} />Committee tasks</h1>
     <InvitesSection />
     <ListingsSection />
+    <AdminsSection isSuper={isSuper} />
     <AdminSection icon="list-checks" title="Claims waiting" count={claims.length}>
       {msg && <p className="callout" role="status">{msg}</p>}
       {claims.length === 0 && <p className="muted">Nothing waiting.</p>}

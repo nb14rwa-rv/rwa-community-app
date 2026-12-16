@@ -113,10 +113,10 @@ test('lower case id with spaces is normalised, not rejected', () => {
   assert.match(r.sql, /'AAA1111111'/);
 });
 
-test('bootstrap also requires both managers to be approved in-term non-auditor admins', () => {
+test('bootstrap also requires both managers to be current admins', () => {
   const { sql } = run(fixture);
   for (const k of [1, 2]) {
-    const re = new RegExp(`from committee_roles where user_id = u${k} and approved_by is not null and current_date between term_start and term_end and role <> 'auditor'[^;]*manager ${k} is not an approved`);
+    const re = new RegExp(`from admin_grants where user_id = u${k} and ended_at is null[^;]*manager ${k} is not a current admin`);
     assert.match(sql, re);
   }
   const msgs = [...sql.matchAll(/raise exception '([^']*)'/g)].map((m) => m[1]);
