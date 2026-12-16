@@ -6,7 +6,7 @@ Date: 2026-12-17. Status: approved by Vinay in conversation.
 A resident who signs in should land on what they owe, not on a list of every household. Neighbours' payment status is not their business. This supersedes the 2026-12-15 subscription-badges rule ("every signed-in resident sees a green or red badge per door"): from now on only admins see other doors' status.
 
 ## Goals
-- `/` for a verified resident is their own home: a due card per door they belong to (amount due, UPI QR, note such as `RWA-91A-O-2026`), then notices, then the family and profile-gap prompts that live on `/me` today.
+- `/` for a verified resident is their own home: a due card per door they belong to (amount due, UPI QR, note such as `RWA-91A-O-2026`), then notices, then the household's people. The profile-gap prompts stay in the Family tab; Home links to it per door.
 - Residents cannot see other doors' subscription status, by any route (UI or direct RPC/table call).
 - Admins keep the Households list and `/door` for any door, and also get Home for their own door if they have one.
 
@@ -31,6 +31,6 @@ A resident who signs in should land on what they owe, not on a list of every hou
 Free tiers only; migration filename uses the version Supabase records; apply and test through `bash scripts/db-test.sh`.
 
 ## Left to the builder / open items for the plan
-- Whether an owner of several plots is one `people` row with several memberships or several rows (affects "one card per door").
+- Settled during planning: a person has one `house_no`, and `my_house_nos()` already returns every site sharing the household, so `me.houses` is the list of doors (one card each).
 - Wording and layout of the due card; reuse `SubscriptionTab` pieces rather than rewriting them.
 - Deploy only after the year's payments are entered (existing rule).
