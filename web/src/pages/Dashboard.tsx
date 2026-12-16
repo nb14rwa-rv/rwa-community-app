@@ -1,5 +1,3 @@
-import type { CSSProperties } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/iconData'
 import { useDashboard } from '../lib/useDashboard'
@@ -12,18 +10,8 @@ import DonationsCard from './DonationsCard'
 import './subscription.css'
 import './dashboard.css'
 
-type Tab = 'overview' | 'collections'
-
 export default function Dashboard() {
   const data = useDashboard()
-  const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'collections' ? 'collections' : 'overview'
-  const selectTab = (t: Tab) => {
-    const next = new URLSearchParams(params)
-    if (t === 'collections') next.set('tab', 'collections')
-    else next.delete('tab')
-    setParams(next, { replace: true })
-  }
   const { status, error, overview, headline, collections, overdue, recordedUntil, reminders, retry } = data
 
   return (
@@ -55,16 +43,8 @@ export default function Dashboard() {
               Payments recorded up to {formatDate(recordedUntil)}
             </p>
           )}
-          <div className="seg glass" role="tablist" style={{ '--seg-i': tab === 'collections' ? 1 : 0 } as CSSProperties}>
-            <span className="seg-indicator" aria-hidden="true" />
-            <button role="tab" className="seg-tab" id="tab-overview" aria-selected={tab === 'overview'} aria-controls="panel-dash" onClick={() => selectTab('overview')}>Overview</button>
-            <button role="tab" className="seg-tab" id="tab-collections" aria-selected={tab === 'collections'} aria-controls="panel-dash" onClick={() => selectTab('collections')}>Collections</button>
-          </div>
-          <div role="tabpanel" id="panel-dash" aria-labelledby={`tab-${tab}`}>
-            {tab === 'overview'
-              ? <OverviewTab overview={overview} headline={headline} />
-              : <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} reminders={reminders} />}
-          </div>
+          <OverviewTab overview={overview} headline={headline} />
+          <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} reminders={reminders} />
         </>
       )}
     </div>
