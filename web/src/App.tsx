@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { stashAdminTarget, takeAdminTarget } from './lib/adminLink'
 import { useMe } from './lib/session'
 import { isActive, navItems } from './lib/nav'
+import { canOpenDoor } from './lib/doorAccess'
+import type { Me } from './lib/session'
 import { showInviteFailedBanner } from './lib/joinFlow'
 import { Icon } from './components/Icon'
 import TabBar from './components/TabBar'
@@ -63,6 +65,13 @@ function InviteNotUsedBanner({ onDismiss }: { onDismiss: () => void }) {
   )
 }
 
+// A resident may open only their own doors; anything else (an old bookmark, a typed URL) goes home.
+function DoorRoute({ me }: { me: Me }) {
+  const [params] = useSearchParams()
+  const no = params.get('no')?.trim() ?? ''
+  return canOpenDoor(me, no) ? <HouseholdDetail isAdmin={me.isAdmin} /> : <Navigate to="/" replace />
+}
+
 function Signed() {
   const me = useMe()
   const { pathname, search } = useLocation()
@@ -76,7 +85,7 @@ function Signed() {
     if (target && pathname === '/') navigate(target, { replace: true })
   }, [me.loading, signedIn, pathname, search, navigate])
   const [bannerDismissed, setBannerDismissed] = useState(false)
-  const wide = pathname === '/'
+  const wide = pathname === '/households'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <><main><SignIn /></main><Footer /></>
 
@@ -110,9 +119,10 @@ function Signed() {
           <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
         )}
         <Routes>
-          <Route path="/" element={verified || me.isAdmin ? <Households /> : <NeedsInvite me={me} />} />
-          <Route path="/door" element={verified || me.isAdmin ? <HouseholdDetail isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
-          <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
+          <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/households" replace /> : <NeedsInvite me={me} />} />
+          <Route path="/households" element={me.isAdmin ? <Households /> : <Navigate to="/" replace />} />
+          <Route path="/door" element={verified || me.isAdmin ? <DoorRoute me={me} /> : <Navigate to="/" replace />} />
+          <Route path="/me" element={<Navigate to="/" replace />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />
           <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
