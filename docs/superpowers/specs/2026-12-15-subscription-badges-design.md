@@ -3,6 +3,8 @@
 Supersedes the rule "Don't show unpaid status in the directory" and the line "residents see only paid or unpaid, never amounts".
 
 ## Intent
+Superseded 2026-12-17 for residents by `2026-12-17-resident-home-design.md`: only admins see these badges now.
+
 Every signed-in resident sees a green or red badge on each door in the Households list saying whether the yearly subscription for the current financial year is paid. The point is gentle visibility so people pay on time. The pending amount is never in the list: only the household itself (and admins) see amounts, through the existing `household_fees`.
 
 ## Goals

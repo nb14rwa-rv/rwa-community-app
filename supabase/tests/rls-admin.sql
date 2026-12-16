@@ -501,8 +501,8 @@ select t.ok('reminder sends are audited', (select count(*) from audit_log where 
 select t.denied($$select log_reminder('door')$$, '23514', 'a door reminder needs a door');
 select t.denied($$select log_reminder('group', '91A')$$, '23514', 'a group reminder cannot name a door');
 select t.denied($$insert into reminder_log (kind) values ('group')$$, '42501', 'admin cannot insert reminder rows directly');
-select t.ok('admin cannot update reminder rows (0 rows)', t.rows_affected($$update reminder_log set kind = 'group'$$) = 0);
-select t.ok('admin cannot delete reminder rows (0 rows)', t.rows_affected('delete from reminder_log') = 0);
+select t.denied($$update reminder_log set kind = 'group'$$, '42501', 'admin cannot update reminder rows');
+select t.denied($$delete from reminder_log$$, '42501', 'admin cannot delete reminder rows');
 set request.jwt.claim.sub = :A3;
 select t.ok('auditor reads no reminders', (select count(*) from reminders_last()) = 0 and (select count(*) from reminder_log) = 0);
 select t.denied($$select log_reminder('group')$$, '42501', 'auditor cannot log a reminder');
@@ -947,58 +947,10 @@ set request.jwt.claim.sub = :V3;
 select t.ok('outsider gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
 select t.ok('outsider gets 0 rows from household_detail', (select count(*) from household_detail('HP1')) = 0);
 
--- another resident (V2)
+-- another resident (V2): the lists are admin-only, and another door's detail is empty
 set request.jwt.claim.sub = :V2;
-select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = :houses_total);
-select t.ok('resident sees the confirmed head as head_name',
-  (select head_name from household_cards() where house_no = 'HP1') = 'Head Hana');
-select t.ok('unconfirmed head row gives null head_name',
-  (select head_name from household_cards() where house_no = 'HP2') is null);
-select t.ok('hidden head gives null head_name to a resident',
-  (select head_name from household_cards() where house_no = 'HP3') is null);
-select t.ok('resident names exclude unconfirmed and hidden people',
-  (select names from household_cards() where house_no = 'HP1') = array['Conf Cora', 'Head Hana']);
-select t.ok('resident phones exclude unconfirmed, hidden, show_phone=false and unshared person_phones',
-  (select phones from household_cards() where house_no = 'HP1') = array['9111111111', '9555555555']);
-select t.ok('phones is an empty array, never null',
-  (select phones from household_cards() where house_no = 'HP5') = '{}'::text[]);
-select t.ok('listed is false for a house with only an unconfirmed person (resident)',
-  not (select listed from household_cards() where house_no = 'HP4'));
-select t.ok('listed is true for a confirmed head, even a hidden one',
-  (select listed from household_cards() where house_no = 'HP3'));
-select t.ok('roads come through',
-  (select main_road || '/' || cross_road from household_cards() where house_no = 'HP1') = 'Main A/1st Cross');
-select t.ok('sub_status: one unpaid member makes the door unpaid',
-  (select sub_status from household_cards() where house_no = 'HP1') = 'unpaid');
-select t.ok('sub_status: every member paid is paid',
-  (select sub_status from household_cards() where house_no = 'HP2') = 'paid');
-select t.ok('sub_status: a part payment is unpaid',
-  (select sub_status from household_cards() where house_no = 'HP3') = 'unpaid');
-select t.ok('sub_status: an ended membership is ignored (none)',
-  (select sub_status from household_cards() where house_no = 'HP8') = 'none');
-select t.ok('sub_status: a new member who has not paid yet (no membership row) is unpaid',
-  (select sub_status from household_cards() where house_no = 'HP9') = 'unpaid');
-select t.ok('sub_status: a door with no charge is none',
-  (select sub_status from household_cards() where house_no = 'HP5') = 'none');
-select t.ok('sub_status: a past-year charge only is none',
-  (select sub_status from household_cards() where house_no = 'HP6') = 'none');
-select t.ok('sub_status: a reversed payment is unpaid again',
-  (select sub_status from household_cards() where house_no = 'HP7') = 'unpaid');
-select t.ok('household_cards exposes no amount column, only sub_status as the fee signal',
-  (select count(*) from jsonb_object_keys((select to_jsonb(c) from household_cards() c limit 1)) k
-    where k in ('amount', 'paid_amount', 'sub_amount')) = 0);
-select t.ok('a house with neither road returns both null',
-  (select main_road is null and cross_road is null from household_cards() where house_no = 'HP5'));
-select t.ok('household_detail as another resident hides age, gender, relatives',
-  (select count(*) from household_detail('HP1') where age is not null or gender is not null
-     or relative_type is not null or relative_name is not null) = 0);
-select t.ok('household_detail as another resident lists only confirmed, not hidden people',
-  (select array_agg(full_name order by full_name) from household_detail('HP1')) = array['Conf Cora', 'Head Hana']);
-select t.ok('household_detail as another resident: head first, only directory phones',
-  (select full_name from household_detail('HP1') limit 1) = 'Head Hana'
-  and (select is_head from household_detail('HP1') limit 1)
-  and (select phones from household_detail('HP1') where full_name = 'Head Hana') = array['9111111111', '9555555555']
-  and (select phones from household_detail('HP1') where full_name = 'Conf Cora') = '{}'::text[]);
+select t.ok('resident gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
+select t.ok('resident gets 0 rows from household_detail of another door', (select count(*) from household_detail('HP1')) = 0);
 
 -- household member (V1)
 set request.jwt.claim.sub = :V1;
@@ -1024,6 +976,32 @@ select t.ok('listed is true for an admin when the house has any person',
   (select listed from household_cards() where house_no = 'HP4'));
 select t.ok('listed stays false for an empty house even for an admin',
   not (select listed from household_cards() where house_no = 'HP5'));
+select t.ok('household_cards returns one row per house', (select count(*) from household_cards()) = :houses_total);
+select t.ok('phones is an empty array, never null',
+  (select phones from household_cards() where house_no = 'HP5') = '{}'::text[]);
+select t.ok('roads come through',
+  (select main_road || '/' || cross_road from household_cards() where house_no = 'HP1') = 'Main A/1st Cross');
+select t.ok('sub_status: one unpaid member makes the door unpaid',
+  (select sub_status from household_cards() where house_no = 'HP1') = 'unpaid');
+select t.ok('sub_status: every member paid is paid',
+  (select sub_status from household_cards() where house_no = 'HP2') = 'paid');
+select t.ok('sub_status: a part payment is unpaid',
+  (select sub_status from household_cards() where house_no = 'HP3') = 'unpaid');
+select t.ok('sub_status: an ended membership is ignored (none)',
+  (select sub_status from household_cards() where house_no = 'HP8') = 'none');
+select t.ok('sub_status: a new member who has not paid yet (no membership row) is unpaid',
+  (select sub_status from household_cards() where house_no = 'HP9') = 'unpaid');
+select t.ok('sub_status: a door with no charge is none',
+  (select sub_status from household_cards() where house_no = 'HP5') = 'none');
+select t.ok('sub_status: a past-year charge only is none',
+  (select sub_status from household_cards() where house_no = 'HP6') = 'none');
+select t.ok('sub_status: a reversed payment is unpaid again',
+  (select sub_status from household_cards() where house_no = 'HP7') = 'unpaid');
+select t.ok('household_cards exposes no amount column, only sub_status as the fee signal',
+  (select count(*) from jsonb_object_keys((select to_jsonb(c) from household_cards() c limit 1)) k
+    where k in ('amount', 'paid_amount', 'sub_amount')) = 0);
+select t.ok('a house with neither road returns both null',
+  (select main_road is null and cross_road is null from household_cards() where house_no = 'HP5'));
 select t.ok('admin household_detail shows ages and the head first',
   (select full_name from household_detail('HP1') limit 1) = 'Head Hana'
   and (select count(*) from household_detail('HP1')) = 4

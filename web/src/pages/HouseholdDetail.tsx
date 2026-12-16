@@ -45,7 +45,7 @@ function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
 
   return (
     <div className="household-detail">
-      <Link className="back-link" to="/"><Icon name="arrow-left" size={18} />Back to households</Link>
+      <Link className="back-link" to={isAdmin ? '/households' : '/'}><Icon name="arrow-left" size={18} />{isAdmin ? 'Back to households' : 'Back to home'}</Link>
       <h1>{houseNo ? `Door ${houseNo}` : 'Door'}</h1>
 
       {showTabs && (
