@@ -27,7 +27,7 @@ export default function RequestInvite({ defaultName = '', startOpen = false }: {
     if (!canonical) { setError(`There is no door "${door.trim()}". Pick one from the suggestions.`); return }
     setDoor(canonical)
     setError(null)
-    const url = supportWhatsAppUrl(number, inviteRequestMessage({ name, door: canonical, mobile }))
+    const url = supportWhatsAppUrl(number, inviteRequestMessage({ name, door: canonical, mobile, origin: window.location.origin }))
     if (url) window.open(url, '_blank', 'noopener,noreferrer')
   }
 

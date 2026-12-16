@@ -84,6 +84,14 @@ test('inviteRequestMessage includes door and the optional name and mobile', () =
   )
 })
 
+test('inviteRequestMessage ends with the admin link when an origin is given', () => {
+  const m = inviteRequestMessage({ name: 'Asha Rao', door: '91A', mobile: '98765 43210', origin: 'https://x.test' })
+  const last = m.split('\n').pop()!
+  assert.ok(last.startsWith('Admin: https://x.test/admin?invite=91A'))
+  assert.ok(last.includes('name=Asha%20Rao') || last.includes('name=Asha+Rao'))
+  assert.ok(!inviteRequestMessage({ door: '91A' }).includes('Admin:'))
+})
+
 test('validateInviteRequest needs a door and a sane mobile if given', () => {
   assert.equal(validateInviteRequest({ door: '91A', mobile: '' }), null)
   assert.equal(validateInviteRequest({ door: '91A', mobile: '+91 98765 43210' }), null)

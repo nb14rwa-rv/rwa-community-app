@@ -1,3 +1,5 @@
+import { adminInviteLink } from './adminLink.ts'
+
 const TOKEN_CHARS = /^[A-Za-z0-9_-]+$/
 const MIN_LEN = 20
 const MAX_LEN = 24
@@ -60,12 +62,14 @@ export function supportWhatsAppUrl(number: string | undefined, text: string): st
 export const SUPPORT_MESSAGE = 'Hi, I need my invite link for the NB 14th Block RWA app. House number: '
 
 /** The message a person sends to ask for an invite. Door is required; name and mobile are optional. */
-export function inviteRequestMessage(o: { name?: string; door: string; mobile?: string }): string {
+export function inviteRequestMessage(o: { name?: string; door: string; mobile?: string; origin?: string }): string {
   const clean = (v: string | undefined) => (v ?? '').replace(/\s+/g, ' ').trim()
   const lines = ['Hi, I need my invite link for the NB 14th Block RWA app.']
   if (clean(o.name)) lines.push(`Name: ${clean(o.name)}`)
   lines.push(`Door number: ${clean(o.door)}`)
   if (clean(o.mobile)) lines.push(`Mobile: ${clean(o.mobile)}`)
+  // For the admin who receives it: one tap opens the Invites screen for this door.
+  if (o.origin) lines.push(`Admin: ${adminInviteLink(o.origin, { door: o.door, name: o.name, mobile: o.mobile })}`)
   return lines.join('\n')
 }
 
