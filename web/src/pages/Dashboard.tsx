@@ -8,6 +8,7 @@ import { headlineTiles, isStale } from '../lib/dashboard'
 import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
+import DonationsCard from './DonationsCard'
 import './subscription.css'
 import './dashboard.css'
 
@@ -98,6 +99,7 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
           {headlineTiles(headline).map((t) => <Tile key={t.key} tile={t} />)}
         </div>
       )}
+      <DonationsCard />
       <DonutChart
         title="Membership"
         slices={[
