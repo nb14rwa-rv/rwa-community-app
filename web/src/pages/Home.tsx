@@ -4,6 +4,7 @@ import type { Me } from '../lib/session'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
 import DoorDue from './DoorDue'
+import DoorDonations from './DoorDonations'
 
 type Person = { id: string; house_no: string; full_name: string; age: number | null; gender: string | null; relative_type: string | null; relative_name: string | null; confirmed: boolean; user_id: string | null }
 type Notice = { id: string; title: string; body: string; pinned: boolean; created_at: string }
@@ -23,7 +24,7 @@ export default function Home({ me }: { me: Me }) {
 
   return (
     <>
-      {me.houses.map((h) => <DoorDue key={h} houseNo={h} />)}
+      {me.houses.map((h) => <div key={h}><DoorDue houseNo={h} /><DoorDonations houseNo={h} /></div>)}
 
       <section className="card surface">
         <h2>Notices</h2>
