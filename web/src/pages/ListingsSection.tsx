@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import CategoriesAdmin from './CategoriesAdmin'
+import AdminSection from '../components/AdminSection'
 import StateMessage from '../components/StateMessage'
 import BottomSheet from '../components/BottomSheet'
 import ListingForm from './ListingForm'
@@ -21,6 +23,7 @@ export default function ListingsSection() {
   const [msg, setMsg] = useState<string | null>(null)
   const [newCat, setNewCat] = useState('')
   const { categories, reload: reloadCategories } = useCategories()
+  const [catKey, setCatKey] = useState(0)
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('pending_listings')
@@ -29,6 +32,8 @@ export default function ListingsSection() {
     setRows((data as Pending[] | null) ?? [])
   }, [])
   useEffect(() => { load() }, [load])
+  // Adding or removing a category refreshes the list here and the dropdown the forms use.
+  const categoriesChanged = useCallback(() => { setCatKey((k) => k + 1); void reloadCategories(); void load() }, [reloadCategories, load])
 
   async function decide(p: Pending, status: 'approved' | 'rejected') {
     const { error: err } = await supabase.rpc('set_listing_status', { p_id: p.id, p_status: status })
@@ -46,43 +51,47 @@ export default function ListingsSection() {
     const existing = categories.some((c) => c.slug === data)
     setMsg(existing ? `"${label}" already exists as a category.` : `Added the category "${label}".`)
     setNewCat('')
-    reloadCategories()
+    categoriesChanged()
   }
 
   return (
-    <section className="card surface">
-      <h2>Business listings waiting ({rows?.length ?? 0})</h2>
-      <div className="row">
-        <button className="secondary press" onClick={() => setAdding(true)}>Add business</button>
+    <AdminSection icon="briefcase" title="Business listings waiting" count={rows?.length ?? 0}>
+      <div className="queue-actions">
+        <button className="btn-icon press" onClick={() => setAdding(true)}><Icon name="briefcase" size={18} />Add business</button>
       </div>
-      <form className="row" onSubmit={addCategory}>
+      <form className="inline-form" onSubmit={addCategory}>
         <input value={newCat} maxLength={40} placeholder="New category, e.g. Tailoring" aria-label="New category name" onChange={(e) => setNewCat(e.target.value)} />
         <button className="secondary press" type="submit">Add category</button>
       </form>
-      {msg && <p className="muted" role="status">{msg}</p>}
+      <CategoriesAdmin refreshKey={catKey} onChanged={categoriesChanged} onMessage={setMsg} />
+      {msg && <p className="callout" role="status">{msg}</p>}
       {error && <StateMessage kind="error" message={`Could not load listings: ${error}`} />}
       {rows && !error && rows.length === 0 && <StateMessage kind="empty" message="Nothing waiting." />}
       {(rows ?? []).map((p) => (
-        <article key={p.id} className="claim surface">
-          <p><strong>{p.business_name}</strong> <span className="tag">{p.category_label}</span>{p.category_pending && <span className="tag">New category: needs approval</span>}</p>
-          {p.description && <p>{p.description}</p>}
-          {p.address && <p className="muted"><Icon name="map-pin" size={14} /> {p.address}</p>}
-          {p.website && <p className="muted">{p.website}</p>}
-          {p.hidden && <p className="muted">Hidden: it will stay out of the directory after approval until unhidden.</p>}
-          <p className="muted">
-            {p.door_no ? `Door ${p.door_no}` : 'Door not set'}
-            {p.contact_phone ? ` · ${displayPhone(p.contact_phone)}` : ''}
-            {p.submitted_by ? ` · from ${p.submitted_by}${p.submitter_house ? ` (${p.submitter_house})` : ''}` : ''}
+        <article key={p.id} className="queue-item">
+          <div className="queue-head">
+            <span className="queue-title">{p.business_name}</span>
+            <span className="pill pill-info">{p.category_label}</span>
+            {p.category_pending && <span className="pill pill-warn"><Icon name="clock" size={14} />New category: needs approval</span>}
+          </div>
+          {p.description && <p className="queue-note">{p.description}</p>}
+          <p className="queue-meta">
+            <span><Icon name="house" size={14} />{p.door_no ? `Door ${p.door_no}` : 'Door not set'}</span>
+            {p.contact_phone && <span><Icon name="phone" size={14} />{displayPhone(p.contact_phone)}</span>}
+            {p.address && <span><Icon name="map-pin" size={14} />{p.address}</span>}
+            {p.website && <span><Icon name="external-link" size={14} />{p.website}</span>}
+            {p.submitted_by && <span><Icon name="user" size={14} />from {p.submitted_by}{p.submitter_house ? ` (${p.submitter_house})` : ''}</span>}
           </p>
-          <div className="row">
+          {p.hidden && <p className="queue-note">Hidden: it will stay out of the directory after approval until unhidden.</p>}
+          <div className="queue-actions">
             <button className="btn-icon press" onClick={() => decide(p, 'approved')}><Icon name="check" size={18} />Approve</button>
-            <button className="secondary press" onClick={() => decide(p, 'rejected')}>Reject</button>
+            <button className="quiet press" onClick={() => decide(p, 'rejected')}>Reject</button>
           </div>
         </article>
       ))}
       <BottomSheet open={adding} title="Add a business" onClose={closeAdd}>
-        {adding && <ListingForm personId={null} isAdmin categories={categories} onSaved={(m) => { setAdding(false); setMsg(m); load(); reloadCategories() }} onCancel={closeAdd} />}
+        {adding && <ListingForm personId={null} isAdmin categories={categories} onSaved={(m) => { setAdding(false); setMsg(m); categoriesChanged() }} onCancel={closeAdd} />}
       </BottomSheet>
-    </section>
+    </AdminSection>
   )
 }

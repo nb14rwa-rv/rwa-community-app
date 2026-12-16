@@ -46,9 +46,12 @@ export function expiryLabel(expiresAt: string, now: Date = new Date()): string {
   return `expires in ${plural(Math.max(minutes, 1), 'minute')}`
 }
 
-/** WhatsApp Web with the text pre-filled; the admin picks the chat (no phone number is stored for invites). */
-export function whatsAppWebUrl(text: string): string {
-  return `https://web.whatsapp.com/send?text=${encodeURIComponent(text)}`
+/**
+ * WhatsApp link with the text pre-filled; the admin picks the chat (no phone number is stored for invites).
+ * wa.me works everywhere: the phone app opens directly, and on a computer WhatsApp offers the desktop app or WhatsApp Web.
+ */
+export function whatsAppShareUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`
 }
 
 export function supportWhatsAppUrl(number: string | undefined, text: string): string | null {

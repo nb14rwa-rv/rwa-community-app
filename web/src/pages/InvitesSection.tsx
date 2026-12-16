@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import type { InvitePerson } from '../lib/inviteTypes'
 import { Icon } from '../components/Icon'
 import InvitePanel from './InvitePanel'
+import AdminSection from '../components/AdminSection'
 import { compareDoors, matchDoor } from '../lib/households'
 import { parseAdminInvite } from '../lib/adminLink'
 
@@ -60,27 +61,27 @@ export default function InvitesSection() {
   }, [doorsLoaded])
 
   return (
-    <section className="card surface">
-      <h2>Invites</h2>
+    <AdminSection icon="key-round" title="Invites" defaultOpen>
       {request && (
-        <p className="muted" role="status">
-          Request from {request.name || 'a resident'}, door {request.door}{request.mobile && <>, mobile {request.mobile}</>}.
-          Pick the matching person below.
-        </p>
+        <div className="callout" role="status">
+          <Icon name="message-circle" size={20} />
+          <p>
+            <strong>Request from {request.name || 'a resident'}</strong>, door {request.door}
+            {request.mobile && <>, mobile {request.mobile}</>}. Pick the matching person below.
+          </p>
+        </div>
       )}
-      <form onSubmit={submit}>
-        <label>House number
-          <input list="invite-doors" value={houseNo} onChange={(e) => { setHouseNo(e.target.value); setError(null) }}
-            placeholder="e.g. 91A or 13-5C" autoComplete="off" required />
-          <datalist id="invite-doors">{doors.map((d) => <option key={d} value={d} />)}</datalist>
-        </label>
-        <button className="btn-icon press" disabled={busy}><Icon name="search" size={18} />{busy ? 'Searching…' : 'Find people'}</button>
+      <form className="inline-form" onSubmit={submit}>
+        <input list="invite-doors" value={houseNo} onChange={(e) => { setHouseNo(e.target.value); setError(null) }}
+          placeholder="House number, e.g. 91A or 13-5C" aria-label="House number" autoComplete="off" required />
+        <datalist id="invite-doors">{doors.map((d) => <option key={d} value={d} />)}</datalist>
+        <button className="btn-icon press" disabled={busy}><Icon name="search" size={18} />{busy ? 'Searching…' : 'Find'}</button>
       </form>
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       {searched && people.length === 0 && !error && <p className="muted">No people found for house {searched}.</p>}
       {people.map((p) => (
         <InvitePanel key={p.person_id} person={p} onChanged={() => { if (searched) void fetchHouse(searched) }} />
       ))}
-    </section>
+    </AdminSection>
   )
 }

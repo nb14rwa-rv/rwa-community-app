@@ -2093,5 +2093,34 @@ select t.ok('the audit row keeps only the last four digits',
   (select count(*) from audit_log where action = 'member_phone_set' and target_id = :'hl' and detail->>'last4' = '0005'
      and detail::text not like '%9876500005%') = 1);
 select t.ok('set_member_phone is not executable by anon', not has_function_privilege('anon', 'set_member_phone(uuid,text)', 'execute'));
+
+-- removing a category moves its businesses to another approved category
+\echo == remove category
+reset role;
+set role anon;
+select t.denied($$select remove_category('solar')$$, '42501', 'anon cannot remove a category');
+select t.denied($$select * from admin_categories()$$, '42501', 'anon cannot read the admin category list');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.denied($$select remove_category('solar')$$, 'P0001', 'a resident cannot remove a category', 'admins only');
+select t.ok('a resident gets nothing from admin_categories', (select count(*) from admin_categories()) = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('the admin list shows counts', (select listing_count from admin_categories() where slug = 'plumber') >= 1);
+select t.denied($$select remove_category('other')$$, 'P0001', 'other cannot be removed', 'cannot be removed');
+select t.denied($$select remove_category('nope_cat')$$, 'P0001', 'an unknown category is refused', 'does not exist');
+select t.denied($$select remove_category('plumber')$$, 'P0001', 'a category in use needs a target', 'choose another');
+select t.denied($$select remove_category('plumber', 'plumber')$$, 'P0001', 'the target cannot be the same category', 'choose another');
+select t.denied($$select remove_category('plumber', 'no_such')$$, 'P0001', 'the target must exist and be approved', 'approved category');
+select count(*) as n_plumbers from business_listings where category = 'plumber' \gset
+select count(*) as n_rw_before from business_listings where category = 'electrician' \gset
+select remove_category('plumber', 'electrician') as moved \gset
+select t.ok('removing moves every business and reports the count',
+  :moved = :n_plumbers and (select count(*) from business_listings where category = 'electrician') = :n_rw_before + :n_plumbers
+  and not exists (select 1 from listing_categories where slug = 'plumber'));
+select t.ok('the removal is audited', (select count(*) from audit_log where action = 'category_removed' and target_id = 'plumber' and (detail->>'moved')::int = :n_plumbers) = 1);
+select remove_category('rooftop_wind') as moved0 \gset
+select t.ok('removing an unused category needs no target', :moved0 = 0 and not exists (select 1 from listing_categories where slug = 'rooftop_wind'));
+select t.ok('removed categories leave the resident list', not exists (select 1 from list_categories() where slug in ('plumber', 'rooftop_wind')));
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

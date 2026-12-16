@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import InvitesSection from './InvitesSection'
 import ListingsSection from './ListingsSection'
+import AdminSection from '../components/AdminSection'
+import './admin.css'
 
 type Claim = { id: string; house_no: string; claimed_role: string; full_name: string; phone: string | null; created_at: string }
 type SeedPerson = { id: string; house_no: string; full_name: string; age: number | null; source: string }
@@ -40,15 +42,20 @@ export default function Admin() {
   }
 
   return (
-    <>
+    <div className="admin-page">
+    <h1><Icon name="shield-check" size={24} />Committee tasks</h1>
     <InvitesSection />
     <ListingsSection />
-    <section className="card surface">
-      <h2>Claims waiting ({claims.length})</h2>
-      {msg && <p className="muted">{msg}</p>}
+    <AdminSection icon="list-checks" title="Claims waiting" count={claims.length}>
+      {msg && <p className="callout" role="status">{msg}</p>}
+      {claims.length === 0 && <p className="muted">Nothing waiting.</p>}
       {claims.map((c) => (
-        <article key={c.id} className="claim surface">
-          <p><strong>{c.house_no}</strong> · {c.full_name} · {c.claimed_role}{c.phone && <> · {c.phone}</>}</p>
+        <article key={c.id} className="queue-item">
+          <div className="queue-head">
+            <span className="queue-title"><span className="door">{c.house_no}</span> · {c.full_name}</span>
+            <span className="pill pill-info">{c.claimed_role}</span>
+          </div>
+          {c.phone && <p className="queue-meta"><span><Icon name="phone" size={14} />{c.phone}</span></p>}
           <label>Match to existing record
             <select value={pick[c.id] ?? ''} onChange={(e) => setPick({ ...pick, [c.id]: e.target.value })}>
               <option value="">New person (no match)</option>
@@ -57,14 +64,14 @@ export default function Admin() {
               ))}
             </select>
           </label>
-          <div className="row">
+          <div className="queue-actions">
             <button className="btn-icon press" onClick={() => approve(c)}><Icon name="check" size={18} />Approve</button>
-            <button className="secondary press" onClick={() => reject(c, false)}>Reject</button>
-            <button className="secondary press" onClick={() => reject(c, true)}>Disputed</button>
+            <button className="quiet press" onClick={() => reject(c, false)}>Reject</button>
+            <button className="quiet press" onClick={() => reject(c, true)}>Disputed</button>
           </div>
         </article>
       ))}
-    </section>
-    </>
+    </AdminSection>
+    </div>
   )
 }

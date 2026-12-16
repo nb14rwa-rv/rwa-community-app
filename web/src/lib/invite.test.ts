@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE, whatsAppWebUrl, inviteRequestMessage, validateInviteRequest } from './invite.ts'
+import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE, whatsAppShareUrl, inviteRequestMessage, validateInviteRequest } from './invite.ts'
 
 const T = 'abc_DEF-123xyzABC_-098'
 
@@ -45,8 +45,8 @@ test('inviteMessage mentions name, url and single use; qr throws', () => {
   assert.throws(() => inviteMessage({ firstName: 'Asha', url: 'u', channel: 'qr' }))
 })
 
-test('whatsAppWebUrl pre-fills the encoded text without a phone', () => {
-  assert.equal(whatsAppWebUrl('Hi a&b #x'), 'https://web.whatsapp.com/send?text=Hi%20a%26b%20%23x')
+test('whatsAppShareUrl (wa.me, phone app or desktop) pre-fills the encoded text without a phone', () => {
+  assert.equal(whatsAppShareUrl('Hi a&b #x'), 'https://wa.me/?text=Hi%20a%26b%20%23x')
 })
 
 test('supportWhatsAppUrl builds a wa.me link', () => {
