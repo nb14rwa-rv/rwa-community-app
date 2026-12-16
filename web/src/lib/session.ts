@@ -14,6 +14,7 @@ export type Me = {
   loading: boolean
   houses: string[]          // verified houses of the signed-in user
   isAdmin: boolean
+  isSuper: boolean          // the super admin, the only one who adds or ends admins
   pendingClaim: { house_no: string; status: string } | null
   inviteFailed: boolean     // a Google sign-in carried an invite link that could not be redeemed
   refresh: () => Promise<void>
@@ -24,25 +25,28 @@ export function useMe(): Me {
   const [loading, setLoading] = useState(true)
   const [houses, setHouses] = useState<string[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
+  const [isSuper, setIsSuper] = useState(false)
   const [pendingClaim, setPendingClaim] = useState<Me['pendingClaim']>(null)
   const [inviteFailed, setInviteFailed] = useState(false)
 
   async function load(s: Session | null) {
     setSession(s)
     if (!s) {
-      setHouses([]); setIsAdmin(false); setPendingClaim(null); setLoading(false)
+      setHouses([]); setIsAdmin(false); setIsSuper(false); setPendingClaim(null); setLoading(false)
       return
     }
     const redeemed = await redeemPending()
     if (redeemed !== null) setInviteFailed(!redeemed)
-    const [h, a, c] = await Promise.all([
+    const [h, a, sa, c] = await Promise.all([
       supabase.rpc('my_house_nos'),
       supabase.rpc('is_admin'),
+      supabase.rpc('is_super_admin'),
       supabase.from('house_claims').select('house_no,status').eq('user_id', s.user.id)
         .order('created_at', { ascending: false }).limit(1),
     ])
     setHouses(((h.data as string[] | null) ?? []))
     setIsAdmin(Boolean(a.data))
+    setIsSuper(Boolean(sa.data))
     setPendingClaim(c.data?.[0] ?? null)
     setLoading(false)
   }
@@ -53,5 +57,5 @@ export function useMe(): Me {
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  return { session, loading, houses, isAdmin, pendingClaim, inviteFailed, refresh: () => load(session) }
+  return { session, loading, houses, isAdmin, isSuper, pendingClaim, inviteFailed, refresh: () => load(session) }
 }

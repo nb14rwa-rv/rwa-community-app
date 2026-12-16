@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
+import { stashAdminTarget, takeAdminTarget } from './lib/adminLink'
 import { useMe } from './lib/session'
 import { isActive, navItems } from './lib/nav'
 import { showInviteFailedBanner } from './lib/joinFlow'
@@ -64,7 +65,16 @@ function InviteNotUsedBanner({ onDismiss }: { onDismiss: () => void }) {
 
 function Signed() {
   const me = useMe()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const signedIn = !me.loading && !!me.session
+  // An admin link (/admin?invite=...) survives the Google sign-in redirect, which lands on the site root.
+  useEffect(() => {
+    if (me.loading) return
+    if (!signedIn) { stashAdminTarget(pathname, search); return }
+    const target = takeAdminTarget()
+    if (target && pathname === '/') navigate(target, { replace: true })
+  }, [me.loading, signedIn, pathname, search, navigate])
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const wide = pathname === '/'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
@@ -105,7 +115,7 @@ function Signed() {
           <Route path="/me" element={verified ? <Home me={me} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />
           <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
-          <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
+          <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

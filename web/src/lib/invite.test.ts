@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE, whatsAppWebUrl, inviteRequestMessage, validateInviteRequest } from './invite.ts'
+import { parseInviteToken, inviteUrl, inviteMessage, expiryLabel, supportWhatsAppUrl, SUPPORT_MESSAGE, whatsAppShareUrl, inviteRequestMessage, validateInviteRequest } from './invite.ts'
 
 const T = 'abc_DEF-123xyzABC_-098'
 
@@ -45,8 +45,8 @@ test('inviteMessage mentions name, url and single use; qr throws', () => {
   assert.throws(() => inviteMessage({ firstName: 'Asha', url: 'u', channel: 'qr' }))
 })
 
-test('whatsAppWebUrl pre-fills the encoded text without a phone', () => {
-  assert.equal(whatsAppWebUrl('Hi a&b #x'), 'https://web.whatsapp.com/send?text=Hi%20a%26b%20%23x')
+test('whatsAppShareUrl (wa.me, phone app or desktop) pre-fills the encoded text without a phone', () => {
+  assert.equal(whatsAppShareUrl('Hi a&b #x'), 'https://wa.me/?text=Hi%20a%26b%20%23x')
 })
 
 test('supportWhatsAppUrl builds a wa.me link', () => {
@@ -82,6 +82,14 @@ test('inviteRequestMessage includes door and the optional name and mobile', () =
     inviteRequestMessage({ name: 'Asha  Rao', door: '91A', mobile: '98765 43210' }),
     'Hi, I need my invite link for the NB 14th Block RWA app.\nName: Asha Rao\nDoor number: 91A\nMobile: 98765 43210',
   )
+})
+
+test('inviteRequestMessage ends with the admin link when an origin is given', () => {
+  const m = inviteRequestMessage({ name: 'Asha Rao', door: '91A', mobile: '98765 43210', origin: 'https://x.test' })
+  const last = m.split('\n').pop()!
+  assert.ok(last.startsWith('Admin: https://x.test/admin?invite=91A'))
+  assert.ok(last.includes('name=Asha%20Rao') || last.includes('name=Asha+Rao'))
+  assert.ok(!inviteRequestMessage({ door: '91A' }).includes('Admin:'))
 })
 
 test('validateInviteRequest needs a door and a sane mobile if given', () => {

@@ -37,3 +37,12 @@ directly, residents suggest them and an admin approves.
   `pending_listings()` gains `category_label` and `category_pending`.
 - Web: `useCategories()` hook replaces the static list; form select ends with "Suggest/Add a new category" which reveals a
   text box; admin queue shows "New category: X"; admin section gets an "Add category" form.
+
+## Addendum 2026-12-16: list and remove categories
+Reverses the non-goal "no rename/delete UI". Approved by Vinay ("move them to another category you pick").
+- Admin section "All categories" lists every category with how many businesses use it and a "waiting for approval" pill.
+- Remove: an unused category goes at once; a category in use asks for another approved category and moves every
+  business there in the same transaction. `other` cannot be removed (it is the fallback for rejected suggestions).
+- `admin_categories()` (counts, admin only) and `remove_category(slug, move_to)` (admin only, audited as
+  `category_removed` with the moved count), migration `20261216093404_remove_category.sql`. Tests in `rls-admin.sql`.
+- Dropdowns: the admin screen reloads the shared category list after an add or remove; Services and forms load it on open.

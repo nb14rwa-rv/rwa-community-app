@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { supabase } from '../lib/supabase'
-import { inviteUrl, inviteMessage, expiryLabel, whatsAppWebUrl } from '../lib/invite'
+import { inviteUrl, inviteMessage, expiryLabel, whatsAppShareUrl } from '../lib/invite'
 import type { InvitePerson } from '../lib/inviteTypes'
 import { Icon } from '../components/Icon'
 
 type Role = 'owner' | 'tenant' | 'member'
 type Channel = 'link' | 'qr'
 type Issued = { channel: Channel; token: string; expiresAt: string }
-
-const STATUS_TEXT: Record<InvitePerson['status'], string> = {
-  none: 'No invite sent',
-  sent: 'Invite sent, not used yet',
-  redeemed: 'Invite used',
-  expired: 'Invite expired',
-  revoked: 'Invite revoked',
-}
 
 export default function InvitePanel({ person, onChanged }: { person: InvitePerson; onChanged: () => void }) {
   const [issued, setIssued] = useState<Issued | null>(null)
@@ -83,31 +75,44 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
 
   const label = (c: Channel) => (c === 'link' ? 'WhatsApp link' : 'Show QR')
 
+  const first = person.full_name.split(' ')[0]
+  const pill = person.linked
+    ? { cls: 'pill-good', icon: 'circle-check' as const, text: 'Signed in' }
+    : ({
+        none: { cls: '', icon: 'clock' as const, text: 'No invite sent' },
+        sent: { cls: 'pill-warn', icon: 'clock' as const, text: 'Invite sent' },
+        redeemed: { cls: 'pill-good', icon: 'circle-check' as const, text: 'Invite used' },
+        expired: { cls: 'pill-bad', icon: 'clock' as const, text: 'Invite expired' },
+        revoked: { cls: 'pill-bad', icon: 'x' as const, text: 'Invite revoked' },
+      })[person.status]
+
   return (
-    <article className="claim surface">
-      <p><strong>{person.house_no}</strong> · {person.full_name}</p>
-      <p className="muted">
-        {person.linked ? 'Signed in with an account' : STATUS_TEXT[person.status]}
-        {person.status === 'sent' && person.expires_at && <> · {expiryLabel(person.expires_at)}</>}
-      </p>
+    <article className="queue-item">
+      <div className="queue-head">
+        <span className="queue-title"><span className="door">{person.house_no}</span> · {person.full_name}</span>
+        <span className={`pill ${pill.cls}`}><Icon name={pill.icon} size={14} />{pill.text}</span>
+      </div>
+      {!person.linked && person.status === 'sent' && person.expires_at && (
+        <p className="queue-meta"><span><Icon name="clock" size={14} />{expiryLabel(person.expires_at)}, not used yet</span></p>
+      )}
 
       {!person.linked && (
-        <div className="row">
+        <div className="queue-actions">
           <button className="btn-icon press" disabled={busy} onClick={() => issue('link', null)}>
-            <Icon name="message-circle" size={18} />{person.status === 'sent' ? 'Reissue as link' : 'WhatsApp link'}
+            <Icon name="message-circle" size={18} />{person.status === 'sent' ? 'Reissue link' : 'WhatsApp link'}
           </button>
-          <button className="secondary press" disabled={busy} onClick={() => issue('qr', null)}>
-            {person.status === 'sent' ? 'Reissue as QR' : 'Show QR'}
+          <button className="secondary btn-icon press" disabled={busy} onClick={() => issue('qr', null)}>
+            <Icon name="qr-code" size={18} />{person.status === 'sent' ? 'Reissue QR' : 'Show QR'}
           </button>
           {person.status === 'sent' && (
-            <button className="secondary press" disabled={busy} onClick={revoke}>Revoke</button>
+            <button className="quiet press" disabled={busy} onClick={revoke}>Revoke</button>
           )}
         </div>
       )}
 
       {needRole && pending && (
-        <div className="row">
-          <label>This person has no household yet. Add them as
+        <div className="role-row">
+          <label>No household yet. Add them as
             <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
               <option value="owner">Owner</option>
               <option value="tenant">Tenant</option>
@@ -121,19 +126,19 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
       )}
 
       {issued?.channel === 'link' && url && (
-        <div>
+        <div className="admin-body" style={{ padding: 0 }}>
           <label>Message to send
-            <textarea readOnly rows={4} value={inviteMessage({ firstName: person.full_name.split(' ')[0], url, channel: 'link' })} />
+            <textarea readOnly rows={4} value={inviteMessage({ firstName: first, url, channel: 'link' })} />
           </label>
-          <div className="row">
+          <div className="queue-actions">
             <button className="btn-icon press" onClick={copy}>
-              <Icon name={copied ? 'check' : 'copy'} size={18} />{copied ? 'Copied' : 'Copy'}
+              <Icon name={copied ? 'check' : 'copy'} size={18} />{copied ? 'Copied' : 'Copy message'}
             </button>
             <a className="btn-icon press" target="_blank" rel="noopener noreferrer"
-              href={whatsAppWebUrl(inviteMessage({ firstName: person.full_name.split(' ')[0], url, channel: 'link' }))}>
-              <Icon name="external-link" size={18} />Open in WhatsApp Web
+              href={whatsAppShareUrl(inviteMessage({ firstName: first, url, channel: 'link' }))}>
+              <Icon name="external-link" size={18} />Open in WhatsApp
             </a>
-            <button className="secondary press" onClick={dismiss}>Hide</button>
+            <button className="quiet neutral press" onClick={dismiss}>Hide</button>
           </div>
         </div>
       )}
@@ -147,8 +152,8 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
       )}
 
       {person.linked && (
-        <div className="row">
-          <button className="secondary press" disabled={busy} onClick={unlink}>Unlink</button>
+        <div className="queue-actions">
+          <button className="quiet press" disabled={busy} onClick={unlink}>Unlink sign-in</button>
         </div>
       )}
 
