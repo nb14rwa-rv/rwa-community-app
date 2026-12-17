@@ -163,6 +163,8 @@ select 'unlinked donations (expect 0)', count(*) from donations;
 do $$ begin
   assert not has_table_privilege('anon', 'donations', 'select,insert,update,delete'), 'anon has no table privilege on donations';
   assert not has_table_privilege('authenticated', 'donations', 'insert,update,delete'), 'authenticated cannot write donations directly';
+  assert not has_table_privilege('anon', 'household_change_requests', 'select,insert,update,delete'), 'anon has no table privilege on household_change_requests';
+  assert not has_table_privilege('authenticated', 'household_change_requests', 'insert,update,delete'), 'authenticated cannot write household_change_requests directly';
   assert (select count(*) from donations) = 0, 'unlinked user reads no donations';
   assert not has_function_privilege('anon', 'record_donation(uuid,text,int,payment_method,date,text,text,text,text)', 'execute'), 'anon cannot call record_donation';
   assert not has_function_privilege('anon', 'reverse_donation(uuid,text)', 'execute'), 'anon cannot call reverse_donation';
