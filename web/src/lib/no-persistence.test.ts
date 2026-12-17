@@ -13,6 +13,7 @@ const files = [
   'src/pages/PayQr.tsx',
   'src/lib/useHouseholdFees.ts',
   'src/lib/fees.ts',
+  'src/lib/rwa.ts',
   'src/lib/dashboard.ts',
   'src/lib/useDashboard.ts',
   'src/pages/Dashboard.tsx',
