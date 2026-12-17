@@ -12,6 +12,7 @@ import TabBar from './components/TabBar'
 import SignIn from './pages/SignIn'
 import NeedsInvite from './pages/NeedsInvite'
 import Home from './pages/Home'
+import Households from './pages/Households'
 import HouseholdDetail from './pages/HouseholdDetail'
 import Directory from './pages/Directory'
 import Dashboard from './pages/Dashboard'
@@ -84,6 +85,7 @@ function Signed() {
     if (target && pathname === '/') navigate(target, { replace: true })
   }, [me.loading, signedIn, pathname, search, navigate])
   const [bannerDismissed, setBannerDismissed] = useState(false)
+  const wide = pathname === '/households'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <><main><SignIn /></main><Footer /></>
 
@@ -111,14 +113,14 @@ function Signed() {
           <Icon name="log-out" size={16} /> Sign out
         </button>
       </header>
-      <main key={pathname} className="page-fade">
+      <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
         <InstallBanner />
         {!bannerDismissed && showInviteFailedBanner(me) && (
           <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
         )}
         <Routes>
-          <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/directory?tab=people" replace /> : <NeedsInvite me={me} />} />
-          <Route path="/households" element={<Navigate to={me.isAdmin ? '/directory?tab=people' : '/'} replace />} />
+          <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/households" replace /> : <NeedsInvite me={me} />} />
+          <Route path="/households" element={me.isAdmin ? <Households /> : <Navigate to="/" replace />} />
           <Route path="/door" element={verified || me.isAdmin ? <DoorRoute me={me} /> : <Navigate to="/" replace />} />
           <Route path="/me" element={<Navigate to="/" replace />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />

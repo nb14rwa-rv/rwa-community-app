@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import { WhatsAppIcon } from '../components/WhatsAppIcon'
@@ -153,9 +153,7 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
             className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
             style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
           >
-            {isAdmin
-              ? <Link className="door-tile" to={`/door?no=${encodeURIComponent(h.house_no)}`} aria-label={`Open door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></Link>
-              : <span className="door-tile" role="img" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>}
+            <span className="door-tile" role="img" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>
             <ul className="dir-body dir-members">
               {h.members.map((r, j) => (
                 <li key={j} className="dir-member">
