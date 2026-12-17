@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { inviteUrl, inviteMessage, expiryLabel, whatsAppShareUrl } from '../lib/invite'
 import type { InvitePerson } from '../lib/inviteTypes'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 
 type Role = 'owner' | 'tenant' | 'member'
 type Channel = 'link' | 'qr'
@@ -106,8 +107,8 @@ export default function InvitePanel({ person, onChanged, requestMobile }: { pers
 
       {!person.linked && (
         <div className="queue-actions">
-          <button className="btn-icon press" disabled={busy} onClick={() => issue('link', null)}>
-            <Icon name="message-circle" size={18} />{person.status === 'sent' ? 'Reissue link' : 'WhatsApp link'}
+          <button className="wa-btn press" disabled={busy} onClick={() => issue('link', null)}>
+            <WhatsAppIcon size={18} color="currentColor" />{person.status === 'sent' ? 'Reissue link' : 'WhatsApp link'}
           </button>
           <button className="secondary btn-icon press" disabled={busy} onClick={() => issue('qr', null)}>
             <Icon name="qr-code" size={18} />{person.status === 'sent' ? 'Reissue QR' : 'Show QR'}
@@ -142,9 +143,9 @@ export default function InvitePanel({ person, onChanged, requestMobile }: { pers
             <button className="btn-icon press" onClick={copy}>
               <Icon name={copied ? 'check' : 'copy'} size={18} />{copied ? 'Copied' : 'Copy message'}
             </button>
-            <a className="btn-icon press" target="_blank" rel="noopener noreferrer"
+            <a className="wa-btn press" target="_blank" rel="noopener noreferrer"
               href={whatsAppShareUrl(inviteMessage({ firstName: first, url, channel: 'link' }))}>
-              <Icon name="external-link" size={18} />Open in WhatsApp
+              <WhatsAppIcon size={18} color="currentColor" />Open in WhatsApp
             </a>
             <button className="quiet neutral press" onClick={dismiss}>Hide</button>
           </div>

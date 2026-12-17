@@ -9,6 +9,7 @@ import SubscriptionTab from './SubscriptionTab'
 import AddFamilyMember from './AddFamilyMember'
 import AddDoor from './AddDoor'
 import MemberActions from './MemberActions'
+import DirectoryVisibility from './DirectoryVisibility'
 import PendingRequests from './PendingRequests'
 import RegisterPayer from './RegisterPayer'
 import { useDoorMembers } from '../lib/useDoorMembers'
@@ -128,6 +129,7 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
                   {phones.map((p) => (
                     <div key={p}><a className="phone-link" href={telHref(p)}><Icon name="phone" size={16} />{p}</a></div>
                   ))}
+                  {canAdd && m.is_head && <DirectoryVisibility personId={m.person_id} houseNo={houseNo} hasPhone={phones.length > 0} />}
                   {canAdd && <MemberActions member={m} houseNo={houseNo} isAdmin={isAdmin} profile={profiles[m.person_id]} key={`${m.person_id}-${profiles[m.person_id]?.occupation ?? ''}-${profiles[m.person_id]?.blood_group ?? ''}-${profiles[m.person_id]?.share_blood_donor ?? ''}-${profiles[m.person_id]?.share_occupation ?? ''}`} onChanged={() => { setReqKey((k) => k + 1); retry(); onAdded?.() }} />}
                 </li>
               )

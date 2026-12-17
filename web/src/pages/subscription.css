@@ -3,7 +3,7 @@
 .fee-total { margin: 0; font-size: 1.5rem; }
 .fee-card { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); padding: 0.75rem; margin: 0.75rem 0; }
 .fee-person { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
-.fee-person .remind-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; padding: 0 0.75rem; color: var(--accent); text-decoration: none; }
+.fee-person .remind-btn { margin-left: auto; }
 .fee-item { border-bottom: 1px solid rgba(0, 0, 0, 0.1); }
 .fee-item:last-child { border-bottom: 0; }
 .fee-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 44px; padding: 0.4rem 0; }

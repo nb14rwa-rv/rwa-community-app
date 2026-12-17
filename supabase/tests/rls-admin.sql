@@ -270,7 +270,7 @@ set request.jwt.claim.sub = :A1;
 select t.ok('admin reads invite hashes', (select count(*) from house_invites) = 3);
 select t.ok('admin reads age and gender', (select count(*) from people where age is not null) = 3);
 select t.ok('admin can edit houses', t.rows_affected($$update houses set needs_review = true where house_no = 'T3'$$) = 1);
-select t.ok('admin sees the directory without living in a house', (select count(*) from directory()) = 2);
+select t.ok('the directory lists nobody before any head of family or opt-in exists', (select count(*) from directory()) = 0);
 
 insert into fee_charges (person_id, house_no, fee_type, year, amount)
   select id, 'T2', 'subscription', 2026, 1000 from people where house_no = 'T2';
@@ -2176,5 +2176,44 @@ select t.denied($$delete from donations$$, '42501', 'nobody can delete donations
 select t.ok('function results mention neither voter nor identifier',
   pg_get_function_result('household_donations(text)'::regprocedure) !~* '(voter|identifier)');
 select t.ok('household_donations is not executable by anon', not has_function_privilege('anon', 'household_donations(text)', 'execute'));
+
+-- directory lists only heads of family (plus opt-ins); phone off by default; head can hide / show phone
+set request.jwt.claim.sub = :C1;
+select my_person_id() as dhp \gset
+select t.ok('the head-switch test has a person to work with', :'dhp' <> '');
+reset role;
+update people set phone = '9000000001', show_phone = false, hidden_from_directory = false where id = :'dhp';
+select full_name as dhn from people where id = :'dhp' \gset
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select set_household_head('T2', :'dhp'::uuid);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select (select count(*) from directory() where full_name = :'dhn') dbg_n, (select phone from directory() where full_name = :'dhn' limit 1) dbg_phone, (select count(*) from house_heads where person_id=:'dhp') dbg_h, (select house_no||hidden_from_directory::text from people where id=:'dhp') dbg_p;
+select t.ok('a head of family is listed with no phone by default',
+  (select count(*) from directory() where full_name = :'dhn' and phone is null) = 1);
+set request.jwt.claim.sub = :A1;
+select t.ok('everyone listed is a head of family or opted in',
+  not exists (select 1 from directory() d join people p on p.full_name = d.full_name and p.house_no = d.house_no
+    where not p.share_occupation and not p.share_blood_donor
+      and not exists (select 1 from house_heads hh where hh.person_id = p.id and hh.confirmed)));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+set request.jwt.claim.sub = :C1;
+select set_directory_visibility(:'dhp'::uuid, false, true);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.ok('head shows phone once they switch it on',
+  (select count(*) from directory() where phone = '9000000001') = 1);
+set request.jwt.claim.sub = :C1;
+select set_directory_visibility(:'dhp'::uuid, true, true);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.ok('a hidden head is not listed and the phone is switched off',
+  (select count(*) from directory() where phone = '9000000001') = 0);
+reset role;
+select t.ok('hiding also switched the phone off', (select not show_phone and hidden_from_directory from people where id = :'dhp'::uuid));
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.denied($$select set_directory_visibility('$$ || :'dhp' || $$', false, false)$$, 'P0001', 'another household cannot change the switches', 'own door');
+select t.ok('another household reads no switches for this door', (select count(*) from directory_visibility('T2')) = 0);
+select t.ok('directory_visibility is not executable by anon', not has_function_privilege('anon', 'directory_visibility(text)', 'execute'));
+select t.ok('set_directory_visibility is not executable by anon', not has_function_privilege('anon', 'set_directory_visibility(uuid, boolean, boolean)', 'execute'));
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

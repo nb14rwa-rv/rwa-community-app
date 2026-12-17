@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from './Icon'
+import { WhatsAppIcon } from './WhatsAppIcon'
 import { inviteRequestMessage, supportWhatsAppUrl, validateInviteRequest } from '../lib/invite'
 import { matchDoor } from '../lib/households'
 import { useDoors } from '../lib/useDoors'
@@ -33,8 +34,8 @@ export default function RequestInvite({ defaultName = '', startOpen = false }: {
 
   if (!open) {
     return (
-      <button type="button" className="btn-icon press secondary" onClick={() => setOpen(true)}>
-        <Icon name="message-circle" size={20} />Need an invite? Ask the committee
+      <button type="button" className="wa-btn block press" onClick={() => setOpen(true)}>
+        <WhatsAppIcon size={20} color="currentColor" />Need an invite? Ask the committee
       </button>
     )
   }
@@ -52,7 +53,7 @@ export default function RequestInvite({ defaultName = '', startOpen = false }: {
         <input value={mobile} inputMode="tel" autoComplete="tel" onChange={(e) => { setMobile(e.target.value); setError(null) }} />
       </label>
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
-      <button type="submit" className="btn-icon press"><Icon name="message-circle" size={20} />Send request on WhatsApp</button>
+      <button type="submit" className="wa-btn block press"><WhatsAppIcon size={20} color="currentColor" />Send request on WhatsApp</button>
     </form>
   )
 }

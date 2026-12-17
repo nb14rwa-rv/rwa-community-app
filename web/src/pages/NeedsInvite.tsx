@@ -13,7 +13,7 @@ export default function NeedsInvite({ me }: { me: Me }) {
       )}
       <p>Ask the committee for your personal invite link. They can send it on WhatsApp or show you a QR code.</p>
       <RequestInvite defaultName={googleName} startOpen />
-      <div className="row">
+      <div className="stack-actions">
         <button className="secondary press" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
     </section>

@@ -30,6 +30,15 @@ button.secondary { background: var(--surface-fill); color: var(--ink); border: 1
 button.link { background: none; padding: 0; }
 button:disabled { opacity: .6; cursor: default; }
 .btn-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* Every WhatsApp action: WhatsApp green with the logo, same height and radius everywhere. */
+.wa-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; box-sizing: border-box; background: #25d366; color: #fff; border: 1px solid #25d366; border-radius: var(--r-ctl); font-weight: 600; text-decoration: none; cursor: pointer; }
+.wa-btn:hover { filter: brightness(0.95); }
+.wa-btn.confirming { background: var(--surface-fill); color: #128c4a; border-color: #25d366; }
+.wa-btn:disabled { opacity: .6; cursor: default; }
+.wa-btn.block { width: 100%; }
+/* Stacked full-width actions (sign-in screens): all buttons share one size. */
+.stack-actions { display: grid; gap: 12px; margin-top: 12px; }
+.stack-actions > button, .stack-actions > a { width: 100%; min-height: 48px; box-sizing: border-box; border-radius: var(--r-ctl); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .form-error { display: flex; align-items: flex-start; gap: 6px; margin: 0; }
 .form-error .icon { flex: none; margin-top: 2px; }
 ul.plain { list-style: none; padding: 0; margin: 8px 0 0; }
@@ -228,3 +237,6 @@ main.wide { max-width: 1100px; }
 .profile-fields label:not(.check-row) + .check-row { margin-top: -6px; }
 .record-form select, .profile-fields select { -webkit-appearance: none; appearance: none; width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; color: var(--ink); background: var(--glass-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231f5f8b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 36px 8px 12px; text-overflow: ellipsis; }
 .profile-note { margin: 0; padding: 8px 10px; font-size: 14px; color: var(--warn); background: #fff4d6; border-radius: var(--r-ctl); }
+.dir-visibility { display: grid; gap: 2px; margin-top: 8px; }
+.dir-visibility .check-row { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; min-height: 44px; padding: 4px 0; font-weight: 400; }
+.dir-visibility .check-row input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 1px 0 0; accent-color: var(--accent); }
