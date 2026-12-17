@@ -7,6 +7,10 @@ export const COMPLAINT_URL = 'https://bbmp.sahaaya.in/login'
 /** A framed page that never reports loading in this long is treated as blocked. */
 const LOAD_TIMEOUT_MS = 12000
 
+/** iPhone/iPad Safari cannot show BBMP's bad certificate inside a frame, so there the page opens in its own tab. */
+const IS_IOS = typeof navigator !== 'undefined'
+  && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+
 /** Floating button for citizens to file a BBMP Sahaaya complaint without leaving the app: the site opens in a sheet. */
 export default function ComplaintFab() {
   const [open, setOpen] = useState(false)
@@ -15,7 +19,7 @@ export default function ComplaintFab() {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || IS_IOS) return
     const t = setTimeout(() => setSlow(true), LOAD_TIMEOUT_MS)
     return () => clearTimeout(t)
   }, [open, attempt])
@@ -29,6 +33,15 @@ export default function ComplaintFab() {
         <Icon name="triangle-alert" size={28} />
       </button>
       <BottomSheet open={open} title="Register a complaint" onClose={() => setOpen(false)}>
+        {IS_IOS ? (
+          <div className="complaint-body">
+            <div className="card">
+              <p><strong>BBMP Sahaaya opens in Safari.</strong> Its website has a certificate problem that blocks it inside this app. If Safari shows a warning, tap Show Details, then visit this website.</p>
+              <a className="btn-link press" href={COMPLAINT_URL} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={18} />Open BBMP Sahaaya</a>
+            </div>
+            <p className="muted complaint-note">This is the BBMP Sahaaya site, not run by the RWA.</p>
+          </div>
+        ) : (
         <div className="complaint-body">
           {!loaded && !slow && <p className="muted" role="status">Loading BBMP Sahaaya…</p>}
           {slow && !loaded && (
@@ -47,6 +60,7 @@ export default function ComplaintFab() {
             <a href={COMPLAINT_URL} target="_blank" rel="noopener noreferrer">Open it in your browser</a>.
           </p>
         </div>
+        )}
       </BottomSheet>
     </>
   )
