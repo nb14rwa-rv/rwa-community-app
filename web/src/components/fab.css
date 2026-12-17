@@ -31,7 +31,7 @@
   right: calc(16px + env(safe-area-inset-right));
   bottom: calc(88px + 64px + env(safe-area-inset-bottom));
   width: 56px; height: 56px; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--r-card); background: var(--warn); color: #fff; border: 0; box-shadow: var(--glass-shadow);
+  border-radius: var(--r-card); background: var(--bad); color: #fff; border: 0; box-shadow: var(--glass-shadow);
   transition: transform var(--dur-fast);
 }
 .complaint-fab:hover { transform: scale(1.05); }

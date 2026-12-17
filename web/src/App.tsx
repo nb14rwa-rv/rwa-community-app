@@ -32,7 +32,7 @@ function Footer() {
     <footer className="site-footer">
       <Link to="/privacy"><Icon name="lock" size={14} /> Privacy</Link>
       {!standalone && <> · <Link to="/install">Install the app</Link></>}
-      <div className="app-version muted">Version {__APP_VERSION__}</div>
+      <div className="app-version muted">Version {__APP_VERSION__} · Developed by Avadhuta Technologies</div>
     </footer>
   )
 }
