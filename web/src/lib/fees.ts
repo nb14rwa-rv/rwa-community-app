@@ -125,14 +125,6 @@ export function isMobileDevice(ua: string, maxTouchPoints = 0): boolean {
   return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)
 }
 
-/** Text a resident sends to the committee after paying, so an admin can record the payment. */
-export function paidMessage(o: { name: string; houseNo: string; amount: number; note: string }): string {
-  return (
-    `Hi, I have paid Rs ${o.amount} by UPI for door ${o.houseNo} (${o.name}). ` +
-    `Payment note: ${o.note}\nUPI reference (UTR): `
-  )
-}
-
 export type PayMode ='upi' | 'bank_transfer' | 'cash'
 export type PaymentForm = { amount: string; mode: PayMode; paidOn: string; reference: string; receiptNo: string; receivedBy: string }
 

@@ -195,5 +195,6 @@ do $$ begin
   assert (select count(*) from admin_grants) = 0, 'verified resident reads no admin_grants';
 end $$;
 select 'unlinked notices (verified residents only)', count(*) from notices;
+select 'unlinked office_bearers/events/audit_reports (expect 0)', (select count(*) from office_bearers) + (select count(*) from events) + (select count(*) from audit_reports);
 reset role;
 select 'audit entries', count(*) from audit_log;

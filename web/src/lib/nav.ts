@@ -9,6 +9,7 @@ export function navItems(o: { verified: boolean; isAdmin: boolean }): NavItem[] 
   if (verified) items.push({ to: '/', label: 'Home', icon: 'house', end: true, match: isAdmin ? ['/'] : ['/', '/door'] })
   if (isAdmin) items.push({ to: '/households', label: 'Households', icon: 'users', match: ['/households', '/door'] })
   if (verified || isAdmin) items.push({ to: '/directory', label: 'Directory', icon: 'book-user' })
+  if (verified || isAdmin) items.push({ to: '/rwa', label: 'RWA', icon: 'briefcase' })
   if (isAdmin) items.push({ to: '/dashboard', label: 'Dashboard', icon: 'layout-dashboard' })
   if (isAdmin) items.push({ to: '/admin', label: 'Admin', icon: 'shield-check' })
   return items

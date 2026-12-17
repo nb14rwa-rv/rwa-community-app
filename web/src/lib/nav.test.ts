@@ -5,15 +5,15 @@ import { navItems, isActive } from './nav.ts'
 const labels = (o: { verified: boolean; isAdmin: boolean }) => navItems(o).map((i) => i.label)
 
 test('verified resident gets Home and Directory', () => {
-  assert.deepEqual(labels({ verified: true, isAdmin: false }), ['Home', 'Directory'])
+  assert.deepEqual(labels({ verified: true, isAdmin: false }), ['Home', 'Directory', 'RWA'])
 })
 
-test('admin who is not verified gets Households, Directory, Dashboard, Admin', () => {
-  assert.deepEqual(labels({ verified: false, isAdmin: true }), ['Households', 'Directory', 'Dashboard', 'Admin'])
+test('admin who is not verified gets Households, Directory, RWA, Dashboard, Admin', () => {
+  assert.deepEqual(labels({ verified: false, isAdmin: true }), ['Households', 'Directory', 'RWA', 'Dashboard', 'Admin'])
 })
 
-test('admin and verified gets Home, Households, Directory, Dashboard, Admin in order', () => {
-  assert.deepEqual(labels({ verified: true, isAdmin: true }), ['Home', 'Households', 'Directory', 'Dashboard', 'Admin'])
+test('admin and verified gets Home, Households, Directory, RWA, Dashboard, Admin in order', () => {
+  assert.deepEqual(labels({ verified: true, isAdmin: true }), ['Home', 'Households', 'Directory', 'RWA', 'Dashboard', 'Admin'])
 })
 
 test('unverified non-admin gets nothing', () => {

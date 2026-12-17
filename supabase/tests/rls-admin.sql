@@ -2216,4 +2216,37 @@ select t.ok('another household reads no switches for this door', (select count(*
 select t.ok('directory_visibility is not executable by anon', not has_function_privilege('anon', 'directory_visibility(text)', 'execute'));
 select t.ok('set_directory_visibility is not executable by anon', not has_function_privilege('anon', 'set_directory_visibility(uuid, boolean, boolean)', 'execute'));
 reset role;
+-- ---- RWA tab: office bearers, events, audit reports, audit-reports bucket
+reset role;
+insert into office_bearers (name, designation) values ('Seed President', 'President');
+insert into events (title, starts_on) values ('AGM', current_date + 7);
+insert into audit_reports (fy_year, title, storage_path) values (2024, 'Audit report 2024-25', 'fy-2024-1.pdf');
+insert into storage.objects (bucket_id, name) values ('audit-reports', 'fy-2024-1.pdf');
+select t.ok('audit-reports bucket is private, 5 MB, pdf only',
+  (select not public and file_size_limit = 5242880 and allowed_mime_types = array['application/pdf'] from storage.buckets where id = 'audit-reports'));
+select t.ok('anon has no privilege on the RWA tables',
+  not has_table_privilege('anon', 'office_bearers', 'select') and not has_table_privilege('anon', 'events', 'select') and not has_table_privilege('anon', 'audit_reports', 'select'));
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('admin adds an office bearer', t.rows_affected($$insert into office_bearers (name, designation) values ('Seed Secretary', 'Secretary')$$) = 1);
+select t.ok('admin adds an event', t.rows_affected($$insert into events (title, starts_on) values ('Clean-up', current_date)$$) = 1);
+select t.ok('admin adds an audit report row', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path) values (2025, 'Audit report 2025-26', 'fy-2025-1.pdf')$$) = 1);
+select t.denied($$insert into audit_reports (fy_year, title, storage_path) values (2025, 'dup', 'x.pdf')$$, '23505', 'one report per financial year');
+select t.ok('admin uploads a file to the bucket', t.rows_affected($$insert into storage.objects (bucket_id, name) values ('audit-reports', 'fy-2025-1.pdf')$$) = 1);
+set request.jwt.claim.sub = :C1;
+select t.ok('verified resident reads office bearers, events, reports and files',
+  (select count(*) from office_bearers) = 2 and (select count(*) from events) = 2 and (select count(*) from audit_reports) = 2
+  and (select count(*) from storage.objects where bucket_id = 'audit-reports') = 2);
+select t.denied($$insert into office_bearers (name, designation) values ('x', 'y')$$, '42501', 'resident cannot add office bearers');
+select t.denied($$insert into events (title, starts_on) values ('x', current_date)$$, '42501', 'resident cannot add events');
+select t.denied($$insert into audit_reports (fy_year, title, storage_path) values (2030, 'x', 'x.pdf')$$, '42501', 'resident cannot add audit reports');
+select t.denied($$insert into storage.objects (bucket_id, name) values ('audit-reports', 'evil.pdf')$$, '42501', 'resident cannot upload to the bucket');
+select t.ok('resident cannot change or delete RWA rows',
+  t.rows_affected($$update office_bearers set name = 'x'$$) = 0 and t.rows_affected($$delete from events$$) = 0
+  and t.rows_affected($$delete from audit_reports$$) = 0 and t.rows_affected($$delete from storage.objects where bucket_id = 'audit-reports'$$) = 0);
+set request.jwt.claim.sub = :C2;
+select t.ok('a signed-in user who is not a resident reads no RWA rows or files',
+  (select count(*) from office_bearers) = 0 and (select count(*) from events) = 0 and (select count(*) from audit_reports) = 0
+  and (select count(*) from storage.objects where bucket_id = 'audit-reports') = 0);
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
