@@ -12,6 +12,7 @@ import TabBar from './components/TabBar'
 import SignIn from './pages/SignIn'
 import NeedsInvite from './pages/NeedsInvite'
 import Home from './pages/Home'
+import RwaPage from './pages/RwaPage'
 import Households from './pages/Households'
 import HouseholdDetail from './pages/HouseholdDetail'
 import Directory from './pages/Directory'
@@ -123,6 +124,7 @@ function Signed() {
           <Route path="/households" element={me.isAdmin ? <Households /> : <Navigate to="/" replace />} />
           <Route path="/door" element={verified || me.isAdmin ? <DoorRoute me={me} /> : <Navigate to="/" replace />} />
           <Route path="/me" element={<Navigate to="/" replace />} />
+          <Route path="/rwa" element={verified || me.isAdmin ? <RwaPage isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />
           <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
