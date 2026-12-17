@@ -168,23 +168,27 @@ export default function Join() {
             <button className="btn-icon press" onClick={redeemHere}><Icon name="log-in" size={20} />Yes, this is me</button>
           </div>
         ) : (
-          <div className="signin-actions">
-            <button className="btn-icon press" onClick={google} disabled={busy}>
-              <Icon name="log-in" size={20} />Continue with Google
-            </button>
-            <p className="join-hint">Works on any device and keeps you signed in.</p>
+          <div className="signin-actions join-choices">
             {siteKey ? (
               <>
+                <div className="join-choice">
+                  <button className="btn-icon press" onClick={phoneOnly} disabled={busy}>
+                    <Icon name="phone" size={20} />{busy ? 'Checking…' : 'Just this phone'}
+                  </button>
+                  <p className="join-hint">No account needed. You stay signed in on this phone only.</p>
+                </div>
                 <div className="or-divider" aria-hidden="true"><span>or</span></div>
-                <button className="btn-icon press secondary" onClick={phoneOnly} disabled={busy}>
-                  <Icon name="phone" size={20} />{busy ? 'Checking…' : 'Just this phone'}
-                </button>
-                <p className="join-hint">No account needed. You stay signed in on this phone only.</p>
-                {onIphone && <p className="join-hint">Planning to add the app to your home screen? Choose Google instead, because an iPhone home-screen app does not share this sign-in.</p>}
               </>
             ) : (
               <p className="join-hint">“Just this phone” sign-in is not available right now.</p>
             )}
+            <div className="join-choice">
+              <button className={`btn-icon press${siteKey ? ' secondary' : ''}`} onClick={google} disabled={busy}>
+                <Icon name="log-in" size={20} />Continue with Google
+              </button>
+              <p className="join-hint">Works on any device and keeps you signed in.</p>
+              {siteKey && onIphone && <p className="join-hint">Planning to add the app to your home screen? Choose Google instead, because an iPhone home-screen app does not share this sign-in.</p>}
+            </div>
           </div>
         )}
 

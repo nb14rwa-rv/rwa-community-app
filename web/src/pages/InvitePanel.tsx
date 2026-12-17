@@ -9,7 +9,7 @@ type Role = 'owner' | 'tenant' | 'member'
 type Channel = 'link' | 'qr'
 type Issued = { channel: Channel; token: string; expiresAt: string }
 
-export default function InvitePanel({ person, onChanged }: { person: InvitePerson; onChanged: () => void }) {
+export default function InvitePanel({ person, onChanged, requestMobile }: { person: InvitePerson; onChanged: () => void; requestMobile?: string }) {
   const [issued, setIssued] = useState<Issued | null>(null)
   const [qrSrc, setQrSrc] = useState<string | null>(null)
   const [needRole, setNeedRole] = useState(false)
@@ -18,6 +18,7 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [phoneSaved, setPhoneSaved] = useState(false)
 
   const url = issued ? inviteUrl(window.location.origin, issued.token) : null
 
@@ -30,7 +31,7 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
     return () => { cancelled = true }
   }, [url, issued?.channel])
 
-  function dismiss() { setIssued(null); setQrSrc(null); setCopied(false) }
+  function dismiss() { setPhoneSaved(false); setIssued(null); setQrSrc(null); setCopied(false) }
 
   async function issue(channel: Channel, withRole: Role | null) {
     setBusy(true); setError(null); setCopied(false); setQrSrc(null)
@@ -44,6 +45,13 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
       return
     }
     setNeedRole(false); setPending(null)
+    // The mobile from the resident's request goes onto their record, so the committee need not retype it.
+    setPhoneSaved(false)
+    if (requestMobile) {
+      const { error: pe } = await supabase.rpc('set_member_phone', { p_person_id: person.person_id, p_phone: requestMobile })
+      if (pe) setError(`Invite created, but the mobile was not saved: ${pe.message}`)
+      else setPhoneSaved(true)
+    }
     setIssued({ channel, token: data as string, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() })
     onChanged()
   }
@@ -157,6 +165,7 @@ export default function InvitePanel({ person, onChanged }: { person: InvitePerso
         </div>
       )}
 
+      {phoneSaved && requestMobile && <p className="muted"><Icon name="circle-check" size={14} /> Mobile {requestMobile} saved to {first}'s record.</p>}
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
     </article>
   )

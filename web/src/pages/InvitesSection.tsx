@@ -80,7 +80,7 @@ export default function InvitesSection() {
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       {searched && people.length === 0 && !error && <p className="muted">No people found for house {searched}.</p>}
       {people.map((p) => (
-        <InvitePanel key={p.person_id} person={p} onChanged={() => { if (searched) void fetchHouse(searched) }} />
+        <InvitePanel key={p.person_id} person={p} requestMobile={request?.mobile || undefined} onChanged={() => { if (searched) void fetchHouse(searched) }} />
       ))}
     </AdminSection>
   )
