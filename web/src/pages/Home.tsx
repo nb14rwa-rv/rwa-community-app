@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase, linkGoogle } from '../lib/supabase'
 import type { Me } from '../lib/session'
 import { Icon } from '../components/Icon'
@@ -51,6 +52,14 @@ export default function Home({ me }: { me: Me }) {
             </li>
           ))}
         </ul>
+        <div className="row">
+          {me.houses.map((h) => (
+            <Link key={h} className="btn-icon press link-btn secondary" to={`/door?no=${encodeURIComponent(h)}&tab=family`}>
+              <Icon name="users" size={18} />{me.houses.length > 1 ? `Edit household ${h}` : 'Edit household'}
+            </Link>
+          ))}
+        </div>
+        <p className="muted">Adding or removing a family member is sent to the committee for approval.</p>
       </section>
 
       {me.session?.user.is_anonymous && (

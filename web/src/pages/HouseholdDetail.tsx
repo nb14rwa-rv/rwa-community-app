@@ -9,6 +9,7 @@ import SubscriptionTab from './SubscriptionTab'
 import AddFamilyMember from './AddFamilyMember'
 import AddDoor from './AddDoor'
 import MemberActions from './MemberActions'
+import PendingRequests from './PendingRequests'
 import RegisterPayer from './RegisterPayer'
 import { useDoorMembers } from '../lib/useDoorMembers'
 import DoorListings from './DoorListings'
@@ -70,6 +71,7 @@ type DetailState = ReturnType<typeof useHouseholdDetail>
 function Family({ houseNo, members, status, error, retry, isAdmin = false, canAdd = false, memberTypes = {}, profiles = {}, ownDoor = false, onAdded }: Pick<DetailState, 'members' | 'status' | 'error' | 'retry'> & { houseNo: string; isAdmin?: boolean; canAdd?: boolean; memberTypes?: Record<string, 'LM' | 'AM'>; profiles?: Record<string, Profile>; ownDoor?: boolean; onAdded?: () => void }) {
   // Hidden for this visit only: this page never writes anything to the device.
   const [dismissed, setDismissed] = useState(false)
+  const [reqKey, setReqKey] = useState(0)
   const gaps = profileGaps(members, profiles)
   const showPrompt = status === 'ready' && ownDoor && !dismissed && gaps.length > 0
   return (
@@ -126,7 +128,7 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
                   {phones.map((p) => (
                     <div key={p}><a className="phone-link" href={telHref(p)}><Icon name="phone" size={16} />{p}</a></div>
                   ))}
-                  {canAdd && <MemberActions member={m} houseNo={houseNo} isAdmin={isAdmin} profile={profiles[m.person_id]} key={`${m.person_id}-${profiles[m.person_id]?.occupation ?? ''}-${profiles[m.person_id]?.blood_group ?? ''}-${profiles[m.person_id]?.share_blood_donor ?? ''}-${profiles[m.person_id]?.share_occupation ?? ''}`} onChanged={() => { retry(); onAdded?.() }} />}
+                  {canAdd && <MemberActions member={m} houseNo={houseNo} isAdmin={isAdmin} profile={profiles[m.person_id]} key={`${m.person_id}-${profiles[m.person_id]?.occupation ?? ''}-${profiles[m.person_id]?.blood_group ?? ''}-${profiles[m.person_id]?.share_blood_donor ?? ''}-${profiles[m.person_id]?.share_occupation ?? ''}`} onChanged={() => { setReqKey((k) => k + 1); retry(); onAdded?.() }} />}
                 </li>
               )
             })}
@@ -137,7 +139,8 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
           <DoorListings members={members.map((m) => ({ person_id: m.person_id, full_name: m.full_name }))} defaultDoor={houseNo} />
         )}
 
-        {status === 'ready' && canAdd && <AddFamilyMember houseNo={houseNo} isAdmin={isAdmin} onAdded={() => { retry(); onAdded?.() }} />}
+        {status === 'ready' && ownDoor && !isAdmin && <PendingRequests houseNo={houseNo} reloadKey={reqKey} />}
+        {status === 'ready' && canAdd && <AddFamilyMember houseNo={houseNo} isAdmin={isAdmin} onAdded={() => { setReqKey((k) => k + 1); retry(); onAdded?.() }} />}
         {status === 'ready' && isAdmin && (
           <RegisterPayer
             candidates={members.filter((m) => !memberTypes[m.person_id]).map((m) => ({ person_id: m.person_id, full_name: m.full_name }))}

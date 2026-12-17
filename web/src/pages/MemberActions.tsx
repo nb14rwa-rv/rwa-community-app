@@ -19,6 +19,7 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
   const [phone, setPhone] = useState('')
   const mobile = phone.trim() === '' ? null : normalizeMobile(phone)
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
   const close = () => { setMode('idle'); setError(null) }
@@ -55,9 +56,13 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
 
   async function remove() {
     setBusy(true); setError(null)
-    const { error: err } = await supabase.rpc('remove_household_member', { p_person_id: member.person_id })
+    // A resident's removal is a request the committee approves; the person stays listed until then.
+    const { error: err } = isAdmin
+      ? await supabase.rpc('remove_household_member', { p_person_id: member.person_id })
+      : await supabase.rpc('request_household_change', { p_house_no: houseNo, p_kind: 'remove', p_person_id: member.person_id })
     setBusy(false)
     if (err) { setError(err.message); return }
+    setSent(!isAdmin)
     close(); onChanged()
   }
 
@@ -65,8 +70,9 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
     return (
       <div className="row member-actions">
         <button className="secondary press" onClick={() => setMode('edit')}>Edit</button>
-        <button className="secondary press" onClick={() => setMode('remove')}>Remove</button>
+        <button className="secondary press" onClick={() => setMode('remove')}>{isAdmin ? 'Remove' : 'Request removal'}</button>
         {isAdmin && !member.is_head && <button className="secondary press" disabled={busy} onClick={makeHead}>Mark as head of family</button>}
+        {sent && <p className="muted" role="status"><Icon name="circle-check" size={14} /> Removal requested. The committee will review it.</p>}
         {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       </div>
     )
@@ -74,10 +80,10 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
   if (mode === 'remove') {
     return (
       <div className="member-confirm" role="group" aria-label={`Remove ${member.full_name}`}>
-        <p>Remove <strong>{member.full_name}</strong> from this door? Nothing is deleted. The committee can put them back.</p>
+        <p>{isAdmin ? <>Remove <strong>{member.full_name}</strong> from this door? Nothing is deleted. The committee can put them back.</> : <>Ask the committee to remove <strong>{member.full_name}</strong> from this door? They stay listed until the committee approves.</>}</p>
         {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
         <div className="row form-actions">
-          <button className="btn-icon press" disabled={busy} onClick={remove}><Icon name="check" size={18} />{busy ? 'Removing…' : 'Yes, remove'}</button>
+          <button className="btn-icon press" disabled={busy} onClick={remove}><Icon name="check" size={18} />{busy ? (isAdmin ? 'Removing…' : 'Sending…') : (isAdmin ? 'Yes, remove' : 'Yes, send request')}</button>
           <button className="secondary press" disabled={busy} onClick={close}>Cancel</button>
         </div>
       </div>

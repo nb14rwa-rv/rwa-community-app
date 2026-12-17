@@ -28,6 +28,18 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
     const mobile = f.phone.trim() === '' ? null : normalizeMobile(f.phone)
     if (f.phone.trim() !== '' && mobile === null) { setError('Enter a 10-digit mobile number.'); return }
     setBusy(true); setError(null)
+    if (!isAdmin) {
+      // A resident's add is a request the committee approves; nobody is created until then.
+      const { error: rerr } = await supabase.rpc('request_household_change', {
+        p_house_no: houseNo, p_kind: 'add', p_full_name: f.name, p_age: age, p_gender: f.gender || null,
+        p_relative_type: f.relType || null, p_relative_name: f.relName.trim() || null, p_phone: mobile,
+      })
+      setBusy(false)
+      if (rerr) { setError(rerr.message); return }
+      setF(EMPTY); setOpen(false); onAdded()
+      setNote('Request sent. The committee will review it and the person appears here once approved.')
+      return
+    }
     const { data: newId, error: err } = await supabase.rpc('add_household_member', {
       p_house_no: houseNo,
       p_full_name: f.name,
@@ -48,14 +60,17 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
   if (!open) {
     return (
       <>
-        {note && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{note}</span></p>}
-        <button className="btn-icon press add-family" onClick={() => { setNote(null); setOpen(true) }}><Icon name="users" size={18} />Add a family member</button>
+        {note && (isAdmin
+          ? <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{note}</span></p>
+          : <p className="muted" role="status"><Icon name="circle-check" size={14} /> {note}</p>)}
+        <button className="btn-icon press add-family" onClick={() => { setNote(null); setOpen(true) }}><Icon name="users" size={18} />{isAdmin ? 'Add a family member' : 'Request to add a family member'}</button>
       </>
     )
   }
   return (
     <form className="record-form surface add-family-form" onSubmit={submit}>
-      <h3>Add a family member to door {houseNo}</h3>
+      <h3>{isAdmin ? `Add a family member to door ${houseNo}` : `Request to add a family member to door ${houseNo}`}</h3>
+      {!isAdmin && <p className="muted">The committee approves new family members. Work and blood group can be added with Edit once they appear.</p>}
       <label>Name<input value={f.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" required /></label>
       <div className="form-pair">
         <label>Age<input inputMode="numeric" pattern="[0-9]*" maxLength={3} value={f.age} onChange={(e) => set('age', cleanAge(e.target.value))} /></label>
@@ -72,7 +87,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       </label>
       {f.relType && <label>That relative's name<input value={f.relName} onChange={(e) => set('relName', e.target.value)} autoComplete="off" /></label>}
       <label>Mobile (optional, shared with this household only)<input inputMode="tel" maxLength={16} value={f.phone} onChange={(e) => set('phone', e.target.value)} placeholder="10-digit mobile number" /></label>
-      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} />
+      {isAdmin && <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} />}
       {isAdmin && (
         <label>Pays the RWA fees for this door?
           <select value={f.rwa} onChange={(e) => set('rwa', e.target.value)}>
@@ -84,7 +99,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       )}
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row form-actions">
-        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Adding…' : 'Add'}</button>
+        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? (isAdmin ? 'Adding…' : 'Sending…') : (isAdmin ? 'Add' : 'Send request')}</button>
         <button className="secondary press" type="button" disabled={busy} onClick={() => { setOpen(false); setError(null) }}>Cancel</button>
       </div>
     </form>
