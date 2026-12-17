@@ -136,8 +136,12 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
                     {!m.confirmed && <span className="tag">not confirmed yet</span>}
                     {isAdmin && memberTypes[m.person_id] && <span className="tag">{memberTypes[m.person_id] === 'LM' ? 'Life member' : 'Associate member'}</span>}
                   </div>
-                  {ageGender && <div>{ageGender}</div>}
-                  {relative && <div>{relative}</div>}
+                  {(ageGender || relative) && (
+                    <div className="member-meta">
+                      {ageGender && <span>{ageGender}</span>}
+                      {relative && <span>{relative}</span>}
+                    </div>
+                  )}
                   {(profiles[m.person_id]?.occupation || profiles[m.person_id]?.blood_group) && (
                     <div className="member-profile">
                       {profiles[m.person_id]?.occupation && <span>{profiles[m.person_id]?.occupation}</span>}
@@ -148,8 +152,10 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
                   {phones.map((p) => (
                     <div key={p}><a className="phone-link" href={telHref(p)}><Icon name="phone" size={16} />{p}</a></div>
                   ))}
-                  {canAdd && m.is_head && <DirectoryVisibility personId={m.person_id} houseNo={houseNo} hasPhone={phones.length > 0} />}
-                  {canAdd && <MemberActions member={m} houseNo={houseNo} isAdmin={isAdmin} profile={profiles[m.person_id]} key={`${m.person_id}-${profiles[m.person_id]?.occupation ?? ''}-${profiles[m.person_id]?.blood_group ?? ''}-${profiles[m.person_id]?.share_blood_donor ?? ''}-${profiles[m.person_id]?.share_occupation ?? ''}`} onChanged={() => { setReqKey((k) => k + 1); retry(); onAdded?.() }} />}
+                  {canAdd && <div className="member-foot">
+                  {m.is_head && <DirectoryVisibility personId={m.person_id} houseNo={houseNo} hasPhone={phones.length > 0} />}
+                  <MemberActions member={m} houseNo={houseNo} isAdmin={isAdmin} profile={profiles[m.person_id]} key={`${m.person_id}-${profiles[m.person_id]?.occupation ?? ''}-${profiles[m.person_id]?.blood_group ?? ''}-${profiles[m.person_id]?.share_blood_donor ?? ''}-${profiles[m.person_id]?.share_occupation ?? ''}`} onChanged={() => { setReqKey((k) => k + 1); retry(); onAdded?.() }} />
+                  </div>}
                 </li>
               )
             })}

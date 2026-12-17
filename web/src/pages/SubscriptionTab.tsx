@@ -57,7 +57,7 @@ export default function SubscriptionTab({ fees, isAdmin = false, phones = {} }: 
     <div className="subscription">
       <section className="glass-hero fee-hero">
         <Icon name="indian-rupee" size={28} className="icon-draw" />
-        <p className="fee-total"><strong>Outstanding: Rs {outstandingTotal(rows)}</strong></p>
+        <p className={`fee-total${outstandingTotal(rows) === 0 ? ' clear' : ''}`}><strong>Outstanding: Rs {outstandingTotal(rows)}</strong></p>
       </section>
       {recordedUntil && <p className="muted">Payments recorded up to {formatDate(recordedUntil)}</p>}
       {!vpa && <p className="muted">Online payment isn't set up yet. Ask the committee.</p>}
