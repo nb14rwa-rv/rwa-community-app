@@ -4,6 +4,7 @@ import PayQr from './PayQr'
 import RecordPayment from './RecordPayment'
 import PaymentHistory from './PaymentHistory'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import type { HouseholdFees } from '../lib/useHouseholdFees'
 import {
   dueAmount, formatDate, fyLabel, groupByPerson, paidDetail, outstandingTotal, upiUri,
@@ -84,9 +85,9 @@ export default function SubscriptionTab({ fees, isAdmin = false, phones = {} }: 
               <strong>{g.full_name}</strong>
               <span className="tag">{g.payer_kind === 'T' ? 'Tenant' : 'Owner'}</span>
               {remindHref && (
-                <a className="remind-btn" href={remindHref} target="_blank" rel="noopener noreferrer"
+                <a className="wa-btn remind-btn press" href={remindHref} target="_blank" rel="noopener noreferrer"
                   aria-label={`Remind ${g.full_name} on WhatsApp`}>
-                  <Icon name="message-circle" size={16} /> Remind
+                  <WhatsAppIcon size={16} color="currentColor" /> Remind
                 </a>
               )}
             </div>

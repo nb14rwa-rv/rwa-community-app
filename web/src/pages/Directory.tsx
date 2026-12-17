@@ -14,7 +14,7 @@ const byHouse = (a: Row, b: Row) =>
   a.house_no.localeCompare(b.house_no, undefined, { numeric: true }) || a.full_name.localeCompare(b.full_name)
 
 // Admins see everyone on the imported roll and which people have not been claimed yet.
-// Residents only see confirmed people, through the directory() function: name, house and opted-in phone.
+// Residents only see each door's head of family and opted-in people, through directory(): name, house and opted-in phone.
 async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | null }> {
   if (isAdmin) {
     const { data, error } = await supabase
@@ -101,7 +101,7 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
       {isAdmin && loaded && !error && rows.length > 0 && (
         <p className="muted">
           {rows.length} people on the roll, {unclaimed} not yet claimed. Only admins see unclaimed people; residents see
-          confirmed people only.
+          only each door&apos;s head of family and people who opted in.
         </p>
       )}
       <div className="search-bar">

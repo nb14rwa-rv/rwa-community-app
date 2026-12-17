@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { Icon } from '../components/Icon'
+import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import { isMobileDevice, paidMessage } from '../lib/fees'
 import { associationWhatsappHref } from '../lib/services'
 
@@ -88,9 +89,9 @@ export default function PayQr({ uri, note, amount, vpa, payee, name, houseNo }: 
         ) : (
           <>
             <p className="muted">After paying, tell the committee so they can record it.</p>
-            <a className="pay-paid" href={reportHref} target="_blank" rel="noopener noreferrer"
+            <a className="wa-btn block press" href={reportHref} target="_blank" rel="noopener noreferrer"
               onClick={() => setReported(true)}>
-              <Icon name="message-circle" size={18} /> I've paid, send the reference
+              <WhatsAppIcon size={18} color="currentColor" /> I've paid, send the reference
             </a>
           </>
         )}
