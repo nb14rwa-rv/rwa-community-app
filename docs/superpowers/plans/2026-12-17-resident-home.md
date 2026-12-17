@@ -31,7 +31,7 @@
 ### Task 1: Restrict the two functions (database)
 
 **Files:**
-- Create: `supabase/migrations/20261217000000_resident_home_privacy.sql`
+- Create: `supabase/migrations/20261216110414_resident_home_privacy.sql`
 - Modify: `supabase/tests/rls-admin.sql` (section "household_cards / household_detail", about lines 935-1037, plus any later assertion that relied on a non-admin reading another door)
 
 **Interfaces:**
@@ -50,7 +50,7 @@
 
 - [ ] **Step 4: Run** `bash scripts/db-test.sh`. Expected: all pass. Any other `rls-admin.sql` assertion that fails because it read `household_cards`/`household_detail` as a non-admin (e.g. near lines 1828, 1853, 1912, 2037): run it as admin, or assert zero rows if it is about privacy. Do not weaken an assertion to make it pass.
 
-- [ ] **Step 5: Commit** `git add supabase/migrations/20261217000000_resident_home_privacy.sql supabase/tests/rls-admin.sql` — "feat: residents can no longer read other doors' cards or details".
+- [ ] **Step 5: Commit** `git add supabase/migrations/20261216110414_resident_home_privacy.sql supabase/tests/rls-admin.sql` — "feat: residents can no longer read other doors' cards or details".
 
 ---
 
