@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { upcomingEvents, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath } from './rwa.ts'
+import { upcomingEvents, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
 
 test('upcomingEvents keeps today, drops yesterday, sorts ascending', () => {
   const rows = [{ starts_on: '2026-12-20' }, { starts_on: '2026-12-16' }, { starts_on: '2026-12-17' }]
@@ -31,12 +31,36 @@ test('validateEvent needs a title and a YYYY-MM-DD date', () => {
   assert.equal(validateEvent({ ...ok, startsOn: '' }), 'Choose the date.')
 })
 
-test('validateReportFile accepts a PDF up to 5 MB only', () => {
-  assert.equal(validateReportFile({ type: 'application/pdf', size: 5242880 }), null)
-  assert.equal(validateReportFile({ type: 'application/pdf', size: 5242881 }), 'The file is over 5 MB.')
-  assert.equal(validateReportFile({ type: 'image/png', size: 10 }), 'Choose a PDF file.')
+test('validateReportFile accepts PDF, Word and Excel files up to 5 MB, judged by extension', () => {
+  for (const name of ['a.pdf', 'a.DOC', 'a.docx', 'a.xls', 'Balance Sheet.XLSX']) {
+    assert.equal(validateReportFile({ name, size: 5242880 }), null, name)
+  }
+  assert.equal(validateReportFile({ name: 'a.pdf', size: 5242881 }), 'The file is over 5 MB.')
+  assert.equal(validateReportFile({ name: 'a.png', size: 10 }), 'Choose a PDF, Word or Excel file.')
+  assert.equal(validateReportFile({ name: 'pdf', size: 10 }), 'Choose a PDF, Word or Excel file.')
 })
 
-test('reportPath names the file by financial year and stamp', () => {
-  assert.equal(reportPath(2025, 7), 'fy-2025-7.pdf')
+test('reportMime and reportKind map the extension', () => {
+  assert.equal(reportMime('x.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  assert.equal(reportMime('x.doc'), 'application/msword')
+  assert.equal(reportMime('x.txt'), null)
+  assert.equal(reportKind('fy-2025-7.pdf'), 'PDF')
+  assert.equal(reportKind('fy-2025-7.docx'), 'Word')
+  assert.equal(reportKind('fy-2025-7.xls'), 'Excel')
+})
+
+test('reportPath keeps the original extension, lower-cased', () => {
+  assert.equal(reportPath(2025, 7, 'Report.DOCX'), 'fy-2025-7.docx')
+  assert.equal(reportPath(2025, 7, 'a.pdf'), 'fy-2025-7.pdf')
+})
+
+test('validateImageFile accepts JPEG, PNG or WebP up to 10 MB before resizing', () => {
+  assert.equal(validateImageFile({ type: 'image/jpeg', size: 10485760 }), null)
+  assert.equal(validateImageFile({ type: 'image/webp', size: 1 }), null)
+  assert.equal(validateImageFile({ type: 'application/pdf', size: 1 }), 'Choose a JPEG, PNG or WebP image.')
+  assert.equal(validateImageFile({ type: 'image/png', size: 10485761 }), 'The image is over 10 MB.')
+})
+
+test('imagePath puts the picture in a folder by what it belongs to', () => {
+  assert.equal(imagePath('notices', 'abc'), 'notices/abc.jpg')
 })

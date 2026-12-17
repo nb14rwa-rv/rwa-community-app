@@ -1,24 +1,30 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
+import ImageField, { RwaImage } from '../components/ImageField'
 import StateMessage from '../components/StateMessage'
 import { useRwaRows } from '../lib/useRwaRows'
 import { telHref } from '../lib/memberFormat'
 import { normalizeMobile } from '../lib/phone'
 import { validateBearer } from '../lib/rwa'
+import { applyImageChange, cleanupAfterSave, removeImage, type ImageChange } from '../lib/rwaImages'
+import './rwa.css'
 
-type Row = { id: string; name: string; designation: string; phone: string | null; sort_order: number }
-const query = () => supabase.from('office_bearers').select('id,name,designation,phone,sort_order').order('sort_order').order('name')
+type Row = { id: string; name: string; designation: string; phone: string | null; sort_order: number; image_path: string | null }
+const query = () => supabase.from('office_bearers').select('id,name,designation,phone,sort_order,image_path').order('sort_order').order('name')
+const NO_CHANGE: ImageChange = { file: null, remove: false }
 
 export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
   const { rows, error, reload } = useRwaRows<Row>(query)
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
   const [f, setF] = useState({ name: '', designation: '', phone: '', sort: '0' })
+  const [img, setImg] = useState<ImageChange>(NO_CHANGE)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const current = editing && editing !== 'new' ? editing : null
 
   const open = (r: Row | 'new') => {
-    setEditing(r); setFormError(null)
+    setEditing(r); setFormError(null); setImg(NO_CHANGE)
     setF(r === 'new' ? { name: '', designation: '', phone: '', sort: '0' } : { name: r.name, designation: r.designation, phone: r.phone ?? '', sort: String(r.sort_order) })
   }
 
@@ -26,20 +32,25 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
     e.preventDefault()
     const problem = validateBearer(f)
     if (problem) { setFormError(problem); return }
-    const row = { name: f.name.trim(), designation: f.designation.trim(), phone: f.phone.trim() === '' ? null : normalizeMobile(f.phone), sort_order: Number.parseInt(f.sort, 10) || 0 }
     setBusy(true); setFormError(null)
-    const { error: err } = editing === 'new' || editing === null
-      ? await supabase.from('office_bearers').insert(row)
-      : await supabase.from('office_bearers').update(row).eq('id', editing.id)
+    const pic = await applyImageChange('office-bearers', current?.image_path ?? null, img)
+    if (pic.error) { setBusy(false); setFormError(pic.error); return }
+    const row = { name: f.name.trim(), designation: f.designation.trim(), phone: f.phone.trim() === '' ? null : normalizeMobile(f.phone), sort_order: Number.parseInt(f.sort, 10) || 0, image_path: pic.path }
+    const { error: err } = current
+      ? await supabase.from('office_bearers').update(row).eq('id', current.id)
+      : await supabase.from('office_bearers').insert(row)
     setBusy(false)
-    if (err) { setFormError(err.message); return }
+    if (err) { if (pic.path !== (current?.image_path ?? null)) await removeImage(pic.path); setFormError(err.message); return }
+    await cleanupAfterSave(current?.image_path ?? null, pic.path)
     setEditing(null); reload()
   }
 
   async function remove(r: Row) {
     if (!window.confirm(`Remove ${r.name} (${r.designation}) from the list?`)) return
     const { error: err } = await supabase.from('office_bearers').delete().eq('id', r.id)
-    if (err) setFormError(err.message); else reload()
+    if (err) { setFormError(err.message); return }
+    await removeImage(r.image_path)
+    reload()
   }
 
   return (
@@ -47,13 +58,19 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
       <h2>Office bearers</h2>
       {error && <StateMessage kind="error" message={error} onRetry={reload} />}
       {rows && rows.length === 0 && !error && <StateMessage kind="empty" message="No office bearers listed yet." />}
-      <ul className="plain">
+      <ul className="rwa-list">
         {(rows ?? []).map((r) => (
-          <li key={r.id}>
-            <strong>{r.name}</strong> · {r.designation}
-            {r.phone && <div><a className="phone-link" href={telHref(r.phone)}><Icon name="phone" size={16} />{r.phone}</a></div>}
+          <li key={r.id} className="rwa-item">
+            <div className="rwa-person">
+              <RwaImage path={r.image_path} alt={r.name} className="rwa-avatar" />
+              <div className="rwa-person-text">
+                <strong>{r.name}</strong>
+                <span className="muted">{r.designation}</span>
+                {r.phone && <a className="phone-link" href={telHref(r.phone)}><Icon name="phone" size={16} />{r.phone}</a>}
+              </div>
+            </div>
             {isAdmin && (
-              <div className="row">
+              <div className="rwa-actions">
                 <button className="secondary press" onClick={() => open(r)}>Edit</button>
                 <button className="secondary press" onClick={() => remove(r)}>Delete</button>
               </div>
@@ -61,13 +78,16 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
           </li>
         ))}
       </ul>
-      {isAdmin && editing === null && <button className="btn-icon press" onClick={() => open('new')}>Add an office bearer</button>}
+      {isAdmin && editing === null && <button className="btn-icon press rwa-add" onClick={() => open('new')}>Add an office bearer</button>}
+      {isAdmin && editing === null && formError && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{formError}</span></p>}
       {isAdmin && editing !== null && (
-        <form className="record-form surface" onSubmit={save}>
+        <form className="record-form add-family-form surface" onSubmit={save}>
+          <h3>{current ? 'Edit office bearer' : 'Add an office bearer'}</h3>
           <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" required /></label>
           <label>Designation<input value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} autoComplete="off" required /></label>
           <label>Mobile (optional)<input inputMode="tel" maxLength={16} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="10-digit mobile number" /></label>
           <label>Order in the list (smaller comes first)<input inputMode="numeric" value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value.replace(/[^\d-]/g, '') })} /></label>
+          <ImageField current={current?.image_path ?? null} change={img} onChange={setImg} onError={setFormError} />
           {formError && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{formError}</span></p>}
           <div className="row form-actions">
             <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save'}</button>
@@ -75,7 +95,6 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
           </div>
         </form>
       )}
-      {isAdmin && editing === null && formError && <p className="error form-error" role="alert"><span>{formError}</span></p>}
     </section>
   )
 }
