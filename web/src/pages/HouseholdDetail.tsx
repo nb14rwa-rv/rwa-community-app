@@ -14,17 +14,36 @@ import PendingRequests from './PendingRequests'
 import RegisterPayer from './RegisterPayer'
 import { useDoorMembers } from '../lib/useDoorMembers'
 import DoorListings from './DoorListings'
+import DoorDonations from './DoorDonations'
 import { profileGaps, useMemberProfiles, type Profile } from '../lib/memberProfile'
 import './subscription.css'
 
-export default function HouseholdDetail({ isAdmin = false }: { isAdmin?: boolean }) {
-  const [params] = useSearchParams()
-  const houseNo = params.get('no')?.trim() ?? ''
+/** `doors` is set when this is a resident's Home: it picks the door from ?no= (own doors only) and drops the back link. */
+export default function HouseholdDetail({ isAdmin = false, doors }: { isAdmin?: boolean; doors?: string[] }) {
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('no')?.trim() ?? ''
+  const houseNo = doors ? (doors.includes(asked) ? asked : doors[0] ?? '') : asked
+  const switchDoor = (d: string) => {
+    const next = new URLSearchParams(params)
+    next.set('no', d)
+    setParams(next, { replace: true })
+  }
   // Keyed so moving to another door remounts and starts from the loading state.
-  return <Detail key={houseNo} houseNo={houseNo} isAdmin={isAdmin} />
+  return (
+    <>
+      {doors && doors.length > 1 && (
+        <div className="row" role="group" aria-label="Door">
+          {doors.map((d) => (
+            <button key={d} type="button" className={`press${d === houseNo ? '' : ' secondary'}`} aria-pressed={d === houseNo} onClick={() => switchDoor(d)}>Door {d}</button>
+          ))}
+        </div>
+      )}
+      <Detail key={houseNo} houseNo={houseNo} isAdmin={isAdmin} home={!!doors} />
+    </>
+  )
 }
 
-function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
+function Detail({ houseNo, isAdmin, home = false }: { houseNo: string; isAdmin: boolean; home?: boolean }) {
   const { members, status, error, retry } = useHouseholdDetail(houseNo)
   const fees = useHouseholdFees(houseNo)
   const door = useDoorMembers(members.map((m) => m.person_id), isAdmin)
@@ -47,7 +66,7 @@ function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
 
   return (
     <div className="household-detail">
-      <Link className="back-link" to={isAdmin ? '/households' : '/'}><Icon name="arrow-left" size={18} />{isAdmin ? 'Back to households' : 'Back to home'}</Link>
+      {!home && <Link className="back-link" to={isAdmin ? '/households' : '/'}><Icon name="arrow-left" size={18} />{isAdmin ? 'Back to households' : 'Back to home'}</Link>}
       <h1>{houseNo ? `Door ${houseNo}` : 'Door'}</h1>
 
       {showTabs && (
@@ -59,7 +78,7 @@ function Detail({ houseNo, isAdmin }: { houseNo: string; isAdmin: boolean }) {
       )}
 
       {tab === 'subscription'
-        ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} isAdmin={isAdmin} phones={phones} /></div>
+        ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} isAdmin={isAdmin} phones={phones} />{fees.access === 'yes' && <DoorDonations houseNo={houseNo} />}</div>
         : showTabs
           ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} profiles={profiles.byPerson} ownDoor={fees.access === 'yes'} onAdded={() => { fees.retry(); door.reload(); profiles.reload() }} /></div>
           : <Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} profiles={profiles.byPerson} ownDoor={fees.access === 'yes'} onAdded={() => { fees.retry(); door.reload(); profiles.reload() }} />}

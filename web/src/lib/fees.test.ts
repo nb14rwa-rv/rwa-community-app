@@ -138,15 +138,6 @@ test('groupPaymentBatches sums rows of one payment and flags reversed ones', asy
   assert.equal(out[1].amount, 500); assert.equal(out[1].reversed, false); assert.equal(out[1].detail, 'Ref U1')
 })
 
-test('paidMessage names the door, amount and note and leaves room for the UTR', async () => {
-  const { paidMessage } = await import('./fees.ts')
-  const m = paidMessage({ name: 'Asha Rao', houseNo: '91A', amount: 2000, note: 'RWA-91A-O-2026' })
-  assert.match(m, /Rs 2000/)
-  assert.match(m, /door 91A/)
-  assert.match(m, /RWA-91A-O-2026/)
-  assert.match(m, /UTR\): $/)
-})
-
 test('payersWithDues lists only people who still owe, with what they owe, by name', () => {
   const row = (person_id: string, full_name: string, year: number, amount: number, paid_amount: number, kind: 'O' | 'T'): FeeRow => ({
     person_id, full_name, fee_type: 'subscription', year, amount, paid_amount, paid: paid_amount >= amount,

@@ -92,8 +92,7 @@ export default function SubscriptionTab({ fees, isAdmin = false, phones = {} }: 
               )}
             </div>
             {canPay && (
-              <PayQr amount={due} note={note} vpa={vpa} payee={payee} name={g.full_name}
-                houseNo={g.years[0]?.house_no ?? ''} uri={upiUri({ vpa, payee, amount: due, note })} />
+              <PayQr amount={due} note={note} vpa={vpa} payee={payee} uri={upiUri({ vpa, payee, amount: due, note })} />
             )}
             {isAdmin && (
               <div className="admin-pay">

@@ -1,23 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { supabase, linkGoogle } from '../lib/supabase'
 import type { Me } from '../lib/session'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
-import DoorDue from './DoorDue'
-import DoorDonations from './DoorDonations'
+import HouseholdDetail from './HouseholdDetail'
 
-type Person = { id: string; house_no: string; full_name: string; age: number | null; gender: string | null; relative_type: string | null; relative_name: string | null; confirmed: boolean; user_id: string | null }
 type Notice = { id: string; title: string; body: string; pinned: boolean; created_at: string }
 
 export default function Home({ me }: { me: Me }) {
-  const [people, setPeople] = useState<Person[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
   const [linkError, setLinkError] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase.from('people').select('id,house_no,full_name,age,gender,relative_type,relative_name,confirmed,user_id')
-      .in('house_no', me.houses).order('full_name').then(({ data }) => setPeople(data ?? []))
     supabase.from('notices').select('id,title,body,pinned,created_at')
       .order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20)
       .then(({ data }) => setNotices(data ?? []))
@@ -25,7 +19,7 @@ export default function Home({ me }: { me: Me }) {
 
   return (
     <>
-      {me.houses.map((h) => <div key={h}><DoorDue houseNo={h} /><DoorDonations houseNo={h} /></div>)}
+      <HouseholdDetail doors={me.houses} />
 
       <section className="card surface">
         <h2>Notices</h2>
@@ -37,29 +31,6 @@ export default function Home({ me }: { me: Me }) {
             <small className="muted">{new Date(n.created_at).toLocaleDateString('en-IN')}</small>
           </article>
         ))}
-      </section>
-
-      <section className="card surface">
-        <h2>My household ({me.houses.join(', ')})</h2>
-        <p className="muted">Only your household and the committee can see ages and relatives.</p>
-        <ul className="plain">
-          {people.map((p) => (
-            <li key={p.id}>
-              <strong>{p.full_name}</strong>
-              {p.age != null && <> · {p.age}{p.gender ? ` ${p.gender}` : ''}</>}
-              {p.relative_name && <> · {p.relative_type} {p.relative_name}</>}
-              {!p.confirmed && <span className="tag">from old records, unconfirmed</span>}
-            </li>
-          ))}
-        </ul>
-        <div className="row">
-          {me.houses.map((h) => (
-            <Link key={h} className="btn-icon press link-btn secondary" to={`/door?no=${encodeURIComponent(h)}&tab=family`}>
-              <Icon name="users" size={18} />{me.houses.length > 1 ? `Edit household ${h}` : 'Edit household'}
-            </Link>
-          ))}
-        </div>
-        <p className="muted">Adding or removing a family member is sent to the committee for approval.</p>
       </section>
 
       {me.session?.user.is_anonymous && (

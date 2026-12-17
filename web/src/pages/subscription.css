@@ -40,7 +40,3 @@
 .pay-qr-box { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
 .pay-copy { display: flex; flex-direction: column; gap: 0.4rem; width: 100%; }
 .pay-copy button { min-height: 44px; justify-content: center; word-break: break-all; }
-.pay-done { width: 100%; border-top: 1px solid rgba(0,0,0,0.08); padding-top: 0.75rem; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
-.pay-paid { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 48px; width: 100%; border: 2px solid var(--accent); border-radius: var(--r-card); color: var(--accent); font-weight: 600; text-decoration: none; }
-.pay-done-next .pay-paid { background: var(--accent); color: #fff; }
-.pay-pending { display: flex; align-items: center; gap: 0.4rem; margin: 0; }
