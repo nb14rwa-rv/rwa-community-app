@@ -246,8 +246,8 @@ main.wide { max-width: 1100px; }
 .dir-visibility .check-row input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 1px 0 0; accent-color: var(--accent); }
 
 /* Directory: filter button, filter sheet, status tiles, whole-row link for admins */
-.dir-tools { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
-.dir-tools .search-bar { flex: 1; min-width: 0; }
+.dir-tools { position: sticky; top: var(--header-h, 56px); z-index: 2; display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.dir-tools .search-bar { position: static; flex: 1; min-width: 0; }
 .filter-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; }
 .filter-btn b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; font-size: 12px; color: var(--accent); background: var(--accent-ink); border-radius: 10px; }
 .filter-group { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
