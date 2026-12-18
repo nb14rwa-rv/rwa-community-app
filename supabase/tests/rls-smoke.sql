@@ -84,3 +84,16 @@ do $$ begin perform count(*) from houses; raise exception 'should have failed'; 
 do $$ begin perform is_admin(); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'anon function call blocked'; end $$;
 select 'anon ping (expect 1)', ping();
 reset role;
+
+-- audit_log row size is bounded even when the caller supplies a huge house number
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select 'huge house no returns null (expect t)', claim_house(repeat('X', 100000), 'nope', 'owner', 'A Admin') is null;
+reset role;
+select 'max logged target_id length (expect 64)', max(length(target_id)) from audit_log where action = 'claim_bad_code';
+
+-- residents cannot write audit rows directly
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin perform log_action('claim_approved', 'house_claims', 'forged'); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'direct log_action blocked'; end $$;
+reset role;
