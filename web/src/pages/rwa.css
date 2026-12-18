@@ -42,13 +42,13 @@
 .latest-post .latest-chev { margin-left: auto; color: var(--muted); }
 .latest-post .tag + .latest-chev { margin-left: 0; }
 
-/* Office bearers: a scrolling row of photo cards. */
-.bearer-row { list-style: none; margin: 12px 0 0; padding: 0 0 6px; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
-.bearer-card { flex: 0 0 132px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 14px; }
+/* Committee: photo cards in a wrapping grid, so everyone is visible without scrolling sideways. */
+.bearer-row { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 8px; }
+.bearer-card { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 14px; min-width: 0; }
 .bearer-card strong { overflow-wrap: anywhere; line-height: 1.2; }
 .bearer-card .muted { line-height: 1.2; overflow-wrap: anywhere; }
 .bearer-card .phone-link { font-size: 13px; }
-.bearer-photo { position: relative; width: 84px; height: 84px; margin-bottom: 4px; border-radius: var(--r-ctl); overflow: hidden; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+.bearer-photo { position: relative; width: 72px; height: 72px; margin-bottom: 4px; border-radius: var(--r-ctl); overflow: hidden; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
 .bearer-initials { font-size: 26px; font-weight: 700; }
 .bearer-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .bearer-card .rwa-actions { justify-content: center; }
