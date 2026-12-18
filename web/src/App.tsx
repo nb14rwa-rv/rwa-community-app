@@ -15,7 +15,6 @@ import SignIn from './pages/SignIn'
 import NeedsInvite from './pages/NeedsInvite'
 import Home from './pages/Home'
 import RwaPage from './pages/RwaPage'
-import Households from './pages/Households'
 import HouseholdDetail from './pages/HouseholdDetail'
 import Directory from './pages/Directory'
 import Dashboard from './pages/Dashboard'
@@ -89,7 +88,6 @@ function Signed() {
   }, [me.loading, signedIn, pathname, search, navigate])
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const pendingClaims = usePendingClaimCount(!!me.session && me.isAdmin, pathname)
-  const wide = pathname === '/households'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <><main><SignIn /></main><Footer /></>
 
@@ -118,18 +116,19 @@ function Signed() {
           <Icon name="log-out" size={16} /> Sign out
         </button>
       </header>
-      <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
+      <main key={pathname} className="page-fade">
         {!bannerDismissed && showInviteFailedBanner(me) && (
           <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
         )}
         <Routes>
-          <Route path="/" element={verified ? <Home me={me} /> : me.isAdmin ? <Navigate to="/households" replace /> : <NeedsInvite me={me} />} />
-          <Route path="/households" element={me.isAdmin ? <Households /> : <Navigate to="/" replace />} />
+          <Route path="/" element={me.isAdmin ? <Navigate to="/dashboard" replace /> : verified ? <Home me={me} /> : <NeedsInvite me={me} />} />
+          <Route path="/home" element={me.isAdmin && verified ? <Home me={me} /> : <Navigate to="/" replace />} />
+          <Route path="/households" element={<Navigate to="/directory?tab=people" replace />} />
           <Route path="/door" element={verified || me.isAdmin ? <DoorRoute me={me} /> : <Navigate to="/" replace />} />
           <Route path="/me" element={<Navigate to="/" replace />} />
           <Route path="/rwa" element={verified || me.isAdmin ? <RwaPage isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />
-          <Route path="/dashboard" element={me.isAdmin ? <Dashboard /> : <Navigate to="/" />} />
+          <Route path="/dashboard" element={me.isAdmin ? <Dashboard verified={verified} /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

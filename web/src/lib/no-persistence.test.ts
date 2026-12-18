@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const files = [
-  'src/pages/Households.tsx',
+  'src/pages/Directory.tsx',
+  'src/components/FilterSheet.tsx',
+  'src/lib/useDoorStatus.ts',
+  'src/lib/directoryFilter.ts',
   'src/pages/HouseholdDetail.tsx',
   'src/lib/useHouseholds.ts',
   'src/lib/useHouseholdDetail.ts',

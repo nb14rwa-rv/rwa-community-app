@@ -4,14 +4,21 @@ export type NavItem = { to: string; label: string; icon: IconName; end?: boolean
 
 export function navItems(o: { verified: boolean; isAdmin: boolean }): NavItem[] {
   const { verified, isAdmin } = o
+  // An admin gets Dashboard, RWA, Directory, Admin. Their own dues live on a card on the Dashboard (/home), not a tab.
+  if (isAdmin) {
+    return [
+      { to: '/dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
+      { to: '/rwa', label: 'RWA', icon: 'briefcase' },
+      // An admin opens any door from the Directory, so /door belongs to it.
+      { to: '/directory', label: 'Directory', icon: 'book-user', match: ['/directory', '/door'] },
+      { to: '/admin', label: 'Admin', icon: 'shield-check' },
+    ]
+  }
   const items: NavItem[] = []
-  // A resident's own door page (/door) belongs to Home; for an admin it belongs to Households.
-  if (verified) items.push({ to: '/', label: 'Home', icon: 'house', end: true, match: isAdmin ? ['/'] : ['/', '/door'] })
-  if (isAdmin) items.push({ to: '/households', label: 'Households', icon: 'users', match: ['/households', '/door'] })
-  if (verified || isAdmin) items.push({ to: '/directory', label: 'Directory', icon: 'book-user' })
-  if (verified || isAdmin) items.push({ to: '/rwa', label: 'RWA', icon: 'briefcase' })
-  if (isAdmin) items.push({ to: '/dashboard', label: 'Dashboard', icon: 'layout-dashboard' })
-  if (isAdmin) items.push({ to: '/admin', label: 'Admin', icon: 'shield-check' })
+  // A resident's own door page (/door) belongs to Home.
+  if (verified) items.push({ to: '/', label: 'Home', icon: 'house', end: true, match: ['/', '/door'] })
+  if (verified) items.push({ to: '/directory', label: 'Directory', icon: 'book-user' })
+  if (verified) items.push({ to: '/rwa', label: 'RWA', icon: 'briefcase' })
   return items
 }
 

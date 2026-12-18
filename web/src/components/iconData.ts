@@ -40,6 +40,8 @@ export const iconNames = [
   'refresh-cw',
   'lock',
   'briefcase',
+  'sliders-horizontal',
+  'circle',
 ] as const
 
 export type IconName = typeof iconNames[number]
@@ -233,5 +235,19 @@ export const icons: Record<IconName, Shape[]> = {
   'lock': [
     { tag: 'rect', attrs: {width: 18,height: 11,x: 3,y: 11,rx: 2,ry: 2} },
     { tag: 'path', attrs: {d: 'M7 11V7a5 5 0 0 1 10 0v4'} },
+  ],
+  'sliders-horizontal': [
+    { tag: 'line', attrs: {x1: 21,x2: 14,y1: 4,y2: 4} },
+    { tag: 'line', attrs: {x1: 10,x2: 3,y1: 4,y2: 4} },
+    { tag: 'line', attrs: {x1: 21,x2: 12,y1: 12,y2: 12} },
+    { tag: 'line', attrs: {x1: 8,x2: 3,y1: 12,y2: 12} },
+    { tag: 'line', attrs: {x1: 21,x2: 16,y1: 20,y2: 20} },
+    { tag: 'line', attrs: {x1: 12,x2: 3,y1: 20,y2: 20} },
+    { tag: 'line', attrs: {x1: 14,x2: 14,y1: 2,y2: 6} },
+    { tag: 'line', attrs: {x1: 8,x2: 8,y1: 10,y2: 14} },
+    { tag: 'line', attrs: {x1: 16,x2: 16,y1: 18,y2: 22} },
+  ],
+  'circle': [
+    { tag: 'circle', attrs: {cx: 12,cy: 12,r: 10} },
   ],
 }

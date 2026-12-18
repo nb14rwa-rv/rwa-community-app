@@ -66,7 +66,7 @@ function Detail({ houseNo, isAdmin, home = false }: { houseNo: string; isAdmin: 
 
   return (
     <div className="household-detail">
-      {!home && <Link className="back-link" to={isAdmin ? '/households' : '/'}><Icon name="arrow-left" size={18} />{isAdmin ? 'Back to households' : 'Back to home'}</Link>}
+      {!home && <Link className="back-link" to={isAdmin ? '/directory?tab=people' : '/'}><Icon name="arrow-left" size={18} />{isAdmin ? 'Back to directory' : 'Back to home'}</Link>}
       <h1>{houseNo ? `Door ${houseNo}` : 'Door'}</h1>
 
       {showTabs && (
