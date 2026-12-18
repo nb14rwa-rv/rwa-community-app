@@ -119,7 +119,6 @@ function Signed() {
         </button>
       </header>
       <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
-        <InstallBanner />
         {!bannerDismissed && showInviteFailedBanner(me) && (
           <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
         )}
@@ -134,6 +133,7 @@ function Signed() {
           <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        <InstallBanner />
       </main>
       <Footer />
       {me.isAdmin && <QuickPaymentFab />}

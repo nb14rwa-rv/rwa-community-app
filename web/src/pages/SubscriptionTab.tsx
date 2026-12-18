@@ -70,7 +70,7 @@ export default function SubscriptionTab({ fees, houseNo, isAdmin = false, phones
       {claims.some((c) => c.status === 'pending') && (
         <p className="muted">Rs {claims.reduce((n, c) => (c.status === 'pending' ? n + c.amount : n), 0)} awaiting confirmation</p>
       )}
-      {recordedUntil && <p className="muted">Payments recorded up to {formatDate(recordedUntil)}</p>}
+      {isAdmin && recordedUntil && <p className="muted">Payments recorded up to {formatDate(recordedUntil)}</p>}
       {!vpa && <p className="muted">Online payment isn't set up yet. Ask the committee.</p>}
 
       {groups.map((g) => {
@@ -106,24 +106,33 @@ export default function SubscriptionTab({ fees, houseNo, isAdmin = false, phones
               )}
             </div>
             <ClaimStatus pending={pendingClaims} rejected={rejectedClaim} personName={g.full_name} houseNo={g.years[0]?.house_no ?? houseNo} />
-            {canPay && (
-              <>
-                <PayQr amount={claimable} note={note} vpa={vpa} payee={payee} uri={upiUri({ vpa, payee, amount: claimable, note })} />
-                <p className="muted claim-advice">
-                  After paying, tap 'I've paid'. The committee confirms within {CONFIRM_WITHIN_DAYS} days.
-                  Please also send your UPI receipt to the RWA committee on WhatsApp {committeeWhatsappDisplay()}.
-                </p>
-                {claiming !== g.person_id && (
-                  <button className="secondary press claim-btn" onClick={() => setClaiming(g.person_id)}>
-                    <Icon name="check" size={16} /> I've paid
-                  </button>
-                )}
-                {claiming === g.person_id && (
-                  <ClaimPaid personId={g.person_id} claimable={claimable}
-                    onDone={() => { setClaiming(null); reloadClaims() }} onCancel={() => setClaiming(null)} />
-                )}
-              </>
-            )}
+            {(canPay || rejectedClaim) && (() => {
+              const retry = !!rejectedClaim && pendingClaims.length === 0
+              const claimBlock = (
+                <div className="claim-block">
+                  <p className="muted claim-advice">
+                    Paid? Tap 'I've paid'. We confirm within {CONFIRM_WITHIN_DAYS} days. Please also send your UPI receipt to the RWA committee on WhatsApp {committeeWhatsappDisplay()}.
+                  </p>
+                  {claiming !== g.person_id && (
+                    <button className={retry ? 'btn-icon press claim-btn' : 'secondary press claim-btn'} onClick={() => setClaiming(g.person_id)}>
+                      <Icon name="check" size={16} /> {retry ? 'Send details again' : "I've paid"}
+                    </button>
+                  )}
+                  {claiming === g.person_id && (
+                    <ClaimPaid personId={g.person_id} claimable={claimable}
+                      onDone={() => { setClaiming(null); reloadClaims() }} onCancel={() => setClaiming(null)} />
+                  )}
+                </div>
+              )
+              const pay = canPay && (
+                <PayQr amount={claimable} note={note} vpa={vpa} payee={payee} uri={upiUri({ vpa, payee, amount: claimable, note })}>
+                  {!retry && claimBlock}
+                </PayQr>
+              )
+              return retry
+                ? <>{claimBlock}{pay && <details className="pay-again"><summary>Pay again</summary>{pay}</details>}</>
+                : pay
+            })()}
             {isAdmin && (
               <div className="admin-pay">
                 {due > 0 && recording !== g.person_id && (

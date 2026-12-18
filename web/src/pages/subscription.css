@@ -50,3 +50,7 @@
 .claim-note { margin: 0; }
 .claim-ref { overflow-wrap: anywhere; }
 .claim-rejected { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.25rem 0 0.5rem; }
+.claim-block { width: 100%; display: flex; flex-direction: column; gap: 0.4rem; text-align: left; }
+.claim-block .claim-advice { margin: 0; }
+.pay-again { margin: 0.25rem 0; }
+.pay-again > summary { min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--accent); }
