@@ -96,6 +96,10 @@ test('reminderUrl: phone uses wa.me, desktop uses WhatsApp Web, numbers normalis
   assert.equal(reminderUrl(null, 'Hi', false), 'https://web.whatsapp.com/send?text=Hi')
   assert.equal(reminderUrl('12345', 'Hi', true), 'https://wa.me/?text=Hi')
   assert.match(reminderMessage({ firstName: 'Asha', houseNo: '91A', due: 1500, appUrl: 'https://x.y' }), /Rs 1500 for door 91A/)
+  const msg = reminderMessage({ firstName: 'Asha', houseNo: '91A', due: 1500, appUrl: 'https://x.y' })
+  assert.match(msg, /https:\/\/x\.y\/\?no=91A(\s|$)/) // opens straight on that door's dues
+  assert.match(msg, /I've paid/)
+  assert.match(reminderMessage({ firstName: 'A', houseNo: '12 B/1', due: 1, appUrl: 'https://x.y' }), /\?no=12%20B%2F1/)
   assert.equal(isMobileDevice('Mozilla/5.0 (Linux; Android 14)'), true)
   assert.equal(isMobileDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), false)
   assert.equal(isMobileDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), true) // iPad

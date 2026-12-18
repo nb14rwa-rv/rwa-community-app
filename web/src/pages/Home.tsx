@@ -3,12 +3,16 @@ import { linkGoogle } from '../lib/supabase'
 import type { Me } from '../lib/session'
 import { Icon } from '../components/Icon'
 import HouseholdDetail from './HouseholdDetail'
+import ClaimsAlert from '../components/ClaimsAlert'
+import LatestPost from './LatestPost'
 
 export default function Home({ me }: { me: Me }) {
   const [linkError, setLinkError] = useState<string | null>(null)
 
   return (
     <>
+      <ClaimsAlert isAdmin={me.isAdmin} />
+      <LatestPost />
       <HouseholdDetail doors={me.houses} />
 
       {me.session?.user.is_anonymous && (

@@ -78,7 +78,7 @@ function Detail({ houseNo, isAdmin, home = false }: { houseNo: string; isAdmin: 
       )}
 
       {tab === 'subscription'
-        ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} isAdmin={isAdmin} phones={phones} />{fees.access === 'yes' && <DoorDonations houseNo={houseNo} />}</div>
+        ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-subscription"><SubscriptionTab fees={fees} houseNo={houseNo} isAdmin={isAdmin} phones={phones} />{fees.access === 'yes' && <DoorDonations houseNo={houseNo} />}</div>
         : showTabs
           ? <div role="tabpanel" id="panel-main" aria-labelledby="tab-family"><Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} profiles={profiles.byPerson} ownDoor={fees.access === 'yes'} onAdded={() => { fees.retry(); door.reload(); profiles.reload() }} /></div>
           : <Family houseNo={houseNo} canAdd={isAdmin || fees.access === 'yes'} members={members} status={status} error={error} retry={retry} isAdmin={isAdmin} memberTypes={door.byPerson} profiles={profiles.byPerson} ownDoor={fees.access === 'yes'} onAdded={() => { fees.retry(); door.reload(); profiles.reload() }} />}

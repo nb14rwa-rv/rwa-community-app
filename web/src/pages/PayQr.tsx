@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { Icon } from '../components/Icon'
 import { isMobileDevice } from '../lib/fees'
@@ -9,13 +9,15 @@ type Props = {
   amount: number
   vpa: string
   payee: string
+  /** Shown right under the main pay action (the button on a phone, the QR on a desktop), above the secondary options. */
+  children?: ReactNode
 }
 
 async function copy(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true } catch { return false }
 }
 
-export default function PayQr({ uri, note, amount, vpa, payee }: Props) {
+export default function PayQr({ uri, note, amount, vpa, payee, children }: Props) {
   const [src, setSrc] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [copied, setCopied] = useState<'vpa' | 'failed' | null>(null)
@@ -50,6 +52,7 @@ export default function PayQr({ uri, note, amount, vpa, payee }: Props) {
           <a className="pay-cta" href={uri}>
             <Icon name="indian-rupee" size={20} /> Pay Rs {amount} in UPI app
           </a>
+          {children}
           <details className="pay-other">
             <summary>Pay from another phone (scan QR)</summary>
             {qr}
@@ -59,6 +62,7 @@ export default function PayQr({ uri, note, amount, vpa, payee }: Props) {
         <>
           <p className="muted">Scan with any UPI app on your phone.</p>
           {qr}
+          {children}
         </>
       )}
 

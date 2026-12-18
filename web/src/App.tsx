@@ -3,7 +3,9 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate,
 import { supabase } from './lib/supabase'
 import { stashAdminTarget, takeAdminTarget } from './lib/adminLink'
 import { useMe } from './lib/session'
-import { isActive, navItems } from './lib/nav'
+import { badgeText, isActive, navItems, withBadge } from './lib/nav'
+import { usePendingClaimCount } from './lib/pendingClaims'
+import './components/claimsalert.css'
 import { canOpenDoor } from './lib/doorAccess'
 import type { Me } from './lib/session'
 import { showInviteFailedBanner } from './lib/joinFlow'
@@ -86,12 +88,13 @@ function Signed() {
     if (target && pathname === '/') navigate(target, { replace: true })
   }, [me.loading, signedIn, pathname, search, navigate])
   const [bannerDismissed, setBannerDismissed] = useState(false)
+  const pendingClaims = usePendingClaimCount(!!me.session && me.isAdmin, pathname)
   const wide = pathname === '/households'
   if (me.loading) return <main><p className="muted">Loading…</p></main>
   if (!me.session) return <><main><SignIn /></main><Footer /></>
 
   const verified = me.houses.length > 0
-  const items = navItems({ verified, isAdmin: me.isAdmin })
+  const items = withBadge(navItems({ verified, isAdmin: me.isAdmin }), '/admin', pendingClaims)
   return (
     <>
       <header>
@@ -106,6 +109,7 @@ function Signed() {
                 className={isActive(item, pathname) ? 'active' : undefined}
                 aria-current={isActive(item, pathname) ? 'page' : undefined}>
                 <Icon name={item.icon} size={16} /> {item.label}
+                {badgeText(item.badge ?? 0) && <b className="nav-badge" aria-label={`${item.badge} waiting`}>{badgeText(item.badge ?? 0)}</b>}
               </Link>
             ))}
           </nav>
@@ -115,7 +119,6 @@ function Signed() {
         </button>
       </header>
       <main key={pathname} className={`page-fade${wide ? ' wide' : ''}`}>
-        <InstallBanner />
         {!bannerDismissed && showInviteFailedBanner(me) && (
           <InviteNotUsedBanner onDismiss={() => setBannerDismissed(true)} />
         )}
@@ -130,6 +133,7 @@ function Signed() {
           <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        <InstallBanner />
       </main>
       <Footer />
       {me.isAdmin && <QuickPaymentFab />}

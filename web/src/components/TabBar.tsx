@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Icon } from './Icon.tsx'
-import { isActive, type NavItem } from '../lib/nav.ts'
+import { isActive, badgeText, type NavItem } from '../lib/nav.ts'
 import { isTextField, keyboardOpen } from '../lib/keyboard.ts'
 import './tabbar.css'
+import './claimsalert.css'
 
 // True while a text field is focused and the on-screen keyboard has shrunk the visual viewport.
 // Always false when visualViewport is unavailable, so the bar stays visible.
@@ -59,7 +60,12 @@ export default function TabBar({ items }: { items: NavItem[] }) {
           className={`tabbar-item${i === active ? ' is-active' : ''}`}
           aria-current={i === active ? 'page' : undefined}
         >
-          <Icon name={item.icon} size={22} className={i === active ? 'icon-lift icon-draw is-active' : 'icon-lift'} />
+          <span className="tabbar-icon">
+            <Icon name={item.icon} size={22} className={i === active ? 'icon-lift icon-draw is-active' : 'icon-lift'} />
+            {badgeText(item.badge ?? 0) && (
+              <b className="nav-badge tabbar-badge" aria-label={`${item.badge} waiting`}>{badgeText(item.badge ?? 0)}</b>
+            )}
+          </span>
           <span>{item.label}</span>
         </Link>
       ))}

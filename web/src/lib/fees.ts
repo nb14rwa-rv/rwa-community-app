@@ -103,7 +103,7 @@ export function reminderMessage(o: { firstName: string; houseNo: string; due: nu
   return (
     `Hi ${o.firstName}, a gentle reminder from the Nagarabhavi 2nd Stage 14th Block RWA: ` +
     `your subscription dues of Rs ${o.due} for door ${o.houseNo} are pending. ` +
-    `You can pay by UPI in the app: ${o.appUrl}\nThank you.`
+    `Pay by UPI and tap "I've paid" here: ${o.appUrl}/?no=${encodeURIComponent(o.houseNo)}\nThank you.`
   )
 }
 

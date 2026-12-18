@@ -6,7 +6,7 @@ import StateMessage from '../components/StateMessage'
 import { useRwaRows } from '../lib/useRwaRows'
 import { telHref } from '../lib/memberFormat'
 import { normalizeMobile } from '../lib/phone'
-import { validateBearer } from '../lib/rwa'
+import { initials, validateBearer } from '../lib/rwa'
 import { applyImageChange, cleanupAfterSave, removeImage, type ImageChange } from '../lib/rwaImages'
 import './rwa.css'
 
@@ -55,20 +55,24 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <section className="card surface">
-      <h2>Office bearers</h2>
+      <h2>Committee</h2>
       {error && <StateMessage kind="error" message={error} onRetry={reload} />}
-      {rows && rows.length === 0 && !error && <StateMessage kind="empty" message="No office bearers listed yet." />}
-      <ul className="rwa-list">
+      {rows && rows.length === 0 && !error && <StateMessage kind="empty" message="No committee members listed yet." />}
+      <ul className="bearer-row">
         {(rows ?? []).map((r) => (
-          <li key={r.id} className="rwa-item">
-            <div className="rwa-person">
-              <RwaImage path={r.image_path} alt={r.name} className="rwa-avatar" />
-              <div className="rwa-person-text">
-                <strong>{r.name}</strong>
-                <span className="muted">{r.designation}</span>
-                {r.phone && <a className="phone-link" href={telHref(r.phone)}><Icon name="phone" size={16} />{r.phone}</a>}
-              </div>
+          <li key={r.id} className="bearer-card">
+            <span className="bearer-photo" aria-hidden={r.image_path ? undefined : true}>
+              <span className="bearer-initials">{initials(r.name)}</span>
+              <RwaImage path={r.image_path} alt={r.name} className="bearer-img" />
+            </span>
+            <div className="bearer-text">
+              <strong>{r.name}</strong>
+              <span className="muted">{r.designation}</span>
+              {r.phone && <span className="bearer-phone">{r.phone}</span>}
             </div>
+            {r.phone && (
+              <a className="bearer-call press" href={telHref(r.phone)} aria-label={`Call ${r.name}`}><Icon name="phone" size={20} /></a>
+            )}
             {isAdmin && (
               <div className="rwa-actions">
                 <button className="secondary press" onClick={() => open(r)}>Edit</button>
@@ -78,11 +82,11 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
           </li>
         ))}
       </ul>
-      {isAdmin && editing === null && <button className="btn-icon press rwa-add" onClick={() => open('new')}>Add an office bearer</button>}
+      {isAdmin && editing === null && <button className="btn-icon press rwa-add" onClick={() => open('new')}>Add a committee member</button>}
       {isAdmin && editing === null && formError && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{formError}</span></p>}
       {isAdmin && editing !== null && (
         <form className="record-form add-family-form surface" onSubmit={save}>
-          <h3>{current ? 'Edit office bearer' : 'Add an office bearer'}</h3>
+          <h3>{current ? 'Edit committee member' : 'Add a committee member'}</h3>
           <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" required /></label>
           <label>Designation<input value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} autoComplete="off" required /></label>
           <label>Mobile (optional)<input inputMode="tel" maxLength={16} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="10-digit mobile number" /></label>
