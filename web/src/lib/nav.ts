@@ -1,6 +1,6 @@
 import type { IconName } from '../components/iconData.ts'
 
-export type NavItem = { to: string; label: string; icon: IconName; end?: boolean; match?: string[] }
+export type NavItem = { to: string; label: string; icon: IconName; end?: boolean; match?: string[]; badge?: number }
 
 export function navItems(o: { verified: boolean; isAdmin: boolean }): NavItem[] {
   const { verified, isAdmin } = o
@@ -18,4 +18,16 @@ export function navItems(o: { verified: boolean; isAdmin: boolean }): NavItem[] 
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.match) return item.match.includes(pathname)
   return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(item.to + '/')
+}
+
+/** The count shown on a nav item: nothing for zero, the number up to 9, then 9+. */
+export function badgeText(n: number): string | null {
+  if (n <= 0) return null
+  return n > 9 ? '9+' : String(n)
+}
+
+/** A copy of the items with a count on the one at `to`; zero adds nothing. */
+export function withBadge(items: NavItem[], to: string, n: number): NavItem[] {
+  if (n <= 0) return items
+  return items.map((i) => (i.to === to ? { ...i, badge: n } : i))
 }

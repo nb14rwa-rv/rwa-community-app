@@ -5,6 +5,7 @@ import { doorLabel, subBadge } from '../lib/subBadge'
 import { filterByRoad, roadOptions, roadsLine, searchCards } from '../lib/households'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
+import ClaimsAlert from '../components/ClaimsAlert'
 
 export default function Households() {
   const { cards, status, error, retry } = useHouseholds()
@@ -30,6 +31,7 @@ export default function Households() {
 
   return (
     <div className="households">
+      <ClaimsAlert isAdmin />
       <div className="search-bar">
         <Icon name="search" size={20} className="search-icon" />
         <input

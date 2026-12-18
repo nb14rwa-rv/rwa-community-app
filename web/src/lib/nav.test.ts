@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { navItems, isActive } from './nav.ts'
+import { navItems, isActive, withBadge, badgeText } from './nav.ts'
 
 const labels = (o: { verified: boolean; isAdmin: boolean }) => navItems(o).map((i) => i.label)
 
@@ -40,4 +40,21 @@ test('isActive for an admin: Households at /households and /door, Home only at /
   assert.equal(isActive(households, '/'), false)
   assert.equal(isActive(home, '/'), true)
   assert.equal(isActive(home, '/door'), false)
+})
+
+test('badgeText hides zero, shows the number, and caps at 9+', () => {
+  assert.equal(badgeText(0), null)
+  assert.equal(badgeText(-1), null)
+  assert.equal(badgeText(1), '1')
+  assert.equal(badgeText(9), '9')
+  assert.equal(badgeText(10), '9+')
+})
+
+test('withBadge puts the count on one item only, and not when it is zero', () => {
+  const items = navItems({ verified: true, isAdmin: true })
+  const withN = withBadge(items, '/admin', 3)
+  assert.equal(withN.find((i) => i.to === '/admin')?.badge, 3)
+  assert.equal(withN.filter((i) => i.badge !== undefined).length, 1)
+  assert.equal(withBadge(items, '/admin', 0).some((i) => i.badge !== undefined), false)
+  assert.equal(items.some((i) => i.badge !== undefined), false)
 })

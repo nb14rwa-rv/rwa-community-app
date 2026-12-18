@@ -11,8 +11,8 @@ export default function Admin({ isSuper = false }: { isSuper?: boolean }) {
   return (
     <div className="admin-page">
       <h1><Icon name="shield-check" size={24} />Committee tasks</h1>
-      <InvitesSection />
       <PaymentClaimsSection />
+      <InvitesSection />
       <HouseholdRequestsSection />
       <ListingsSection />
       <DonationsSection />

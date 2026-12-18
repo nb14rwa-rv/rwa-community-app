@@ -1,0 +1,6 @@
+.claims-alert { display: flex; align-items: center; gap: 0.75rem; min-height: 56px; padding: 0.6rem 0.9rem; margin: 0 0 0.75rem; border-radius: var(--r-card); background: #fff4d6; border: 1px solid rgba(255, 255, 255, 0.9); box-shadow: var(--surface-shadow); color: var(--ink); text-decoration: none; }
+.claims-alert .icon { flex: none; color: var(--warn); }
+.claims-alert span { display: flex; flex-direction: column; min-width: 0; }
+.claims-alert small { color: var(--muted); }
+.claims-alert-chev { margin-left: auto; color: var(--muted) !important; }
+.nav-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }

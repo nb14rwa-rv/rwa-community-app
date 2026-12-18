@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon'
 import AdminSection from '../components/AdminSection'
 import { claimAgeDays, isOverdueClaim } from '../lib/claims'
 import { formatDate } from '../lib/fees'
+import { refreshPendingClaims } from '../lib/pendingClaims'
 
 type QueueRow = {
   id: string; person_id: string; full_name: string; house_no: string | null; payer_kind: string | null
@@ -27,6 +28,7 @@ export default function PaymentClaimsSection() {
     if (err) { setError(err.message); setRows([]); return }
     setError(null)
     setRows((data as QueueRow[] | null) ?? [])
+    refreshPendingClaims()
   }, [])
   useEffect(() => { load() }, [load])
 
