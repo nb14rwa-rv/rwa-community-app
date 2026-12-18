@@ -128,3 +128,26 @@ export function imagePath(folder: string, id: string): string {
 export function localToday(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+export type DocRow = { id: string; fy_year: number; title: string; storage_path: string; kind: 'audit' | 'other'; created_at: string }
+export type YearDocs = { fy_year: number; audit: DocRow | null; others: DocRow[] }
+
+/** Documents grouped by financial year, newest year first; per year the audit report (or null) and the other documents newest first. */
+export function groupDocsByYear(rows: DocRow[]): YearDocs[] {
+  const years = new Map<number, YearDocs>()
+  for (const r of rows) {
+    const g = years.get(r.fy_year) ?? { fy_year: r.fy_year, audit: null, others: [] }
+    if (r.kind === 'audit') g.audit = r
+    else g.others.push(r)
+    years.set(r.fy_year, g)
+  }
+  return [...years.values()]
+    .map((g) => ({ ...g, others: g.others.sort((a, b) => b.created_at.localeCompare(a.created_at)) }))
+    .sort((a, b) => b.fy_year - a.fy_year)
+}
+
+/** Up to two capital letters from a name, for a photo placeholder. */
+export function initials(name: string): string {
+  const letters = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
+  return letters || '?'
+}

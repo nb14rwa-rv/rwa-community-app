@@ -6,7 +6,7 @@ import StateMessage from '../components/StateMessage'
 import { useRwaRows } from '../lib/useRwaRows'
 import { telHref } from '../lib/memberFormat'
 import { normalizeMobile } from '../lib/phone'
-import { validateBearer } from '../lib/rwa'
+import { initials, validateBearer } from '../lib/rwa'
 import { applyImageChange, cleanupAfterSave, removeImage, type ImageChange } from '../lib/rwaImages'
 import './rwa.css'
 
@@ -58,17 +58,16 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
       <h2>Office bearers</h2>
       {error && <StateMessage kind="error" message={error} onRetry={reload} />}
       {rows && rows.length === 0 && !error && <StateMessage kind="empty" message="No office bearers listed yet." />}
-      <ul className="rwa-list">
+      <ul className="bearer-row">
         {(rows ?? []).map((r) => (
-          <li key={r.id} className="rwa-item">
-            <div className="rwa-person">
-              <RwaImage path={r.image_path} alt={r.name} className="rwa-avatar" />
-              <div className="rwa-person-text">
-                <strong>{r.name}</strong>
-                <span className="muted">{r.designation}</span>
-                {r.phone && <a className="phone-link" href={telHref(r.phone)}><Icon name="phone" size={16} />{r.phone}</a>}
-              </div>
-            </div>
+          <li key={r.id} className="bearer-card">
+            <span className="bearer-photo" aria-hidden={r.image_path ? undefined : true}>
+              <span className="bearer-initials">{initials(r.name)}</span>
+              <RwaImage path={r.image_path} alt={r.name} className="bearer-img" />
+            </span>
+            <strong>{r.name}</strong>
+            <span className="muted">{r.designation}</span>
+            {r.phone && <a className="phone-link" href={telHref(r.phone)} aria-label={`Call ${r.name}`}><Icon name="phone" size={16} />{r.phone}</a>}
             {isAdmin && (
               <div className="rwa-actions">
                 <button className="secondary press" onClick={() => open(r)}>Edit</button>

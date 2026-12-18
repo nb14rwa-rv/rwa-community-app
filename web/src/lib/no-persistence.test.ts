@@ -19,7 +19,7 @@ const files = [
   'src/lib/fees.ts',
   'src/lib/rwa.ts',
   'src/lib/useRwaRows.ts',
-  'src/pages/RwaReports.tsx',
+  'src/pages/RwaDocuments.tsx',
   'src/pages/RwaFeed.tsx',
   'src/pages/FeedPost.tsx',
   'src/pages/LatestPost.tsx',

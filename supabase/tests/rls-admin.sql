@@ -2238,13 +2238,17 @@ select t.denied($$insert into events (title, starts_on, ends_on) values ('Backwa
 select t.ok('admin adds an event with a time and an end date', t.rows_affected($$insert into events (title, starts_on, starts_at, ends_on) values ('Fair', current_date, '18:30', current_date + 2)$$) = 1);
 select t.ok('admin adds an audit report row', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path) values (2025, 'Audit report 2025-26', 'fy-2025-1.pdf')$$) = 1);
 select t.ok('admin adds a second file for the same financial year', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path) values (2025, 'Balance sheet 2025-26', 'fy-2025-2.xlsx')$$) = 1);
+select t.ok('admin adds the audit report for a year', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path, kind) values (2026, 'Audit report 2026-27', 'fy-2026-1.pdf', 'audit')$$) = 1);
+select t.denied($$insert into audit_reports (fy_year, title, storage_path, kind) values (2026, 'Second audit', 'fy-2026-2.pdf', 'audit')$$, '23505', 'a year can have only one audit report');
+select t.ok('a year can have any number of other documents', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path, kind) values (2026, 'AGM minutes', 'fy-2026-3.pdf', 'other'), (2026, 'Bye-laws', 'fy-2026-4.pdf', 'other')$$) = 2);
+select t.denied($$insert into audit_reports (fy_year, title, storage_path, kind) values (2026, 'x', 'fy-2026-5.pdf', 'misc')$$, '23514', 'a document kind is audit or other');
 select t.ok('admin uploads a picture and sets image_path on a notice',
   t.rows_affected($$insert into storage.objects (bucket_id, name) values ('rwa-images', 'notices/a.jpg')$$) = 1
   and t.rows_affected($$update notices set image_path = 'notices/a.jpg'$$) >= 1);
 select t.ok('admin uploads a file to the bucket', t.rows_affected($$insert into storage.objects (bucket_id, name) values ('audit-reports', 'fy-2025-1.pdf')$$) = 1);
 set request.jwt.claim.sub = :C1;
 select t.ok('verified resident reads office bearers, events, reports and files',
-  (select count(*) from office_bearers) = 2 and (select count(*) from events) = 3 and (select count(*) from audit_reports) = 3
+  (select count(*) from office_bearers) = 2 and (select count(*) from events) = 3 and (select count(*) from audit_reports) = 6
   and (select count(*) from storage.objects where bucket_id = 'audit-reports') = 2
   and (select count(*) from storage.objects where bucket_id = 'rwa-images') = 1);
 select t.denied($$insert into storage.objects (bucket_id, name) values ('rwa-images', 'evil.jpg')$$, '42501', 'resident cannot upload a picture');

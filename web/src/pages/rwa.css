@@ -41,3 +41,21 @@
 .latest-post .tag { margin-left: auto; background: var(--accent); color: var(--accent-ink); }
 .latest-post .latest-chev { margin-left: auto; color: var(--muted); }
 .latest-post .tag + .latest-chev { margin-left: 0; }
+
+/* Office bearers: a scrolling row of photo cards. */
+.bearer-row { list-style: none; margin: 12px 0 0; padding: 0 0 6px; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.bearer-card { flex: 0 0 132px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 14px; }
+.bearer-card strong { overflow-wrap: anywhere; line-height: 1.2; }
+.bearer-card .muted { line-height: 1.2; overflow-wrap: anywhere; }
+.bearer-card .phone-link { font-size: 13px; }
+.bearer-photo { position: relative; width: 84px; height: 84px; margin-bottom: 4px; border-radius: var(--r-ctl); overflow: hidden; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+.bearer-initials { font-size: 26px; font-weight: 700; }
+.bearer-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.bearer-card .rwa-actions { justify-content: center; }
+
+/* Documents by financial year. */
+.doc-year { border-top: 1px solid var(--line); padding: 4px 0; }
+.doc-year > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-weight: 600; }
+.doc-year > summary .icon { color: var(--accent); }
+.doc-count { margin-left: auto; font-weight: 400; }
+.doc-label { padding: 4px 0 0; border-bottom: 0; }

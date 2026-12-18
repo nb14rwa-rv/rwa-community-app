@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
+import { groupDocsByYear, initials, localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
 
 test('an event is live through its end date, or through its start day when it has no end date', () => {
   assert.equal(eventEndsOn({ starts_on: '2026-12-20', ends_on: null }), '2026-12-20')
@@ -105,4 +105,27 @@ test('imagePath puts the picture in a folder by what it belongs to', () => {
 test('localToday formats a local date as YYYY-MM-DD with zero padding', () => {
   assert.equal(localToday(new Date(2026, 0, 5, 23, 30)), '2026-01-05')
   assert.equal(localToday(new Date(2026, 11, 18)), '2026-12-18')
+})
+
+const doc = (id: string, fy: number, kind: 'audit' | 'other', created: string) =>
+  ({ id, fy_year: fy, title: id, storage_path: `${id}.pdf`, kind, created_at: created })
+
+test('groupDocsByYear: newest year first, one audit report per year, other documents newest first', () => {
+  const groups = groupDocsByYear([
+    doc('minutes-24', 2024, 'other', '2025-01-01T00:00:00Z'),
+    doc('audit-25', 2025, 'audit', '2026-05-01T00:00:00Z'),
+    doc('bye-laws', 2025, 'other', '2026-06-01T00:00:00Z'),
+    doc('agm', 2025, 'other', '2026-07-01T00:00:00Z'),
+  ])
+  assert.deepEqual(groups.map((g) => g.fy_year), [2025, 2024])
+  assert.equal(groups[0].audit?.id, 'audit-25')
+  assert.deepEqual(groups[0].others.map((d) => d.id), ['agm', 'bye-laws'])
+  assert.equal(groups[1].audit, null)
+  assert.deepEqual(groupDocsByYear([]), [])
+})
+
+test('initials: first letters of the first two words, upper case', () => {
+  assert.equal(initials('Ramachandra V N'), 'RV')
+  assert.equal(initials('vinay'), 'V')
+  assert.equal(initials('  '), '?')
 })
