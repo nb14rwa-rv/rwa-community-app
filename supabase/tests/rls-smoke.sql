@@ -170,6 +170,14 @@ do $$ begin
   assert not has_function_privilege('anon', 'reverse_donation(uuid,text)', 'execute'), 'anon cannot call reverse_donation';
   assert not has_function_privilege('anon', 'household_donations(text)', 'execute'), 'anon cannot call household_donations';
   assert not has_function_privilege('anon', 'dashboard_donations()', 'execute'), 'anon cannot call dashboard_donations';
+  assert not has_table_privilege('anon', 'payment_claims', 'select,insert,update,delete'), 'anon has no table privilege on payment_claims';
+  assert not has_table_privilege('authenticated', 'payment_claims', 'insert,update,delete'), 'authenticated cannot write payment_claims directly';
+  assert (select count(*) from payment_claims) = 0, 'unlinked user reads no payment claims';
+  assert not has_function_privilege('anon', 'submit_payment_claim(uuid,int,text,date)', 'execute'), 'anon cannot call submit_payment_claim';
+  assert not has_function_privilege('anon', 'confirm_payment_claim(uuid,int,date)', 'execute'), 'anon cannot call confirm_payment_claim';
+  assert not has_function_privilege('anon', 'reject_payment_claim(uuid,text)', 'execute'), 'anon cannot call reject_payment_claim';
+  assert not has_function_privilege('anon', 'household_payment_claims(text)', 'execute'), 'anon cannot call household_payment_claims';
+  assert not has_function_privilege('anon', 'admin_payment_claims()', 'execute'), 'anon cannot call admin_payment_claims';
 end $$;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
 select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text,text)', 'execute');

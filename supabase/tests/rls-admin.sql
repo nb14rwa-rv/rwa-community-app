@@ -2258,5 +2258,76 @@ set request.jwt.claim.sub = :C2;
 select t.ok('a signed-in user who is not a resident reads no RWA rows or files',
   (select count(*) from office_bearers) = 0 and (select count(*) from events) = 0 and (select count(*) from audit_reports) = 0
   and (select count(*) from storage.objects where bucket_id in ('audit-reports', 'rwa-images')) = 0);
+-- ------------------------------------------------------------------ payment claims
+\echo == payment claims
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into people (house_no, full_name, source, seed_id) values ('T2', 'Claim Payer', 'self', 'claim-payer');
+select id as cp from people where full_name = 'Claim Payer' \gset
+select id as cp3 from people where full_name = 'Seed Three' \gset
+insert into fee_charges (person_id, house_no, fee_type, year, amount, payer_kind) values
+  (:'cp', 'T2', 'subscription', 2026, 1000, 'O'), (:'cp3', 'T3', 'subscription', 2026, 1000, 'O');
+
+select record_donation(null, 'Claim Dup', 100, 'upi', current_date, 'DONATION-77');
+set request.jwt.claim.sub = :C1;
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 400, 'abc', current_date)$$, 'P0001', 'a reference under 6 letters or digits is refused', 'at least 6');
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 400, '12-34 !', current_date)$$, 'P0001', 'punctuation does not count toward the 6', 'at least 6');
+select t.denied($$select submit_payment_claim('$$ || :'cp3' || $$', 400, 'UTR999999', current_date)$$, 'P0001', 'a resident cannot claim for a person at another door', 'not allowed');
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 1200, 'UTR999999', current_date)$$, 'P0001', 'a claim above the dues is refused', 'unclaimed dues');
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 400, 'UTR999999', current_date + 1)$$, 'P0001', 'a claim dated in the future is refused', 'future');
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 400, ' rwa-t2-o-2026 ', current_date)$$, 'P0001', 'a reference already on a payment is refused (any case)', 'already');
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 400, 'donation-77', current_date)$$, 'P0001', 'a reference already on a donation is refused', 'already');
+select submit_payment_claim(:'cp', 400, '  UTR100001 ', current_date) as c1id \gset
+select t.ok('a claim is stored pending with the reference trimmed',
+  (select 1 from household_payment_claims('T2') where id = :'c1id' and status = 'pending' and upi_ref = 'UTR100001' and amount = 400) = 1);
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 100, 'utr100001', current_date)$$, 'P0001', 'the same reference while pending is refused (any case)', 'already');
+select t.denied($$select submit_payment_claim('$$ || :'cp' || $$', 700, 'UTR100002', current_date)$$, 'P0001', 'pending claims together cannot exceed the dues', 'unclaimed dues');
+select submit_payment_claim(:'cp', 600, 'UTR100002', current_date) as c2id \gset
+select t.ok('a second claim that fits the remaining dues is allowed', (select count(*) from household_payment_claims('T2') where status = 'pending') = 2);
+select t.ok('another door shows no claims', (select count(*) from household_payment_claims('T3')) = 0);
+select t.ok('a resident cannot read the claims table', (select count(*) from payment_claims) = 0);
+select t.denied($$select confirm_payment_claim('$$ || :'c1id' || $$', 400, current_date)$$, 'P0001', 'a resident cannot confirm a claim', 'admins only');
+select t.denied($$select reject_payment_claim('$$ || :'c1id' || $$', 'no')$$, 'P0001', 'a resident cannot reject a claim', 'admins only');
+select t.denied($$select * from admin_payment_claims()$$, 'P0001', 'a resident cannot read the admin queue', 'admins only');
+select t.denied($$insert into payment_claims (person_id, claimed_by, amount, upi_ref, paid_on) values (gen_random_uuid(), auth.uid(), 1, 'x', current_date)$$, '42501', 'nobody inserts claims directly');
+select t.denied($$update payment_claims set status = 'confirmed'$$, '42501', 'nobody updates claims directly');
+select t.denied($$delete from payment_claims$$, '42501', 'nobody deletes claims directly');
+reset role; set role anon;
+select t.denied($$select submit_payment_claim(gen_random_uuid(), 100, 'UTR555555', current_date)$$, '42501', 'anon cannot submit a claim');
+select t.denied($$select * from household_payment_claims('T2')$$, '42501', 'anon cannot read claims');
+reset role; set role authenticated;
+
+set request.jwt.claim.sub = :A1;
+select t.ok('the admin queue lists both, oldest first, with the current dues',
+  (select count(*) from admin_payment_claims() where person_id = :'cp' and dues = 1000 and house_no = 'T2') = 2);
+select t.denied($$select reject_payment_claim('$$ || :'c2id' || $$', '   ')$$, 'P0001', 'a rejection needs a reason', 'reason');
+select reject_payment_claim(:'c2id', 'reference not found');
+select t.ok('a rejected claim is marked with its reason',
+  (select status = 'rejected' and reject_reason = 'reference not found' and decided_by is not null from payment_claims where id = :'c2id'));
+select t.denied($$select reject_payment_claim('$$ || :'c2id' || $$', 'again')$$, 'P0001', 'a decided claim cannot be rejected again', 'already decided');
+select t.ok('a rejected reference may be submitted again',
+  submit_payment_claim(:'cp', 600, 'UTR100002', current_date) is not null);
+select id as c3id from payment_claims where upi_ref = 'UTR100002' and status = 'pending' \gset
+
+select confirm_payment_claim(:'c1id', 400, current_date) as cbatch \gset
+select t.ok('confirming records a UPI payment with the claim reference and links it',
+  (select status = 'confirmed' and payment_batch_id = :'cbatch'::uuid from payment_claims where id = :'c1id')
+  and (select count(*) from payments where batch_id = :'cbatch'::uuid and method = 'upi' and reference = 'UTR100001' and amount = 400) = 1);
+select t.denied($$select confirm_payment_claim('$$ || :'c1id' || $$', 400, current_date)$$, 'P0001', 'a claim cannot be confirmed twice', 'already decided');
+select t.ok('confirming is audited', (select count(*) from audit_log where action = 'payment_claim_confirmed' and target_id = :'c1id') = 1);
+
+-- dues cleared meanwhile: confirm fails and the claim stays pending
+select record_payment(:'cp', 600, 'upi', current_date, 'DIRECT-600');
+select t.denied($$select confirm_payment_claim('$$ || :'c3id' || $$', 600, current_date)$$, 'P0001', 'confirming a claim whose dues are already paid fails', 'more than the dues');
+select t.ok('the failed confirm left the claim pending and recorded nothing extra',
+  (select status = 'pending' and payment_batch_id is null from payment_claims where id = :'c3id')
+  and (select count(*) from payments where reference = 'UTR100002') = 0);
+select reject_payment_claim(:'c3id', 'already paid directly');
+
+set request.jwt.claim.sub = :C1;
+select t.ok('the household sees the latest rejected claim with its reason when none is pending',
+  (select count(*) from household_payment_claims('T2') where status = 'rejected' and reject_reason = 'already paid directly') = 1
+  and (select count(*) from household_payment_claims('T2') where status <> 'rejected') = 0);
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
