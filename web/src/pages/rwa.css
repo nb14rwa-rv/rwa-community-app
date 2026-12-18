@@ -18,3 +18,26 @@
 .record-form input[type="file"] { padding: 8px 12px; }
 .record-form .check { flex-direction: row; align-items: center; gap: 8px; }
 .record-form .check input { min-height: 0; }
+
+/* Feed: one scroll of posts, like an Instagram feed. Pictures are shown whole, never cropped. */
+.feed { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
+.feed-add > button { flex: 1 1 140px; }
+.feed-post { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); overflow: hidden; }
+.feed-post.pinned { border-color: var(--accent); }
+.feed-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.feed-avatar { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent); flex: none; }
+.feed-who { display: flex; flex-direction: column; min-width: 0; margin-right: auto; line-height: 1.2; }
+.feed-new { margin-left: 0; background: var(--accent); color: var(--accent-ink); }
+.feed-img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; background: #f3f5f8; }
+.feed-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; }
+.feed-body h3 { margin: 0; font-size: 17px; }
+.feed-body p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.feed-when { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-weight: 600; color: var(--accent); }
+.feed-when .icon { flex: none; }
+.latest-post { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; margin: 0 0 12px; border-radius: var(--r-card); background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); box-shadow: var(--surface-shadow); color: var(--ink); text-decoration: none; }
+.latest-post .icon { color: var(--accent); flex: none; }
+.latest-post span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.latest-post strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.latest-post .tag { margin-left: auto; background: var(--accent); color: var(--accent-ink); }
+.latest-post .latest-chev { margin-left: auto; color: var(--muted); }
+.latest-post .tag + .latest-chev { margin-left: 0; }

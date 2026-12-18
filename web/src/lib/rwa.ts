@@ -123,3 +123,8 @@ export function validateImageFile(file: { type: string; size: number }): string 
 export function imagePath(folder: string, id: string): string {
   return `${folder}/${id}.jpg`
 }
+
+/** A local YYYY-MM-DD (what the date inputs and event dates use). */
+export function localToday(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}

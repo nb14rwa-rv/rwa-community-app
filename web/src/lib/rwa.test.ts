@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
+import { localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
 
 test('an event is live through its end date, or through its start day when it has no end date', () => {
   assert.equal(eventEndsOn({ starts_on: '2026-12-20', ends_on: null }), '2026-12-20')
@@ -100,4 +100,9 @@ test('validateImageFile accepts JPEG, PNG or WebP up to 10 MB before resizing', 
 
 test('imagePath puts the picture in a folder by what it belongs to', () => {
   assert.equal(imagePath('notices', 'abc'), 'notices/abc.jpg')
+})
+
+test('localToday formats a local date as YYYY-MM-DD with zero padding', () => {
+  assert.equal(localToday(new Date(2026, 0, 5, 23, 30)), '2026-01-05')
+  assert.equal(localToday(new Date(2026, 11, 18)), '2026-12-18')
 })
