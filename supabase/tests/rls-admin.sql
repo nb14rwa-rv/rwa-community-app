@@ -937,6 +937,7 @@ set role anon;
 set request.jwt.claim.sub = '';
 select t.denied($$select * from household_cards()$$, '42501', 'anon cannot execute household_cards');
 select t.denied($$select * from household_detail('HP1')$$, '42501', 'anon cannot execute household_detail');
+select t.denied($$select * from door_status()$$, '42501', 'anon cannot execute door_status');
 reset role;
 
 select count(*) as houses_total from houses \gset
@@ -946,11 +947,19 @@ set role authenticated;
 set request.jwt.claim.sub = :V3;
 select t.ok('outsider gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
 select t.ok('outsider gets 0 rows from household_detail', (select count(*) from household_detail('HP1')) = 0);
+select t.ok('outsider gets 0 rows from door_status', (select count(*) from door_status()) = 0);
 
 -- another resident (V2): the lists are admin-only, and another door's detail is empty
 set request.jwt.claim.sub = :V2;
 select t.ok('resident gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
 select t.ok('resident gets 0 rows from household_detail of another door', (select count(*) from household_detail('HP1')) = 0);
+select t.ok('resident gets one door_status row per house', (select count(*) from door_status()) = :houses_total);
+select t.ok('door_status: only paid, unpaid or none', (select count(*) from door_status() where sub_status not in ('paid','unpaid','none')) = 0);
+select t.ok('door_status: owner paid but tenant not is unpaid, never paid', (select sub_status from door_status() where house_no = 'HP1') = 'unpaid');
+select t.ok('door_status: every member paid is paid', (select sub_status from door_status() where house_no = 'HP2') = 'paid');
+select t.ok('door_status: no charge is none (grey)', (select sub_status from door_status() where house_no = 'HP5') = 'none');
+select t.ok('door_status exposes only door, roads and status (no names, no amounts)',
+  pg_get_function_result('door_status()'::regprocedure) = 'TABLE(house_no text, main_road text, cross_road text, sub_status text)');
 
 -- household member (V1)
 set request.jwt.claim.sub = :V1;

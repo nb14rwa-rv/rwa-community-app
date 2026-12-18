@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import { WhatsAppIcon } from '../components/WhatsAppIcon'
 import StateMessage from '../components/StateMessage'
 import Services from './Services'
 import { telHref, whatsappChatUrl } from '../lib/memberFormat'
-import { BLOOD_GROUPS, filterDirectory, groupByHouse } from '../lib/profileUtils'
+import FilterSheet from '../components/FilterSheet'
+import { groupByHouse } from '../lib/profileUtils'
+import { doorLabel } from '../lib/subBadge'
+import { useDoorStatus } from '../lib/useDoorStatus'
+import { EMPTY_FILTERS, activeGroups, applyFilters, doorKey, filterOptions, type DirPerson, type DoorInfo, type Filters } from '../lib/directoryFilter'
+import { compareDoors } from '../lib/households'
 
-type Row = { house_no: string; full_name: string; phone: string | null; claimed: boolean; occupation: string | null; blood_group: string | null }
+type Row = DirPerson
 
 const byHouse = (a: Row, b: Row) =>
   a.house_no.localeCompare(b.house_no, undefined, { numeric: true }) || a.full_name.localeCompare(b.full_name)
@@ -19,7 +24,7 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
   if (isAdmin) {
     const { data, error } = await supabase
       .from('people')
-      .select('house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,age')
+      .select('house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,age,gender')
       .not('house_no', 'is', null)
       .limit(5000)
     if (error) return { rows: [], error: error.message }
@@ -31,6 +36,8 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
       // Admins see the same shared details residents see, not the private ones.
       occupation: p.share_occupation ? (p.occupation as string | null) : null,
       blood_group: p.share_blood_donor && (p.age as number | null) !== null && (p.age as number) >= 18 ? (p.blood_group as string | null) : null,
+      age: p.age as number | null,
+      gender: p.gender as string | null,
     }))
     return { rows: rows.sort(byHouse), error: null }
   }
@@ -53,10 +60,11 @@ export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; 
     return () => ro.disconnect()
   }, [])
 
-  const tab = params.get('tab') === 'people' ? 'people' : 'services'
+  // Admins land on the people list (it replaced the Households page); residents on Services.
+  const tab = params.get('tab') === 'people' || (isAdmin && params.get('tab') !== 'services') ? 'people' : 'services'
   const selectTab = (t: 'people' | 'services') => {
     const next = new URLSearchParams(params)
-    if (t === 'people') next.set('tab', 'people'); else next.delete('tab')
+    next.set('tab', t)
     setParams(next, { replace: true })
   }
   return (
@@ -74,13 +82,26 @@ export default function Directory({ isAdmin, houses = [] }: { isAdmin: boolean; 
   )
 }
 
+function StatusTile({ houseNo, door }: { houseNo: string; door: DoorInfo | undefined }) {
+  const status = door?.sub_status ?? 'none'
+  return (
+    <span className={`door-tile tile-${status}`} role="img" aria-label={doorLabel(houseNo, status)}>
+      {status === 'paid' && <Icon name="check" size={16} />}
+      {status === 'unpaid' && <Icon name="circle" size={16} />}
+      <strong className="house-no" data-long={houseNo.length > 5 ? '' : undefined}>{houseNo}</strong>
+    </span>
+  )
+}
+
 function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
   const [rows, setRows] = useState<Row[]>([])
   const [q, setQ] = useState('')
-  const [group, setGroup] = useState('')
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [sheet, setSheet] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const door = useDoorStatus(isAdmin)
 
   useEffect(() => {
     load(isAdmin).then((r) => {
@@ -90,61 +111,73 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
     })
   }, [isAdmin])
 
-  const shown = useMemo(() => filterDirectory(rows, q, group), [rows, q, group])
-  const households = useMemo(() => groupByHouse(shown), [shown])
-  const filtering = q.trim() !== '' || group !== ''
-  const donorCount = rows.filter((r) => r.blood_group).length
+  const shown = useMemo(() => applyFilters(rows, door.doors, filters, q), [rows, door.doors, filters, q])
+  const options = useMemo(() => filterOptions(rows, [...door.doors.values()]), [rows, door.doors])
+  const filtering = q.trim() !== '' || activeGroups(filters) > 0
+  const households = useMemo(() => {
+    const groups = groupByHouse(shown)
+    // An admin also sees doors with nobody on the roll, until a search or filter narrows the list.
+    if (isAdmin && !filtering) {
+      const have = new Set(groups.map((g) => doorKey(g.house_no)))
+      for (const d of door.doors.values()) if (!have.has(doorKey(d.house_no))) groups.push({ house_no: d.house_no, members: [] })
+      groups.sort((a, b) => compareDoors(a.house_no, b.house_no))
+    }
+    return groups
+  }, [shown, door.doors, isAdmin, filtering])
   const unclaimed = rows.filter((r) => !r.claimed).length
+  const nActive = activeGroups(filters)
 
   return (
     <>
       {isAdmin && loaded && !error && rows.length > 0 && (
         <p className="muted">
           {rows.length} people on the roll, {unclaimed} not yet claimed. Only admins see unclaimed people; residents see
-          only each door&apos;s head of family and people who opted in.
+          only each door&apos;s head of family and people who opted in. Tap a door to open it.
         </p>
       )}
-      <div className="search-bar">
-        <Icon name="search" size={20} className="search-icon" />
-        <input
-          ref={inputRef}
-          type="search"
-          inputMode="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by house number, name or occupation"
-          aria-label="Search the directory by house number, name or occupation"
-          autoComplete="off"
-        />
-        <button
-          type="button"
-          className={q ? 'search-clear show' : 'search-clear'}
-          aria-label="Clear search"
-          tabIndex={q ? 0 : -1}
-          disabled={!q}
-          aria-hidden={q ? undefined : true}
-          onClick={() => { setQ(''); inputRef.current?.focus() }}
-        >
-          <Icon name="x" size={18} />
+      <div className="dir-tools">
+        <div className="search-bar">
+          <Icon name="search" size={20} className="search-icon" />
+          <input
+            ref={inputRef}
+            type="search"
+            inputMode="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search by house number, name or occupation"
+            aria-label="Search the directory by house number, name or occupation"
+            autoComplete="off"
+          />
+          <button
+            type="button"
+            className={q ? 'search-clear show' : 'search-clear'}
+            aria-label="Clear search"
+            tabIndex={q ? 0 : -1}
+            disabled={!q}
+            aria-hidden={q ? undefined : true}
+            onClick={() => { setQ(''); inputRef.current?.focus() }}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+        <button type="button" className={nActive > 0 ? 'filter-btn press' : 'filter-btn secondary press'} onClick={() => setSheet(true)}
+          aria-label={nActive > 0 ? `Filter, ${nActive} active` : 'Filter'}>
+          <Icon name="sliders-horizontal" size={18} />Filter{nActive > 0 && <b aria-hidden="true">{nActive}</b>}
         </button>
       </div>
-      {loaded && !error && donorCount > 0 && (
-        <div className="blood-filter" role="group" aria-label="Find a blood donor by group">
-          <span className="muted">Blood donors</span>
-          {BLOOD_GROUPS.map((g) => (
-            <button key={g} type="button" className={group === g ? 'chip on press' : 'chip press'} aria-pressed={group === g} onClick={() => setGroup(group === g ? '' : g)}>{g}</button>
-          ))}
-        </div>
-      )}
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} options={options} value={filters} onApply={setFilters} isAdmin={isAdmin} />
       {error && <StateMessage kind="error" message={`Could not load the directory: ${error}`} />}
       {loaded && !error && rows.length === 0 && (
         <StateMessage kind="empty" message="No residents are listed yet. Residents appear here once their house claim has been approved." />
       )}
-      {loaded && !error && rows.length > 0 && shown.length === 0 && <StateMessage kind="nomatch" message="No match." />}
-      {loaded && !error && filtering && shown.length > 0 && (
-        <p className="muted dir-count" aria-live="polite">
-          {`${shown.length} ${shown.length === 1 ? 'person' : 'people'} at ${households.length} ${households.length === 1 ? 'house' : 'houses'}`}
-        </p>
+      {loaded && !error && rows.length > 0 && households.length === 0 && <StateMessage kind="nomatch" message="No match." />}
+      {loaded && !error && filtering && (
+        <div className="dir-bar">
+          <p className="muted dir-count" aria-live="polite">
+            {`${shown.length} ${shown.length === 1 ? 'person' : 'people'} at ${households.length} ${households.length === 1 ? 'house' : 'houses'}`}
+          </p>
+          {nActive > 0 && <button type="button" className="chip press" onClick={() => setFilters(EMPTY_FILTERS)}><Icon name="x" size={14} /> Clear filters</button>}
+        </div>
       )}
       <ul className="dir-list">
         {households.map((h, i) => (
@@ -153,8 +186,10 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
             className={i < 12 ? 'dir-row surface rise' : 'dir-row surface'}
             style={i < 12 ? ({ '--i': i } as CSSProperties) : undefined}
           >
-            <span className="door-tile" role="img" aria-label={`Door ${h.house_no}`}><strong className="house-no" data-long={h.house_no.length > 5 ? '' : undefined}>{h.house_no}</strong></span>
+            {isAdmin && <Link className="dir-open" to={`/door?no=${encodeURIComponent(h.house_no)}`} aria-label={`Open door ${h.house_no}`} />}
+            <StatusTile houseNo={h.house_no} door={door.doors.get(doorKey(h.house_no))} />
             <ul className="dir-body dir-members">
+              {h.members.length === 0 && <li className="dir-member muted">No name listed</li>}
               {h.members.map((r, j) => (
                 <li key={j} className="dir-member">
                   <span className="dir-name"><Icon name="user" size={16} />{r.full_name}</span>
@@ -172,6 +207,7 @@ function PeopleDirectory({ isAdmin }: { isAdmin: boolean }) {
                 </li>
               ))}
             </ul>
+            {isAdmin && <Icon name="chevron-right" size={20} className="dir-chevron" />}
           </li>
         ))}
       </ul>

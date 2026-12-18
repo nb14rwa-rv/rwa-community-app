@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react'
+import BottomSheet from './BottomSheet'
+import { EMPTY_FILTERS, type AgeBand, type Filters, type PayStatus } from '../lib/directoryFilter'
+
+type Options = { roads: string[]; blood: string[]; professions: string[] }
+
+const STATUS: { v: PayStatus; label: string }[] = [{ v: 'paid', label: 'Paid' }, { v: 'unpaid', label: 'Not paid' }, { v: 'none', label: 'No subscription due' }]
+const GENDER = [{ v: 'F', label: 'Women' }, { v: 'M', label: 'Men' }, { v: 'O', label: 'Other' }]
+const AGE: { v: AgeBand; label: string }[] = [{ v: 'u18', label: 'Under 18' }, { v: '18-39', label: '18 to 39' }, { v: '40-59', label: '40 to 59' }, { v: '60+', label: '60 and over' }]
+
+const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+
+/** Multi-select filters in a bottom sheet. Nothing changes the list until Apply; Clear empties every choice in the sheet. */
+export default function FilterSheet({ open, onClose, options, value, onApply, isAdmin }: {
+  open: boolean; onClose: () => void; options: Options; value: Filters; onApply: (f: Filters) => void; isAdmin: boolean
+}) {
+  const [draft, setDraft] = useState<Filters>(value)
+  // Each time the sheet opens it starts from what is applied now.
+  useEffect(() => { if (open) setDraft(value) }, [open, value])
+
+  const group = <K extends keyof Filters>(title: string, key: K, items: { v: Filters[K][number]; label: string }[]) =>
+    items.length === 0 ? null : (
+      <fieldset className="filter-group">
+        <legend>{title}</legend>
+        <div className="filter-chips">
+          {items.map((it) => {
+            const on = (draft[key] as unknown[]).includes(it.v)
+            return (
+              <button key={String(it.v)} type="button" className={on ? 'chip on press' : 'chip press'} aria-pressed={on}
+                onClick={() => setDraft({ ...draft, [key]: toggle(draft[key] as unknown[], it.v) })}>{it.label}</button>
+            )
+          })}
+        </div>
+      </fieldset>
+    )
+  const same = <T extends string>(xs: T[]) => xs.map((v) => ({ v, label: v }))
+
+  return (
+    <BottomSheet open={open} title="Filter" onClose={onClose}>
+      {group('Road', 'roads', same(options.roads))}
+      {group('Blood group (donors)', 'blood', same(options.blood))}
+      {group('Profession', 'professions', same(options.professions))}
+      {isAdmin && group('Subscription', 'status', STATUS)}
+      {isAdmin && group('Gender', 'gender', GENDER)}
+      {isAdmin && group('Age', 'ageBands', AGE)}
+      <div className="filter-actions">
+        <button type="button" className="secondary press" onClick={() => setDraft(EMPTY_FILTERS)}>Clear</button>
+        <button type="button" className="press" onClick={() => { onApply(draft); onClose() }}>Apply</button>
+      </div>
+    </BottomSheet>
+  )
+}

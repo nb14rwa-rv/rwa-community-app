@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import ClaimsAlert from '../components/ClaimsAlert'
 import type { IconName } from '../components/iconData'
 import { useDashboard } from '../lib/useDashboard'
 import { formatDate } from '../lib/fees'
@@ -10,13 +12,22 @@ import DonationsCard from './DonationsCard'
 import './subscription.css'
 import './dashboard.css'
 
-export default function Dashboard() {
+/** `verified` is true when the admin is also a resident: they get a card to their own door's dues (/home). */
+export default function Dashboard({ verified = false }: { verified?: boolean }) {
   const data = useDashboard()
   const { status, error, overview, headline, collections, overdue, recordedUntil, reminders, retry } = data
 
   return (
     <div className="dashboard">
       <h1>Dashboard</h1>
+      <ClaimsAlert isAdmin />
+      {verified && (
+        <Link to="/home" className="claims-alert press">
+          <Icon name="house" size={22} />
+          <span><strong>Your dues</strong><small>Your own door: subscription and payments</small></span>
+          <Icon name="chevron-right" size={18} className="claims-alert-chev" />
+        </Link>
+      )}
 
       {status === 'loading' && (
         <div className="member-list" role="status" aria-busy="true" aria-label="Loading dashboard">
