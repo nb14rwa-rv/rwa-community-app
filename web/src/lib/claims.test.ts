@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   validateClaim, pendingTotal, claimableAmount, latestRejected, claimAgeDays, isOverdueClaim,
-  claimWhatsappUrl, CONFIRM_WITHIN_DAYS, type ClaimRow,
+  claimWhatsappUrl, committeeWhatsappDisplay, CONFIRM_WITHIN_DAYS, type ClaimRow,
 } from './claims.ts'
 
 const ok = { amount: '500', reference: 'UTR123456', paidOn: '2026-12-18' }
@@ -58,4 +58,7 @@ test('claimWhatsappUrl opens the committee chat with door, amount and reference'
   assert.match(text, /1000/)
   assert.match(text, /UTR123456/)
   assert.match(text, /Asha K/)
+})
+test('committeeWhatsappDisplay shows the committee number readably', () => {
+  assert.equal(committeeWhatsappDisplay(), '+91 97313 44233')
 })

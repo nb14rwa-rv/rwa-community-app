@@ -61,3 +61,9 @@ export function claimWhatsappUrl(a: { personName: string; houseNo: string; amoun
     `UPI reference: ${a.reference}. My UPI receipt is attached.`
   return `https://wa.me/${ASSOCIATION_WHATSAPP}?text=${encodeURIComponent(text)}`
 }
+
+/** The committee number as people read it: +91 97313 44233. */
+export function committeeWhatsappDisplay(): string {
+  const n = ASSOCIATION_WHATSAPP
+  return `+${n.slice(0, 2)} ${n.slice(2, 7)} ${n.slice(7)}`
+}

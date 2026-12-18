@@ -41,3 +41,12 @@
 .pay-qr-box { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
 .pay-copy { display: flex; flex-direction: column; gap: 0.4rem; width: 100%; }
 .pay-copy button { min-height: 44px; justify-content: center; word-break: break-all; }
+
+.claim-advice { margin: 0.25rem 0 0.5rem; font-size: 0.9rem; }
+.claim-btn { width: 100%; min-height: 44px; justify-content: center; }
+.claim-status { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; padding: 0.6rem 0.75rem; margin: 0.25rem 0 0.5rem; border-radius: var(--r-card); background: #fff4d6; }
+.claim-title { margin: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-weight: 600; }
+.claim-tag { margin-left: 0; display: inline-flex; align-items: center; gap: 0.25rem; background: #fff; }
+.claim-note { margin: 0; }
+.claim-ref { overflow-wrap: anywhere; }
+.claim-rejected { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.25rem 0 0.5rem; }
