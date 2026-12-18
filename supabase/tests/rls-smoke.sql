@@ -19,7 +19,7 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 select 'houses visible', count(*) from houses;
 select 'invites visible to resident (expect 0)', count(*) from house_invites;
 select 'people visible before verify (expect 0)', count(*) from people;
-do $$ begin perform claim_house('91A','wrong','owner','C One'); raise exception 'should have failed'; exception when others then raise notice 'bad code rejected: %', sqlerrm; end $$;
+select 'bad code returns null (expect t)', claim_house('91A','wrong','owner','C One') is null;
 select claim_house('91A','abcd1234','owner','C One','9999') is not null as claimed;
 -- c1 cannot approve own owner claim
 do $$ begin perform approve_claim((select id from house_claims limit 1)); raise exception 'should have failed'; exception when others then raise notice 'self-approve blocked: %', sqlerrm; end $$;
@@ -55,3 +55,32 @@ select 'outsider directory (expect 0)', count(*) from directory();
 select 'outsider people (expect 0)', count(*) from people;
 reset role;
 select 'audit entries', count(*) from audit_log;
+
+-- receipts bucket: admins write and read, residents see nothing
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into storage.objects (bucket_id, name) values ('receipts', 'test/receipt.jpg');
+select 'admin sees receipts (expect 1)', count(*) from storage.objects where bucket_id='receipts';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select 'resident sees receipts (expect 0)', count(*) from storage.objects where bucket_id='receipts';
+do $$ begin insert into storage.objects (bucket_id, name) values ('receipts','x.jpg'); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'resident receipt upload blocked'; end $$;
+reset role;
+
+-- invite-code throttle: 5 wrong codes are logged, the 6th is refused and not logged
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select claim_house('92','bad'||g,'owner','E One') is null as wrong_code_null from generate_series(1,5) g;
+reset role;
+select 'bad-code rows for e1 (expect 5)', count(*) from audit_log where actor='00000000-0000-0000-0000-0000000000e1' and action='claim_bad_code';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+do $$ begin perform claim_house('92','ZZZZ9999','owner','E One'); raise exception 'should have failed'; exception when others then raise notice 'locked out: %', sqlerrm; end $$;
+reset role;
+select 'bad-code rows after lockout (expect 5)', count(*) from audit_log where actor='00000000-0000-0000-0000-0000000000e1' and action='claim_bad_code';
+
+-- anonymous access: signed-out role can read nothing and call nothing except ping()
+set role anon;
+do $$ begin perform count(*) from houses; raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'anon table read blocked'; end $$;
+do $$ begin perform is_admin(); raise exception 'should have failed'; exception when insufficient_privilege then raise notice 'anon function call blocked'; end $$;
+select 'anon ping (expect 1)', ping();
+reset role;

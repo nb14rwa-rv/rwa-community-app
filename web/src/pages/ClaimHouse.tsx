@@ -25,12 +25,13 @@ export default function ClaimHouse({ me }: { me: Me }) {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true); setError(null)
-    const { error } = await supabase.rpc('claim_house', {
+    const { data, error } = await supabase.rpc('claim_house', {
       p_house_no: houseNo.trim().toUpperCase(), p_code: code, p_role: role,
       p_full_name: name.trim(), p_phone: phone.trim() || null,
     })
     setBusy(false)
     if (error) setError(error.message)
+    else if (!data) setError('House number or invite code is wrong.')
     else await me.refresh()
   }
 
