@@ -65,9 +65,14 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
               <span className="bearer-initials">{initials(r.name)}</span>
               <RwaImage path={r.image_path} alt={r.name} className="bearer-img" />
             </span>
-            <strong>{r.name}</strong>
-            <span className="muted">{r.designation}</span>
-            {r.phone && <a className="phone-link" href={telHref(r.phone)} aria-label={`Call ${r.name}`}><Icon name="phone" size={16} />{r.phone}</a>}
+            <div className="bearer-text">
+              <strong>{r.name}</strong>
+              <span className="muted">{r.designation}</span>
+              {r.phone && <span className="bearer-phone">{r.phone}</span>}
+            </div>
+            {r.phone && (
+              <a className="bearer-call press" href={telHref(r.phone)} aria-label={`Call ${r.name}`}><Icon name="phone" size={20} /></a>
+            )}
             {isAdmin && (
               <div className="rwa-actions">
                 <button className="secondary press" onClick={() => open(r)}>Edit</button>
