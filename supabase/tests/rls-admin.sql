@@ -2234,6 +2234,8 @@ set role authenticated;
 set request.jwt.claim.sub = :A1;
 select t.ok('admin adds an office bearer', t.rows_affected($$insert into office_bearers (name, designation) values ('Seed Secretary', 'Secretary')$$) = 1);
 select t.ok('admin adds an event', t.rows_affected($$insert into events (title, starts_on) values ('Clean-up', current_date)$$) = 1);
+select t.denied($$insert into events (title, starts_on, ends_on) values ('Backwards', current_date, current_date - 1)$$, '23514', 'an event cannot end before it starts');
+select t.ok('admin adds an event with a time and an end date', t.rows_affected($$insert into events (title, starts_on, starts_at, ends_on) values ('Fair', current_date, '18:30', current_date + 2)$$) = 1);
 select t.ok('admin adds an audit report row', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path) values (2025, 'Audit report 2025-26', 'fy-2025-1.pdf')$$) = 1);
 select t.ok('admin adds a second file for the same financial year', t.rows_affected($$insert into audit_reports (fy_year, title, storage_path) values (2025, 'Balance sheet 2025-26', 'fy-2025-2.xlsx')$$) = 1);
 select t.ok('admin uploads a picture and sets image_path on a notice',
@@ -2242,7 +2244,7 @@ select t.ok('admin uploads a picture and sets image_path on a notice',
 select t.ok('admin uploads a file to the bucket', t.rows_affected($$insert into storage.objects (bucket_id, name) values ('audit-reports', 'fy-2025-1.pdf')$$) = 1);
 set request.jwt.claim.sub = :C1;
 select t.ok('verified resident reads office bearers, events, reports and files',
-  (select count(*) from office_bearers) = 2 and (select count(*) from events) = 2 and (select count(*) from audit_reports) = 3
+  (select count(*) from office_bearers) = 2 and (select count(*) from events) = 3 and (select count(*) from audit_reports) = 3
   and (select count(*) from storage.objects where bucket_id = 'audit-reports') = 2
   and (select count(*) from storage.objects where bucket_id = 'rwa-images') = 1);
 select t.denied($$insert into storage.objects (bucket_id, name) values ('rwa-images', 'evil.jpg')$$, '42501', 'resident cannot upload a picture');

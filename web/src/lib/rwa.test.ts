@@ -1,10 +1,43 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { upcomingEvents, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
+import { isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
 
-test('upcomingEvents keeps today, drops yesterday, sorts ascending', () => {
-  const rows = [{ starts_on: '2026-12-20' }, { starts_on: '2026-12-16' }, { starts_on: '2026-12-17' }]
-  assert.deepEqual(upcomingEvents(rows, '2026-12-17').map((r) => r.starts_on), ['2026-12-17', '2026-12-20'])
+test('an event is live through its end date, or through its start day when it has no end date', () => {
+  assert.equal(eventEndsOn({ starts_on: '2026-12-20', ends_on: null }), '2026-12-20')
+  assert.equal(eventEndsOn({ starts_on: '2026-12-20', ends_on: '2026-12-22' }), '2026-12-22')
+  assert.equal(isEventLive({ starts_on: '2026-12-20', ends_on: null }, '2026-12-20'), true)
+  assert.equal(isEventLive({ starts_on: '2026-12-20', ends_on: null }, '2026-12-21'), false)
+  assert.equal(isEventLive({ starts_on: '2026-12-20', ends_on: '2026-12-22' }, '2026-12-22'), true)
+  assert.equal(isEventLive({ starts_on: '2026-12-20', ends_on: '2026-12-22' }, '2026-12-23'), false)
+})
+
+const ev = (id: string, starts_on: string, ends_on: string | null, created_at: string) =>
+  ({ id, title: id, starts_on, starts_at: null, ends_on, place: null, note: null, image_path: null, created_at })
+const nt = (id: string, pinned: boolean, created_at: string) => ({ id, title: id, body: 'b', pinned, created_at, image_path: null })
+
+test('buildFeed drops ended events, puts pinned notices first, then newest posted first', () => {
+  const feed = buildFeed(
+    [ev('gone', '2026-12-10', null, '2026-12-11T00:00:00Z'), ev('ongoing', '2026-12-16', '2026-12-18', '2026-12-12T00:00:00Z'), ev('soon', '2026-12-25', null, '2026-12-17T00:00:00Z')],
+    [nt('pinned-old', true, '2026-01-01T00:00:00Z'), nt('recent', false, '2026-12-16T00:00:00Z')],
+    '2026-12-18',
+  )
+  assert.deepEqual(feed.map((p) => p.key), ['notice-pinned-old', 'event-soon', 'notice-recent', 'event-ongoing'])
+  assert.deepEqual(feed.map((p) => p.kind), ['notice', 'event', 'notice', 'event'])
+})
+
+test('eventWhen shows the date, the time when there is one, and the end date when it differs', () => {
+  assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: '18:30:00', ends_on: null }), '20 Dec 2026, 6:30 pm')
+  assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: null, ends_on: null }), '20 Dec 2026')
+  assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: '09:05', ends_on: '2026-12-20' }), '20 Dec 2026, 9:05 am')
+  assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: '12:00', ends_on: '2026-12-22' }), '20 Dec 2026, 12:00 pm to 22 Dec 2026')
+  assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: '00:15', ends_on: '2026-12-22' }), '20 Dec 2026, 12:15 am to 22 Dec 2026')
+})
+
+test('isNewPost is true for a post up to 7 days old', () => {
+  const now = new Date('2026-12-18T12:00:00Z')
+  assert.equal(isNewPost('2026-12-11T12:00:00Z', now), true)
+  assert.equal(isNewPost('2026-12-11T11:59:00Z', now), false)
+  assert.equal(isNewPost('2026-12-18T11:00:00Z', now), true)
 })
 
 test('sortNotices puts pinned first, then newest first', () => {
@@ -24,11 +57,15 @@ test('validateBearer: phone optional, name and designation required, bad phone r
   assert.equal(validateBearer({ name: 'A', designation: 'P', phone: '12345' }), 'Enter a 10-digit mobile number.')
 })
 
-test('validateEvent needs a title and a YYYY-MM-DD date', () => {
-  const ok = { title: 'AGM', startsOn: '2026-12-20', place: '', note: '' }
+test('validateEvent: title and date needed; time and end date optional but checked', () => {
+  const ok = { title: 'AGM', startsOn: '2026-12-20', startsAt: '', endsOn: '', place: '', note: '' }
   assert.equal(validateEvent(ok), null)
+  assert.equal(validateEvent({ ...ok, startsAt: '18:30', endsOn: '2026-12-20' }), null)
   assert.equal(validateEvent({ ...ok, title: ' ' }), 'Enter a title.')
   assert.equal(validateEvent({ ...ok, startsOn: '' }), 'Choose the date.')
+  assert.equal(validateEvent({ ...ok, startsAt: '6pm' }), 'Enter the time as hours and minutes.')
+  assert.equal(validateEvent({ ...ok, endsOn: '2026-12-19' }), 'The end date cannot be before the start date.')
+  assert.equal(validateEvent({ ...ok, endsOn: 'soon' }), 'Choose the end date.')
 })
 
 test('validateReportFile accepts PDF, Word and Excel files up to 5 MB, judged by extension', () => {
