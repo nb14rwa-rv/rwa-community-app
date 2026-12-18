@@ -151,3 +151,10 @@ export function initials(name: string): string {
   const letters = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
   return letters || '?'
 }
+
+export type RwaSection = 'updates' | 'committee' | 'documents'
+
+/** Which part of the RWA tab to show, from ?tab=; the feed is the default. */
+export function rwaSection(value: string | null): RwaSection {
+  return value === 'committee' || value === 'documents' ? value : 'updates'
+}

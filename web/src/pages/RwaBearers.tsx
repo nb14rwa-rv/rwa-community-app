@@ -55,9 +55,9 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <section className="card surface">
-      <h2>Office bearers</h2>
+      <h2>Committee</h2>
       {error && <StateMessage kind="error" message={error} onRetry={reload} />}
-      {rows && rows.length === 0 && !error && <StateMessage kind="empty" message="No office bearers listed yet." />}
+      {rows && rows.length === 0 && !error && <StateMessage kind="empty" message="No committee members listed yet." />}
       <ul className="bearer-row">
         {(rows ?? []).map((r) => (
           <li key={r.id} className="bearer-card">
@@ -77,11 +77,11 @@ export default function RwaBearers({ isAdmin }: { isAdmin: boolean }) {
           </li>
         ))}
       </ul>
-      {isAdmin && editing === null && <button className="btn-icon press rwa-add" onClick={() => open('new')}>Add an office bearer</button>}
+      {isAdmin && editing === null && <button className="btn-icon press rwa-add" onClick={() => open('new')}>Add a committee member</button>}
       {isAdmin && editing === null && formError && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{formError}</span></p>}
       {isAdmin && editing !== null && (
         <form className="record-form add-family-form surface" onSubmit={save}>
-          <h3>{current ? 'Edit office bearer' : 'Add an office bearer'}</h3>
+          <h3>{current ? 'Edit committee member' : 'Add a committee member'}</h3>
           <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" required /></label>
           <label>Designation<input value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} autoComplete="off" required /></label>
           <label>Mobile (optional)<input inputMode="tel" maxLength={16} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="10-digit mobile number" /></label>

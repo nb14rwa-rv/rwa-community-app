@@ -59,3 +59,7 @@
 .doc-year > summary .icon { color: var(--accent); }
 .doc-count { margin-left: auto; font-weight: 400; }
 .doc-label { padding: 4px 0 0; border-bottom: 0; }
+
+/* Three-segment switch for the RWA tab (the base .seg is two columns). */
+.seg-3 { grid-template-columns: repeat(3, 1fr); }
+.seg-3 .seg-indicator { width: calc((100% - 8px) / 3); }

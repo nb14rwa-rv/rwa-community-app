@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupDocsByYear, initials, localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
+import { rwaSection, groupDocsByYear, initials, localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
 
 test('an event is live through its end date, or through its start day when it has no end date', () => {
   assert.equal(eventEndsOn({ starts_on: '2026-12-20', ends_on: null }), '2026-12-20')
@@ -128,4 +128,11 @@ test('initials: first letters of the first two words, upper case', () => {
   assert.equal(initials('Ramachandra V N'), 'RV')
   assert.equal(initials('vinay'), 'V')
   assert.equal(initials('  '), '?')
+})
+
+test('rwaSection reads the ?tab= value and falls back to updates', () => {
+  assert.equal(rwaSection(null), 'updates')
+  assert.equal(rwaSection('committee'), 'committee')
+  assert.equal(rwaSection('documents'), 'documents')
+  assert.equal(rwaSection('anything-else'), 'updates')
 })
