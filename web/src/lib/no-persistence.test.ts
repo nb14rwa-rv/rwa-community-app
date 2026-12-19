@@ -25,6 +25,7 @@ const files = [
   'src/lib/memberPhone.ts',
   'src/lib/useMemberPhone.ts',
   'src/components/MobileField.tsx',
+  'src/pages/PhonePrompt.tsx',
   'src/lib/useRwaRows.ts',
   'src/pages/RwaDocuments.tsx',
   'src/pages/RwaFeed.tsx',
