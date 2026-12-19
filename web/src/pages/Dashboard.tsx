@@ -9,6 +9,7 @@ import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
 import DonationsCard from './DonationsCard'
+import DemographicsCard from './DemographicsCard'
 import './subscription.css'
 import './dashboard.css'
 
@@ -91,6 +92,7 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
         </div>
       )}
       <DonationsCard />
+      <DemographicsCard />
       <DonutChart
         title="Membership"
         slices={[
