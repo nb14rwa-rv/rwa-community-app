@@ -13,6 +13,8 @@ export type DirPerson = {
   blood_group: string | null
   age?: number | null
   gender?: string | null
+  /** Admin list only: whether any mobile number is on file. Undefined (residents) never matches the No mobile filter. */
+  hasMobile?: boolean
 }
 
 export type DoorInfo = { house_no: string; main_road: string | null; cross_road: string | null; sub_status: PayStatus }
@@ -26,15 +28,17 @@ export type Filters = {
   ageBands: AgeBand[]
   /** Inclusive; a blank (null) bound is open. */
   ageRange: { min: number | null; max: number | null }
+  /** Admins: only people with no mobile number on file. */
+  noMobile: boolean
 }
 
-export const EMPTY_FILTERS: Filters = { roads: [], blood: [], professions: [], status: [], gender: [], ageBands: [], ageRange: { min: null, max: null } }
+export const EMPTY_FILTERS: Filters = { roads: [], blood: [], professions: [], status: [], gender: [], ageBands: [], ageRange: { min: null, max: null }, noMobile: false }
 
 export const doorKey = (houseNo: string) => houseNo.trim().toLowerCase()
 
 export function activeGroups(f: Filters): number {
   const lists = [f.roads, f.blood, f.professions, f.status, f.gender, f.ageBands]
-  return lists.filter((g) => g.length > 0).length + (f.ageRange.min !== null || f.ageRange.max !== null ? 1 : 0)
+  return lists.filter((g) => g.length > 0).length + (f.ageRange.min !== null || f.ageRange.max !== null ? 1 : 0) + (f.noMobile ? 1 : 0)
 }
 
 export function ageRangeError(r: Filters['ageRange']): string | null {
@@ -57,6 +61,7 @@ export function applyFilters(people: DirPerson[], doors: Map<string, DoorInfo>, 
     const d = doors.get(doorKey(p.house_no))
     if (f.roads.length > 0 && !(d && ((d.main_road && f.roads.includes(d.main_road)) || (d.cross_road && f.roads.includes(d.cross_road))))) return false
     if (f.status.length > 0 && !(d && f.status.includes(d.sub_status))) return false
+    if (f.noMobile && p.hasMobile !== false) return false
     if (f.blood.length > 0 && !(p.blood_group && f.blood.includes(p.blood_group))) return false
     if (profs.size > 0 && !(p.occupation && profs.has(p.occupation.trim().toLowerCase()))) return false
     if (f.gender.length > 0 && !(p.gender && f.gender.includes(p.gender))) return false

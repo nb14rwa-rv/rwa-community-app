@@ -105,3 +105,24 @@ test('ageRangeError only fires when both bounds are set and reversed', () => {
   assert.equal(ageRangeError({ min: null, max: 20 }), null)
   assert.equal(ageRangeError({ min: null, max: null }), null)
 })
+
+// ---- no mobile on file (admin only: the list only carries hasMobile for admins)
+const withMobile = [
+  person({ house_no: '1', full_name: 'Asha', hasMobile: true, age: 45 }),
+  person({ house_no: '2', full_name: 'Bala', hasMobile: false, age: 17 }),
+  person({ house_no: '3', full_name: 'Chitra' }),
+]
+test('noMobile keeps only people known to have no number', () => {
+  assert.deepEqual(names(applyFilters(withMobile, doors, f({ noMobile: true }), '')), ['Bala'])
+})
+test('noMobile off imposes nothing', () => {
+  assert.deepEqual(names(applyFilters(withMobile, doors, EMPTY_FILTERS, '')), ['Asha', 'Bala', 'Chitra'])
+})
+test('noMobile combines with another filter (and)', () => {
+  assert.deepEqual(names(applyFilters(withMobile, doors, f({ noMobile: true, roads: ['Main A'] }), '')), [])
+  assert.deepEqual(names(applyFilters(withMobile, doors, f({ noMobile: true, roads: ['1st Cross'] }), '')), ['Bala'])
+})
+test('activeGroups counts noMobile once', () => {
+  assert.equal(activeGroups(f({ noMobile: true })), 1)
+  assert.equal(activeGroups(f({ noMobile: true, gender: ['F'] })), 2)
+})

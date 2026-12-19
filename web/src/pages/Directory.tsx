@@ -19,16 +19,29 @@ type Row = DirPerson
 const byHouse = (a: Row, b: Row) =>
   a.house_no.localeCompare(b.house_no, undefined, { numeric: true }) || a.full_name.localeCompare(b.full_name)
 
+/** Every person_id with at least one phone row, read in pages so a server row cap can never make people look number-less. */
+async function phoneOwners(): Promise<{ data: { person_id: string }[] | null; error: { message: string } | null }> {
+  const all: { person_id: string }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('person_phones').select('person_id').order('id').range(from, from + 999)
+    if (error) return { data: null, error }
+    all.push(...((data as { person_id: string }[] | null) ?? []))
+    if (!data || data.length < 1000) return { data: all, error: null }
+  }
+}
+
 // Admins see everyone on the imported roll and which people have not been claimed yet.
 // Residents only see each door's head of family and opted-in people, through directory(): name, house and opted-in phone.
 async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | null }> {
   if (isAdmin) {
-    const { data, error } = await supabase
+    const [{ data, error }, phones] = await Promise.all([supabase
       .from('people')
-      .select('house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,dob,gender')
+      .select('id,house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,dob,gender')
       .not('house_no', 'is', null)
-      .limit(5000)
+      .limit(5000), phoneOwners()])
     if (error) return { rows: [], error: error.message }
+    if (phones.error) return { rows: [], error: phones.error.message }
+    const withNumber = new Set((phones.data ?? []).map((r) => r.person_id as string))
     const rows = (data ?? []).map((p) => {
       const age = ageFromDob(p.dob as string | null)
       return {
@@ -41,6 +54,8 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
       blood_group: p.share_blood_donor && age !== null && age >= 18 ? (p.blood_group as string | null) : null,
       age,
       gender: p.gender as string | null,
+      // Any number counts, imported ones too, and the old single phone column.
+      hasMobile: Boolean(p.phone) || withNumber.has(p.id as string),
       }
     })
     return { rows: rows.sort(byHouse), error: null }
