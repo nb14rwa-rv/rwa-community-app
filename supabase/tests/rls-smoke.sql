@@ -5,7 +5,7 @@ insert into auth.users values ('00000000-0000-0000-0000-00000000000a'),('0000000
  ('00000000-0000-0000-0000-0000000000c1'),('00000000-0000-0000-0000-0000000000c2'),('00000000-0000-0000-0000-0000000000e1');
 insert into houses (house_no, plot_no) values ('91A', 91), ('92', 92), ('13-5C', 13);
 insert into house_invites values ('91A', encode(digest('ABCD1234','sha256'),'hex')), ('92', encode(digest('ZZZZ9999','sha256'),'hex'));
-insert into people (house_no, full_name, age, gender, source, seed_id) values ('91A','Seed Owner',60,'M','voter_roll_342','S0001'),('92','Neighbour',40,'F','voter_roll_342','S0002');
+insert into people (house_no, full_name, dob, gender, source, seed_id) values ('91A','Seed Owner',date '1966-01-01','M','voter_roll_342','S0001'),('92','Neighbour',date '1986-01-01','F','voter_roll_342','S0002');
 -- bootstrap: two admins (A proposes B, B approves... bootstrap inserted directly)
 insert into committee_roles (user_id, role, term_start, term_end, proposed_by, approved_by, approved_at)
 values ('00000000-0000-0000-0000-00000000000a','secretary','2026-01-01','2027-12-31',null,'00000000-0000-0000-0000-00000000000b',now());

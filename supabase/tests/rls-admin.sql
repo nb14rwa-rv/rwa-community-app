@@ -42,6 +42,11 @@ begin
   raise notice 'ok   %', label;
 end $$;
 
+-- A date of birth that makes someone exactly n years old today (a day of margin for the UTC/IST date difference).
+create function t.dob(n int) returns date language sql immutable as $$
+  select case when n is null then null else ((current_date - make_interval(years => n))::date - 1) end
+$$;
+
 create function t.rows_affected(q text) returns int language plpgsql as $$
 declare n int;
 begin execute q; get diagnostics n = row_count; return n; end $$;
@@ -71,10 +76,10 @@ insert into house_invites values
   ('T1', encode(digest('AAAA1111', 'sha256'), 'hex')),
   ('T2', encode(digest('BBBB2222', 'sha256'), 'hex')),
   ('T3', encode(digest('CCCC3333', 'sha256'), 'hex'));
-insert into people (house_no, full_name, age, gender, source, seed_id) values
-  ('T1', 'Seed One',   61, 'M', 'voter_roll_342', 'T-S1'),
-  ('T2', 'Seed Two',   45, 'F', 'voter_roll_342', 'T-S2'),
-  ('T3', 'Seed Three', 50, 'M', 'voter_roll_342', 'T-S3');
+insert into people (house_no, full_name, dob, gender, source, seed_id) values
+  ('T1', 'Seed One', t.dob(61), 'M', 'voter_roll_342', 'T-S1'),
+  ('T2', 'Seed Two', t.dob(45), 'F', 'voter_roll_342', 'T-S2'),
+  ('T3', 'Seed Three', t.dob(50), 'M', 'voter_roll_342', 'T-S3');
 
 -- ------------------------------------------------------------------ 0. table grants
 -- Catches a table added without a grant (the app would get "permission denied" however good the RLS is).
@@ -268,7 +273,7 @@ select t.denied($$insert into house_claims (user_id, house_no, claimed_role, ful
 \echo == 4. admin tables, fees and payments
 set request.jwt.claim.sub = :A1;
 select t.ok('admin reads invite hashes', (select count(*) from house_invites) = 3);
-select t.ok('admin reads age and gender', (select count(*) from people where age is not null) = 3);
+select t.ok('admin reads age and gender', (select count(*) from people where dob is not null) = 3);
 select t.ok('admin can edit houses', t.rows_affected($$update houses set needs_review = true where house_no = 'T3'$$) = 1);
 select t.ok('the directory lists nobody before any head of family or opt-in exists', (select count(*) from directory()) = 0);
 
@@ -882,14 +887,14 @@ insert into auth.users values (:V1), (:V2), (:V3);
 insert into houses (house_no, plot_no, main_road, cross_road) values
   ('HP1', 9101, 'Main A', '1st Cross'), ('HP2', 9102, null, null), ('HP3', 9103, 'Main B', null),
   ('HP4', 9104, null, null), ('HP5', 9105, null, null);
-insert into people (house_no, user_id, full_name, age, gender, relative_type, relative_name, phone, show_phone, hidden_from_directory, confirmed, seed_id) values
-  ('HP1', :V1, 'Head Hana',   50, 'F', 'Husband', 'Rel Hari', '9111111111', true,  false, true,  'HP-1'),
-  ('HP1', null, 'Hidden Hari', 70, 'M', 'Father',  'Rel One',  '9666666666', true,  true,  true,  'HP-2'),
-  ('HP1', null, 'Unconf Uma',  20, 'F', 'Father',  'Rel Two',  '9222222222', true,  false, false, 'HP-3'),
-  ('HP1', null, 'Conf Cora',   30, 'F', 'Father',  'Rel Three','9333333333', false, false, true,  'HP-4'),
-  ('HP2', :V2, 'Vee Two',      40, 'F', 'Father',  'Rel Four', null,         false, false, true,  'HP-5'),
-  ('HP3', null, 'Hidden Hugo', 55, 'M', 'Father',  'Rel Five', null,         false, true,  true,  'HP-6'),
-  ('HP4', null, 'Ghost Gita',  33, 'F', 'Father',  'Rel Six',  null,         false, false, false, 'HP-7');
+insert into people (house_no, user_id, full_name, dob, gender, relative_type, relative_name, phone, show_phone, hidden_from_directory, confirmed, seed_id) values
+  ('HP1', :V1, 'Head Hana', t.dob(50), 'F', 'Husband', 'Rel Hari', '9111111111', true,  false, true,  'HP-1'),
+  ('HP1', null, 'Hidden Hari', t.dob(70), 'M', 'Father',  'Rel One',  '9666666666', true,  true,  true,  'HP-2'),
+  ('HP1', null, 'Unconf Uma', t.dob(20), 'F', 'Father',  'Rel Two',  '9222222222', true,  false, false, 'HP-3'),
+  ('HP1', null, 'Conf Cora', t.dob(30), 'F', 'Father',  'Rel Three','9333333333', false, false, true,  'HP-4'),
+  ('HP2', :V2, 'Vee Two', t.dob(40), 'F', 'Father',  'Rel Four', null,         false, false, true,  'HP-5'),
+  ('HP3', null, 'Hidden Hugo', t.dob(55), 'M', 'Father',  'Rel Five', null,         false, true,  true,  'HP-6'),
+  ('HP4', null, 'Ghost Gita', t.dob(33), 'F', 'Father',  'Rel Six',  null,         false, false, false, 'HP-7');
 select id as hp1 from people where seed_id = 'HP-1' \gset
 select id as hp3 from people where seed_id = 'HP-3' \gset
 select id as hp4 from people where seed_id = 'HP-4' \gset
@@ -1035,12 +1040,12 @@ reset role;
 \set W9 '''00000000-0000-0000-0000-000000000109'''
 insert into auth.users values (:W1), (:W2), (:W3), (:W4), (:W9);
 insert into houses (house_no, plot_no) values ('IV1', 301), ('IV2', 302);
-insert into people (house_no, user_id, full_name, age, gender, source, confirmed, seed_id) values
-  ('IV1', null, 'Anil  Kumar', 41, 'M', 'voter_roll_342', false, 'IV-A'),
-  ('IV1', null, 'Bina M Rao',  39, 'F', 'voter_roll_342', false, 'IV-B'),
-  ('IV2', null, 'Chandra',     70, 'M', 'voter_roll_342', false, 'IV-C'),
-  ('IV2', null, 'Dev Shetty',  30, 'M', 'voter_roll_342', false, 'IV-D'),
-  ('IV2', :W9,  'Linked Lata', 55, 'F', 'self',           true,  'IV-L');
+insert into people (house_no, user_id, full_name, dob, gender, source, confirmed, seed_id) values
+  ('IV1', null, 'Anil  Kumar', t.dob(41), 'M', 'voter_roll_342', false, 'IV-A'),
+  ('IV1', null, 'Bina M Rao', t.dob(39), 'F', 'voter_roll_342', false, 'IV-B'),
+  ('IV2', null, 'Chandra', t.dob(70), 'M', 'voter_roll_342', false, 'IV-C'),
+  ('IV2', null, 'Dev Shetty', t.dob(30), 'M', 'voter_roll_342', false, 'IV-D'),
+  ('IV2', :W9,  'Linked Lata', t.dob(55), 'F', 'self',           true,  'IV-L');
 select id as iv_a from people where seed_id = 'IV-A' \gset
 select id as iv_b from people where seed_id = 'IV-B' \gset
 select id as iv_c from people where seed_id = 'IV-C' \gset
@@ -1747,17 +1752,17 @@ reset role;
 set role authenticated;
 set request.jwt.claim.sub = :C1;
 select t.denied($$select add_household_member('T2', 'Direct Add')$$, 'P0001', 'a resident can no longer add a person directly', 'ask the committee');
-select request_household_change('T2', 'add', null, '  Asha   Rao ', 12, 'F', 'Daughter', 'Seed Two', '+91 90000-00077') as rq1 \gset
+select request_household_change('T2', 'add', null, '  Asha   Rao ', t.dob(12), false, 'F', 'Daughter', 'Seed Two', '+91 90000-00077') as rq1 \gset
 select t.ok('a resident request to add a person waits for the committee: nobody is created yet',
   (select count(*) from household_change_requests where id = :'rq1' and status = 'pending' and full_name = 'Asha Rao' and kind = 'add') = 1
   and (select count(*) from people where house_no = 'T2' and full_name = 'Asha Rao') = 0);
 select t.denied($$select request_household_change('T2', 'add', null, 'asha rao')$$, 'P0001', 'the same pending add twice is refused', 'already waiting');
 select t.denied($$select request_household_change('T3', 'add', null, 'Not My Door')$$, 'P0001', 'a resident cannot send a request for another door', 'own door');
 select t.denied($$select request_household_change('T2', 'add', null, '   ')$$, 'P0001', 'a blank name is refused', 'name is required');
-select t.denied($$select request_household_change('T2', 'add', null, 'Old Person', 200)$$, 'P0001', 'an impossible age is refused', 'age');
-select t.denied($$select request_household_change('T2', 'add', null, 'Odd Gender', 30, 'X')$$, 'P0001', 'a bad gender is refused', 'gender');
-select t.denied($$select request_household_change('T2', 'add', null, 'Bad Phone', 30, 'M', null, null, '123')$$, 'P0001', 'a short phone is refused', 'phone');
-select t.denied($$select add_household_member('T2', 'Sneaky Member', 30, 'M', null, null, null, 'owner')$$, 'P0001', 'a resident cannot register an RWA member', 'ask the committee');
+select t.denied($$select request_household_change('T2', 'add', null, 'Old Person', current_date + 1)$$, 'P0001', 'a future date of birth is refused', 'date of birth');
+select t.denied($$select request_household_change('T2', 'add', null, 'Odd Gender', t.dob(30), false, 'X')$$, 'P0001', 'a bad gender is refused', 'gender');
+select t.denied($$select request_household_change('T2', 'add', null, 'Bad Phone', t.dob(30), false, 'M', null, null, '123')$$, 'P0001', 'a short phone is refused', 'phone');
+select t.denied($$select add_household_member('T2', 'Sneaky Member', t.dob(30), false, 'M', null, null, null, 'owner')$$, 'P0001', 'a resident cannot register an RWA member', 'ask the committee');
 select t.ok('nothing was created by the refused calls',
   (select count(*) from people where house_no = 'T2' and full_name in ('Old Person', 'Odd Gender', 'Bad Phone', 'Sneaky Member', 'Direct Add')) = 0
   and (select count(*) from household_change_requests where house_no = 'T2' and status = 'pending') = 1);
@@ -1796,14 +1801,14 @@ select t.ok('a door sees only its own requests',
 set request.jwt.claim.sub = :E0;
 select t.denied($$select request_household_change('T2', 'add', null, 'Stranger')$$, 'P0001', 'a user with no door cannot send a request', 'own door');
 set request.jwt.claim.sub = :A1;
-select add_household_member('T3', 'Tenant Kumar', 40, 'M', null, null, null, 'tenant') as hm2 \gset
+select add_household_member('T3', 'Tenant Kumar', t.dob(40), false, 'M', null, null, null, 'tenant') as hm2 \gset
 select t.ok('an admin adds to any door and registers the person as a tenant in one step',
   (select count(*) from people where id = :'hm2' and house_no = 'T3') = 1
   and (select count(*) from fee_charges where person_id = :'hm2' and fee_type = 'subscription' and payer_kind = 'T') = 1
   and (select count(*) from fee_charges where person_id = :'hm2' and fee_type = 'membership') = 0);
-select t.denied($$select add_household_member('T3', 'Bad Role', 30, 'M', null, null, null, 'visitor')$$, 'P0001', 'an unknown RWA role is refused', 'owner or tenant');
+select t.denied($$select add_household_member('T3', 'Bad Role', t.dob(30), false, 'M', null, null, null, 'visitor')$$, 'P0001', 'an unknown RWA role is refused', 'owner or tenant');
 select t.ok('add_household_member is not executable by anon',
-  not has_function_privilege('anon', 'add_household_member(text,text,int,text,text,text,text,text)', 'execute'));
+  not has_function_privilege('anon', 'add_household_member(text,text,date,boolean,text,text,text,text,text)', 'execute'));
 
 -- ------------------------------------------------------------------ add_door
 \echo == add_door
@@ -1832,18 +1837,18 @@ select t.denied($$select add_door('')$$, 'P0001', 'a blank door number is refuse
 select t.denied($$select add_door('T2/2', 'NOPE')$$, 'P0001', 'copying from an unknown door is refused', 'unknown door');
 select t.ok('the door creation is audited with the admin who did it',
   (select count(*) from audit_log where action = 'door_added' and target_id = 'T2/1' and actor = :A1) = 1);
-select add_household_member('T2/1', 'Flat Tenant', 33, 'M', null, null, null, 'tenant') as ft \gset
+select add_household_member('T2/1', 'Flat Tenant', t.dob(33), false, 'M', null, null, null, 'tenant') as ft \gset
 select t.ok('a tenant added to the sub-door is charged there as a tenant, and the owner door is untouched',
   (select count(*) from fee_charges where person_id = :'ft' and house_no = 'T2/1' and fee_type = 'subscription' and payer_kind = 'T') = 1
   and (select count(*) from fee_charges where person_id = :'ft' and house_no = 'T2') = 0);
 select t.ok('the first person an admin adds to an empty door becomes its confirmed head, source committee',
   (select count(*) from house_heads where house_no = 'T2/1' and person_id = :'ft' and confirmed and source = 'committee') = 1
   and (select head_name from household_cards() where house_no = 'T2/1') = 'Flat Tenant');
-select add_household_member('T2/1', 'Second Person', 20, 'F') as sp \gset
+select add_household_member('T2/1', 'Second Person', t.dob(20), false, 'F') as sp \gset
 select t.ok('a second person on that door does not change the head',
   (select person_id from house_heads where house_no = 'T2/1') = :'ft');
 select add_door('T2/3', 'T2') as nd3 \gset
-select add_household_member('T2/3', 'Owner Built Here', 50, 'M', null, null, null, 'owner') as obh \gset
+select add_household_member('T2/3', 'Owner Built Here', t.dob(50), false, 'M', null, null, null, 'owner') as obh \gset
 select t.ok('a new owner added to a new door is its head and is registered as an owner',
   (select person_id from house_heads where house_no = 'T2/3' and confirmed) = :'obh'
   and (select count(*) from fee_charges where person_id = :'obh' and fee_type = 'membership') = 1);
@@ -1852,7 +1857,7 @@ insert into houses (house_no) values ('T9');
 insert into people (house_no, full_name, source) values ('T9', 'Roll Person', 'voter_roll_342');
 set role authenticated;
 set request.jwt.claim.sub = :A1;
-select add_household_member('T9', 'Added Later', 30, 'M') as al \gset
+select add_household_member('T9', 'Added Later', t.dob(30), false, 'M') as al \gset
 select t.ok('an admin adding to a door that already has people does not set a head',
   (select count(*) from house_heads where house_no = 'T9') = 0);
 -- audit_log is admin-readable only: check it as an admin, and that the resident really did add people
@@ -1873,12 +1878,12 @@ select t.denied($$select remove_household_member(gen_random_uuid())$$, '42501', 
 reset role;
 set role authenticated;
 set request.jwt.claim.sub = :A1;
-select add_household_member('T2', 'Editable Person', 20, 'M') as ep \gset
-select add_household_member('T2', 'Other Editable', 21, 'F') as ep2 \gset
+select add_household_member('T2', 'Editable Person', t.dob(20), false, 'M') as ep \gset
+select add_household_member('T2', 'Other Editable', t.dob(21), false, 'F') as ep2 \gset
 set request.jwt.claim.sub = :C1;
-select edit_household_member(:'ep', '  Edited   Person ', 22, 'F', 'Mother', 'Seed Two');
+select edit_household_member(:'ep', '  Edited   Person ', t.dob(22), false, 'F', 'Mother', 'Seed Two');
 select t.ok('a resident edits someone on their door: tidied, saved',
-  (select count(*) from people where id = :'ep' and full_name = 'Edited Person' and age = 22 and gender = 'F' and relative_type = 'Mother') = 1);
+  (select count(*) from people where id = :'ep' and full_name = 'Edited Person' and person_age(dob) = 22 and gender = 'F' and relative_type = 'Mother') = 1);
 set request.jwt.claim.sub = :A1;
 select t.ok('the edit is audited with before and after',
   (select count(*) from audit_log where action = 'household_member_edited' and target_id = :'ep' and actor = :C1
@@ -1886,7 +1891,7 @@ select t.ok('the edit is audited with before and after',
 set request.jwt.claim.sub = :C1;
 select t.denied($$select edit_household_member('$$ || :'ep' || $$', 'other editable')$$, 'P0001', 'renaming onto another person on the door is refused', 'already has a person');
 select t.denied($$select edit_household_member('$$ || :'ep' || $$', '  ')$$, 'P0001', 'a blank name is refused on edit', 'name is required');
-select t.denied($$select edit_household_member('$$ || :'ep' || $$', 'Fine Name', 500)$$, 'P0001', 'an impossible age is refused on edit', 'age');
+select t.denied($$select edit_household_member('$$ || :'ep' || $$', 'Fine Name', date '1800-01-01')$$, 'P0001', 'a date of birth over 130 years back is refused on edit', 'too far back');
 select t.denied($$select edit_household_member(gen_random_uuid(), 'Ghost')$$, 'P0001', 'editing an unknown person is refused', 'not found');
 -- a verified resident of a different door cannot touch this door's people
 reset role;
@@ -1902,15 +1907,15 @@ select t.denied($$select request_household_change('T2', 'remove', '$$ || :'ep' |
 set request.jwt.claim.sub = :C1;
 select my_person_id() as c1p \gset
 set request.jwt.claim.sub = :A1;
-select add_household_member('T2', 'Housemate Login', 40, 'M') as hl \gset
+select add_household_member('T2', 'Housemate Login', t.dob(40), false, 'M') as hl \gset
 reset role;
 update people set user_id = '00000000-0000-0000-0000-0000000fb001' where id = :'hl';
 set role authenticated;
 set request.jwt.claim.sub = :C1;
 select t.denied($$select edit_household_member('$$ || :'hl' || $$', 'Renamed By Housemate')$$, 'P0001', 'a housemate cannot edit a person who has signed in', 'signed in');
 select t.denied($$select request_household_change('T2', 'remove', '$$ || :'hl' || $$')$$, 'P0001', 'a person with a login cannot be requested for removal', 'signed in');
-select edit_household_member(:'c1p', (select full_name from people where id = :'c1p'), 50, 'M');
-select t.ok('a signed-in person can edit themselves', (select age from people where id = :'c1p') = 50);
+select edit_household_member(:'c1p', (select full_name from people where id = :'c1p'), t.dob(50), false, 'M');
+select t.ok('a signed-in person can edit themselves', (select person_age(dob) from people where id = :'c1p') = 50);
 -- removal
 select t.denied($$select remove_household_member('$$ || :'ep2' || $$')$$, 'P0001', 'a resident can no longer remove a person directly', 'ask the committee');
 select request_household_change('T2', 'remove', :'ep2') as rq4 \gset
@@ -1926,7 +1931,7 @@ select t.ok('the removal is audited',
 select t.ok('the removed person is gone from the family list',
   (select count(*) from household_detail('T2') where person_id = :'ep2') = 0);
 set request.jwt.claim.sub = :A1;
-select add_household_member('T2', 'Paying Person', 35, 'M', null, null, null, 'owner') as pp \gset
+select add_household_member('T2', 'Paying Person', t.dob(35), false, 'M', null, null, null, 'owner') as pp \gset
 set request.jwt.claim.sub = :C1;
 select t.denied($$select remove_household_member('$$ || :'pp' || $$')$$, 'P0001', 'a resident cannot remove someone who has fee records', 'ask the committee');
 set request.jwt.claim.sub = :A1;
@@ -1940,7 +1945,7 @@ select t.ok('an admin removes a member: detached, membership ended today, fee hi
   and (select count(*) from rwa_memberships where person_id = :'pp' and ended_on = current_date) = 1
   and (select count(*) from fee_charges where person_id = :'pp') >= 1);
 select t.ok('edit and remove are not executable by anon',
-  not has_function_privilege('anon', 'edit_household_member(uuid,text,int,text,text,text)', 'execute')
+  not has_function_privilege('anon', 'edit_household_member(uuid,text,date,boolean,text,text,text)', 'execute')
   and not has_function_privilege('anon', 'remove_household_member(uuid)', 'execute'));
 
 -- ------------------------------------------------------------------ member profile: occupation, blood group, opt-ins
@@ -1952,10 +1957,10 @@ select t.denied($$select member_profiles('T2')$$, '42501', 'anon cannot execute 
 reset role;
 set role authenticated;
 set request.jwt.claim.sub = :A1;
-select add_household_member('T2', 'Donor Dan', 40, 'M', null, null, '9876543210') as dd \gset
-select add_household_member('T2', 'Kid Kiran', 12, 'M', null, null, '9876543211') as kk \gset
-select add_household_member('T2', 'No Phone Nina', 30, 'F') as nn \gset
-select add_household_member('T2', 'No Age Anil', null, 'M', null, null, '9876543212') as na \gset
+select add_household_member('T2', 'Donor Dan', t.dob(40), false, 'M', null, null, '9876543210') as dd \gset
+select add_household_member('T2', 'Kid Kiran', t.dob(12), false, 'M', null, null, '9876543211') as kk \gset
+select add_household_member('T2', 'No Phone Nina', t.dob(30), false, 'F') as nn \gset
+select add_household_member('T2', 'No Age Anil', null, false, 'M', null, null, '9876543212') as na \gset
 set request.jwt.claim.sub = :C1;
 select set_member_profile(:'dd', '  Cardiac   Surgeon ', 'o+', true, true);
 select t.ok('a resident records occupation and blood group for a family member: tidied, upper-cased',
@@ -2002,7 +2007,7 @@ update people set hidden_from_directory = false where id = :'dd';
 set role authenticated;
 -- a removed person leaves the lists
 set request.jwt.claim.sub = :A1;
-select add_household_member('T2', 'Gone Gita', 35, 'F', null, null, '9876543213') as gg \gset
+select add_household_member('T2', 'Gone Gita', t.dob(35), false, 'F', null, null, '9876543213') as gg \gset
 set request.jwt.claim.sub = :C1;
 select set_member_profile(:'gg', 'Lawyer', 'B+', true, true);
 select t.ok('an opted-in person is listed', (select count(*) from directory() where full_name = 'Gone Gita') = 1);
@@ -2068,7 +2073,7 @@ select t.denied($$select set_member_phone(gen_random_uuid(), '9876500000')$$, '4
 reset role;
 set role authenticated;
 set request.jwt.claim.sub = :A1;
-select add_household_member('T2', 'Phone Pia', 33, 'F') as pp1 \gset
+select add_household_member('T2', 'Phone Pia', t.dob(33), false, 'F') as pp1 \gset
 set request.jwt.claim.sub = :C1;
 select set_member_phone(:'pp1', '+91 98765-00001');
 select t.ok('a resident sets a housemate''s mobile: stored as digits, shared with the household',
@@ -2344,5 +2349,79 @@ set request.jwt.claim.sub = :C1;
 select t.ok('the household sees the latest rejected claim with its reason when none is pending',
   (select count(*) from household_payment_claims('T2') where status = 'rejected' and reject_reason = 'already paid directly') = 1
   and (select count(*) from household_payment_claims('T2') where status <> 'rejected') = 0);
+reset role;
+
+-- ------------------------------------------------------------------ date of birth
+\echo == date of birth
+select t.ok('person_age counts completed years',
+  person_age((current_date - interval '30 years' - interval '2 days')::date) = 30
+  and person_age((current_date - interval '30 years' + interval '2 days')::date) = 29
+  and person_age(null) is null);
+select t.ok('a 29 Feb birthday passes on 1 Mar in a non-leap year and on 29 Feb in a leap year',
+  person_age(date '2000-02-29', date '2027-02-28') = 26
+  and person_age(date '2000-02-29', date '2027-03-01') = 27
+  and person_age(date '2000-02-29', date '2028-02-29') = 28);
+select t.ok('roll_age_to_dob puts a roll age on 1 Jan of (year - age)',
+  roll_age_to_dob(40) = date '1986-01-01' and roll_age_to_dob(null) is null and roll_age_to_dob(40, 2027) = date '1987-01-01');
+select t.ok('the date helpers are closed to anon, and roll_age_to_dob to every API role',
+  not has_function_privilege('anon', 'person_age(date,date)', 'execute')
+  and has_function_privilege('authenticated', 'person_age(date,date)', 'execute')
+  and not has_function_privilege('anon', 'roll_age_to_dob(int,int)', 'execute')
+  and not has_function_privilege('authenticated', 'roll_age_to_dob(int,int)', 'execute'));
+select t.ok('the old age columns are gone',
+  not exists (select 1 from information_schema.columns where table_schema = 'public' and column_name = 'age'
+              and table_name in ('people', 'household_change_requests')));
+
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select add_household_member('T9', 'Dob Dina', t.dob(30), true, 'F') as dd2 \gset
+select t.ok('an admin stores an estimated date of birth', (select dob_estimated and person_age(dob) = 30 from people where id = :'dd2'));
+select edit_household_member(:'dd2', 'Dob Dina', null, true, 'F');
+select t.ok('clearing the date of birth clears the estimated flag too',
+  (select dob is null and not dob_estimated from people where id = :'dd2'));
+select edit_household_member(:'dd2', 'Dob Dina', date '1990-03-12', false, 'F');
+select t.ok('an exact date is stored as typed and not estimated',
+  (select dob = date '1990-03-12' and not dob_estimated from people where id = :'dd2'));
+select t.ok('the edit audit records dob and dob_estimated, not age',
+  (select count(*) from audit_log where action = 'household_member_edited' and target_id = :'dd2'
+     and detail->'after' ? 'dob' and detail->'after' ? 'dob_estimated' and not (detail->'after' ? 'age')
+     and detail->'before' ? 'dob') = 2);
+select t.denied($$select add_household_member('T9', 'Future Fred', current_date + 1)$$, 'P0001', 'a future date of birth is refused on add', 'date of birth');
+select t.denied($$select add_household_member('T9', 'Ancient Abe', date '1800-01-01')$$, 'P0001', 'a date of birth over 130 years back is refused on add', 'too far back');
+
+-- a household's date of birth stays inside the household and admins
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.ok('a resident of another door cannot read the date of birth',
+  (select count(*) from people where id = :'dd2') = 0
+  and (select count(*) from household_detail('T9')) = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('an admin reads dob and the computed age from household_detail',
+  (select dob = date '1990-03-12' and not dob_estimated and age = person_age(date '1990-03-12') from household_detail('T9') where person_id = :'dd2'));
+
+-- a request carries the date of birth through approval
+set request.jwt.claim.sub = :C1;
+select request_household_change('T2', 'add', null, 'Req Dob', t.dob(25), true, 'M') as rqd \gset
+set request.jwt.claim.sub = :A1;
+select t.ok('pending_household_changes shows the computed age', (select age from pending_household_changes() where id = :'rqd') = 25);
+select decide_household_change(:'rqd', true);
+select t.ok('approving carries the date of birth and the estimated flag to the new person',
+  (select person_age(dob) = 25 and dob_estimated from people where house_no = 'T2' and full_name = 'Req Dob'));
+
+-- donor listing follows the date of birth
+select add_household_member('T2', 'Donor Dora', t.dob(30), false, 'F', null, null, '9876599999') as dora \gset
+select set_member_profile(:'dora', null, 'O+', false, true);
+set request.jwt.claim.sub = :C1;
+select t.ok('an adult donor is listed with a blood group',
+  (select count(*) from directory() where full_name = 'Donor Dora' and blood_group = 'O+') = 1);
+reset role;
+update people set dob = t.dob(10) where id = :'dora';
+set role authenticated;
+select t.ok('correcting the date of birth to under 18 takes the blood group out of the directory at once',
+  (select count(*) from directory() where full_name = 'Donor Dora' and blood_group is null) = 1);
+reset role;
+update people set dob = null, dob_estimated = false where id = :'dora';
+set role authenticated;
+select t.ok('with no date of birth the donor is listed again (unknown counts as an adult)',
+  (select count(*) from directory() where full_name = 'Donor Dora' and blood_group = 'O+') = 1);
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
