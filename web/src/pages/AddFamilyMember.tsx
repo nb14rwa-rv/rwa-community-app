@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import ProfileFields from './ProfileFields'
-import { cleanAge, normalizeMobile } from '../lib/phone'
+import { normalizeMobile } from '../lib/phone'
+import DobField from '../components/DobField'
+import { EMPTY_DOB, ageFromDob, dobFromInput, type DobInput } from '../lib/dob'
 import { EMPTY_PROFILE, profileTouched, saveProfile, type ProfileForm } from '../lib/memberProfile'
 
-const EMPTY = { name: '', age: '', gender: '', relType: '', relName: '', phone: '', rwa: '' }
+const EMPTY = { name: '', gender: '', relType: '', relName: '', phone: '', rwa: '' }
 
 /**
  * One button under the family list: add a person to this door. A resident of the door or an admin may add.
@@ -14,6 +16,7 @@ const EMPTY = { name: '', age: '', gender: '', relType: '', relName: '', phone: 
 export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo: string; isAdmin: boolean; onAdded: () => void }) {
   const [open, setOpen] = useState(false)
   const [f, setF] = useState(EMPTY)
+  const [dobIn, setDobIn] = useState<DobInput>(EMPTY_DOB)
   const [pf, setPf] = useState<ProfileForm>(EMPTY_PROFILE)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -23,27 +26,29 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (f.name.trim() === '') { setError('Enter a name.'); return }
-    const age = f.age.trim() === '' ? null : Number(f.age)
-    if (age !== null && (!Number.isInteger(age) || age < 0 || age > 130)) { setError('Age must be a whole number from 0 to 130.'); return }
+    const d = dobFromInput(dobIn)
+    if (d.error) { setError(d.error); return }
+    const age = ageFromDob(d.dob)
     const mobile = f.phone.trim() === '' ? null : normalizeMobile(f.phone)
     if (f.phone.trim() !== '' && mobile === null) { setError('Enter a 10-digit mobile number.'); return }
     setBusy(true); setError(null)
     if (!isAdmin) {
       // A resident's add is a request the committee approves; nobody is created until then.
       const { error: rerr } = await supabase.rpc('request_household_change', {
-        p_house_no: houseNo, p_kind: 'add', p_full_name: f.name, p_age: age, p_gender: f.gender || null,
+        p_house_no: houseNo, p_kind: 'add', p_full_name: f.name, p_dob: d.dob, p_dob_estimated: d.estimated, p_gender: f.gender || null,
         p_relative_type: f.relType || null, p_relative_name: f.relName.trim() || null, p_phone: mobile,
       })
       setBusy(false)
       if (rerr) { setError(rerr.message); return }
-      setF(EMPTY); setOpen(false); onAdded()
+      setF(EMPTY); setDobIn(EMPTY_DOB); setOpen(false); onAdded()
       setNote('Request sent. The committee will review it and the person appears here once approved.')
       return
     }
     const { data: newId, error: err } = await supabase.rpc('add_household_member', {
       p_house_no: houseNo,
       p_full_name: f.name,
-      p_age: age,
+      p_dob: d.dob,
+      p_dob_estimated: d.estimated,
       p_gender: f.gender || null,
       p_relative_type: f.relType || null,
       p_relative_name: f.relName.trim() || null,
@@ -53,7 +58,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
     if (err) { setBusy(false); setError(err.message); return }
     const perr = profileTouched(pf) ? await saveProfile(newId as string, pf, age) : null
     setBusy(false)
-    setF(EMPTY); setPf(EMPTY_PROFILE); setOpen(false); onAdded()
+    setF(EMPTY); setDobIn(EMPTY_DOB); setPf(EMPTY_PROFILE); setOpen(false); onAdded()
     setNote(perr ? `The person was added, but the work and blood group details were not saved: ${perr}. Open Edit on their card to try again.` : null)
   }
 
@@ -73,7 +78,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       {!isAdmin && <p className="muted">The committee approves new family members. Work and blood group can be added with Edit once they appear.</p>}
       <label>Name<input value={f.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" required /></label>
       <div className="form-pair">
-        <label>Age<input inputMode="numeric" pattern="[0-9]*" maxLength={3} value={f.age} onChange={(e) => set('age', cleanAge(e.target.value))} /></label>
+        <DobField value={dobIn} onChange={setDobIn} />
         <label>Gender
           <select value={f.gender} onChange={(e) => set('gender', e.target.value)}>
             <option value="">Not stated</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
@@ -87,7 +92,7 @@ export default function AddFamilyMember({ houseNo, isAdmin, onAdded }: { houseNo
       </label>
       {f.relType && <label>That relative's name<input value={f.relName} onChange={(e) => set('relName', e.target.value)} autoComplete="off" /></label>}
       <label>Mobile (optional, shared with this household only)<input inputMode="tel" maxLength={16} value={f.phone} onChange={(e) => set('phone', e.target.value)} placeholder="10-digit mobile number" /></label>
-      {isAdmin && <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} />}
+      {isAdmin && <ProfileFields value={pf} onChange={setPf} age={ageFromDob(dobFromInput(dobIn).dob)} />}
       {isAdmin && (
         <label>Pays the RWA fees for this door?
           <select value={f.rwa} onChange={(e) => set('rwa', e.target.value)}>

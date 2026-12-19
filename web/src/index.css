@@ -263,3 +263,10 @@ main.wide { max-width: 1100px; }
 .dir-row .dir-act { position: relative; z-index: 1; }
 .dir-row .door-tile svg { flex: none; }
 .dir-chevron { align-self: center; color: var(--muted); }
+
+/* Dashboard gender and age counts */
+.demo-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.demo-table th, .demo-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.demo-table th:first-child { text-align: left; font-weight: 600; }
+.demo-table thead th { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.dob-field { min-width: 0; }

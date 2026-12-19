@@ -163,13 +163,21 @@ test('other Yes values are reported, whitespace is trimmed', () => {
   assert.equal(count(/^insert into rwa_memberships .* 'LM'/gm), 3);
 });
 
-test('whitespace-only numeric value becomes null, not 0', () => {
+function personInsertFor(ageCell) {
   const dir = mkdtempSync(join(tmpdir(), 'seedws-'));
   const peopleCsv = join(dir, 'people.csv');
-  writeFileSync(peopleCsv, 'House No,Plot No,Name,Age,Gender,Relation,Relative name,Source,Roll Sl,RWA member?,Address as printed,Count? (Y/N),Flags\n10,,Test Person,   ,F,,,Voter roll (Part 342),9001,,,Y,\n');
+  writeFileSync(peopleCsv, `House No,Plot No,Name,Age,Gender,Relation,Relative name,Source,Roll Sl,RWA member?,Address as printed,Count? (Y/N),Flags\n10,,Test Person,${ageCell},F,,,Voter roll (Part 342),9001,,,Y,\n`);
   execFileSync('node', [script, fx('houses.csv'), peopleCsv, fx('sites.csv'), dir], { encoding: 'utf8' });
   const out = readFileSync(join(dir, 'seed.sql'), 'utf8');
-  const m = out.match(/^insert into people \(seed_id, house_no, full_name, age,.*values \('roll-9001', '10', 'Test Person', (\w+),/m);
+  const m = out.match(/^insert into people \(seed_id, house_no, full_name, dob, dob_estimated,.*values \('roll-9001', '10', 'Test Person', roll_age_to_dob\((\w+)\), (\w+),/m);
   assert.ok(m, 'person insert found');
-  assert.equal(m[1], 'null');
+  return { age: m[1], estimated: m[2] };
+}
+
+test('whitespace-only numeric value becomes null, not 0, and is not marked estimated', () => {
+  assert.deepEqual(personInsertFor('   '), { age: 'null', estimated: 'false' });
+});
+
+test('a roll age is seeded as an estimated date of birth through roll_age_to_dob', () => {
+  assert.deepEqual(personInsertFor('40'), { age: '40', estimated: 'true' });
 });

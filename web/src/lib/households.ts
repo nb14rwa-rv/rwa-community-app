@@ -15,6 +15,8 @@ export type Member = {
   is_head: boolean
   confirmed: boolean
   age: number | null
+  dob: string | null
+  dob_estimated: boolean
   gender: string | null
   relative_type: string | null
   relative_name: string | null

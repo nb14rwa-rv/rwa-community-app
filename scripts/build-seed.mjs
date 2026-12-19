@@ -58,7 +58,7 @@ for (const p of people) {
   seen.add(seed);
   const source = serial ? 'voter_roll_342' : 'rwa_register_2022';
   const gender = ['M', 'F', 'O'].includes(p['Gender']) ? p['Gender'] : '';
-  sql.push(`insert into people (seed_id, house_no, full_name, age, gender, relative_type, relative_name, source, voter_roll_serial, confirmed) values (${q(seed)}, ${q(house)}, ${q(p['Name'])}, ${n(p['Age'])}, ${q(gender)}, ${q(p['Relation'])}, ${q(p['Relative name'])}, '${source}', ${n(serial)}, false);`);
+  sql.push(`insert into people (seed_id, house_no, full_name, dob, dob_estimated, gender, relative_type, relative_name, source, voter_roll_serial, confirmed) values (${q(seed)}, ${q(house)}, ${q(p['Name'])}, roll_age_to_dob(${n(p['Age'])}), ${n(p['Age']) !== 'null'}, ${q(gender)}, ${q(p['Relation'])}, ${q(p['Relative name'])}, '${source}', ${n(serial)}, false);`);
   const mem = p['RWA member?'].trim();
   const hint = mem.startsWith('Likely family') ? mem : '';
   sql.push(`insert into person_import_info (person_id, address_as_printed, flags, hint) select id, ${q(p['Address as printed'])}, ${q(p['Flags'])}, ${q(hint)} from people where seed_id = ${q(seed)};`);

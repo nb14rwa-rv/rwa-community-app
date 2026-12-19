@@ -3,7 +3,9 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import type { Member } from '../lib/households'
 import ProfileFields from './ProfileFields'
-import { cleanAge, normalizeMobile } from '../lib/phone'
+import { normalizeMobile } from '../lib/phone'
+import DobField from '../components/DobField'
+import { ageFromDob, dobFromInput, initialDobInput, type DobInput } from '../lib/dob'
 import { saveProfile, toForm, type Profile, type ProfileForm } from '../lib/memberProfile'
 
 const REL = ['Father', 'Husband', 'Mother', 'Other']
@@ -12,9 +14,10 @@ const REL = ['Father', 'Husband', 'Mother', 'Other']
 export default function MemberActions({ member, profile, houseNo, isAdmin = false, onChanged }: { member: Member; profile?: Profile; houseNo: string; isAdmin?: boolean; onChanged: () => void }) {
   const [mode, setMode] = useState<'idle' | 'edit' | 'remove'>('idle')
   const [f, setF] = useState({
-    name: member.full_name, age: member.age == null ? '' : String(member.age), gender: member.gender ?? '',
+    name: member.full_name, gender: member.gender ?? '',
     relType: member.relative_type ?? '', relName: member.relative_name ?? '',
   })
+  const [dobIn, setDobIn] = useState<DobInput>(initialDobInput(member.dob, member.dob_estimated))
   const [pf, setPf] = useState<ProfileForm>(toForm(profile))
   const [phone, setPhone] = useState('')
   const mobile = phone.trim() === '' ? null : normalizeMobile(phone)
@@ -35,12 +38,13 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
   async function save(e: React.FormEvent) {
     e.preventDefault()
     if (f.name.trim() === '') { setError('Enter a name.'); return }
-    const age = f.age.trim() === '' ? null : Number(f.age)
-    if (age !== null && (!Number.isInteger(age) || age < 0 || age > 130)) { setError('Age must be a whole number from 0 to 130.'); return }
+    const d = dobFromInput(dobIn)
+    if (d.error) { setError(d.error); return }
+    const age = ageFromDob(d.dob)
     if (phone.trim() !== '' && mobile === null) { setError('Enter a 10-digit mobile number.'); return }
     setBusy(true); setError(null)
     const { error: err } = await supabase.rpc('edit_household_member', {
-      p_person_id: member.person_id, p_full_name: f.name, p_age: age, p_gender: f.gender || null,
+      p_person_id: member.person_id, p_full_name: f.name, p_dob: d.dob, p_dob_estimated: d.estimated, p_gender: f.gender || null,
       p_relative_type: f.relType || null, p_relative_name: f.relName.trim() || null,
     })
     if (err) { setBusy(false); setError(err.message); return }
@@ -94,7 +98,7 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
     <form className="record-form member-edit" onSubmit={save}>
       <label>Name<input value={f.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" required /></label>
       <div className="form-pair">
-        <label>Age<input inputMode="numeric" pattern="[0-9]*" maxLength={3} value={f.age} onChange={(e) => set('age', cleanAge(e.target.value))} /></label>
+        <DobField value={dobIn} onChange={setDobIn} />
         <label>Gender
           <select value={f.gender} onChange={(e) => set('gender', e.target.value)}>
             <option value="">Not stated</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
@@ -110,7 +114,7 @@ export default function MemberActions({ member, profile, houseNo, isAdmin = fals
       <label>Mobile
         <input inputMode="tel" maxLength={16} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={(member.phones ?? []).find((p) => p.trim() !== '') ?? 'Add a mobile number'} autoComplete="off" />
       </label>
-      <ProfileFields value={pf} onChange={setPf} age={f.age.trim() === '' || Number.isNaN(Number(f.age)) ? null : Number(f.age)} />
+      <ProfileFields value={pf} onChange={setPf} age={ageFromDob(dobFromInput(dobIn).dob)} />
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row form-actions">
         <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save'}</button>
