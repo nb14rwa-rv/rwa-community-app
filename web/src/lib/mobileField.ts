@@ -18,6 +18,8 @@ export const INVALID_MOBILE_NOTE = 'The mobile number was not saved: enter 10 di
 export function resolvePhoneEntry(info: PhoneInfo | null, typed: string): PhoneEntry {
   if (!info || !info.can_edit) return { kind: 'skip' }
   if (typed.trim() === '') return { kind: 'skip' }
+  // Untouched prefill: whatever is on file (even a landline or an odd import) is left alone, not flagged.
+  if (info.number !== null && typed.trim() === info.number.trim()) return { kind: 'skip' }
   const mobile = normalizeMobile(typed)
   if (mobile === null) return { kind: 'invalid' }
   if (info.number !== null && normalizeMobile(info.number) === mobile) return { kind: 'skip' }

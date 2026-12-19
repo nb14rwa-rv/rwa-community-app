@@ -44,3 +44,9 @@ test('a number that is not a mobile number is invalid, not saved', () => {
 test('the invalid-number note says what to fix', () => {
   assert.match(INVALID_MOBILE_NOTE, /10 digits/)
 })
+
+test('an untouched prefilled number that is not a mobile (a landline, a 12-digit import) is skipped, never flagged invalid', () => {
+  assert.deepEqual(resolvePhoneEntry({ ...has, number: '2223456789' }, '2223456789'), { kind: 'skip' })
+  assert.deepEqual(resolvePhoneEntry({ ...has, number: '98765432101' }, '98765432101'), { kind: 'skip' })
+  assert.deepEqual(resolvePhoneEntry({ ...has, number: '2223456789' }, '12345'), { kind: 'invalid' })
+})
