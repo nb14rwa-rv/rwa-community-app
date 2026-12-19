@@ -2581,5 +2581,156 @@ select t.ok('every row uses only the known gender and band labels',
 set request.jwt.claim.sub = :C1;
 select t.ok('a resident gets no rows', (select count(*) from admin_demographics()) = 0);
 reset role;
+
+-- ------------------------------------------------------------------ event funds
+\echo == event funds
+reset role;
+set role anon;
+select t.denied($$select * from event_funds_summary()$$, '42501', 'anon cannot execute event_funds_summary');
+select t.denied($$select record_expense(null, 100, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, '42501', 'anon cannot execute record_expense');
+select t.denied($$select * from expenses$$, '42501', 'anon cannot read expenses');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into events (title, starts_on) values ('Rangachaitanya Test', current_date + 30) returning id as ev1 \gset
+select balance as gb0, cash_in_hand as gc0 from event_fund_totals(null) \gset
+
+select record_donation(null, 'Ev Donor A', 1000, 'upi', current_date, 'EV-D1', null, null, 'Stage', :'ev1') as evda \gset
+select record_donation(null, 'Ev Donor B', 1000, 'cash', current_date, null, 'EV-R1', 'Treasurer', null, :'ev1') as evdb \gset
+select t.ok('a donation can be tagged to an event', (select event_id = :'ev1' from donations where batch_id = :'evda'));
+select record_donation((select id from people where full_name = 'Seed Two'), null, 150, 'upi', current_date, 'EV-HH1', null, null, null, :'ev1') as evdh \gset
+select t.ok('household_donations carries the event title',
+  (select event_title = 'Rangachaitanya Test' from household_donations('T2') where batch_id = :'evdh'));
+select reverse_donation(:'evdh', 'test cleanup');
+select t.denied($$select record_donation(null, 'Ghost', 100, 'upi', current_date, 'EV-G', null, null, null, gen_random_uuid())$$, 'P0001', 'a donation to an unknown event is refused', 'event not found');
+
+select t.denied($$select record_expense(null, 0, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, 'P0001', 'an expense amount must be positive', 'more than zero');
+select t.denied($$select record_expense(null, 100, current_date + 1, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, 'P0001', 'an expense date cannot be in the future', 'future');
+select t.denied($$select record_expense(null, 100, current_date, 'party', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, 'P0001', 'an unknown category is refused', 'category');
+select t.denied($$select record_expense(null, 100, current_date, 'food', 'tea', 'association', 'cash', 'Treasurer')$$, 'P0001', 'a description under 10 characters is refused', 'say what it was for');
+select t.denied($$select record_expense(null, 100, current_date, 'food', 'tea and snacks for volunteers', 'someone', 'cash', 'Treasurer')$$, 'P0001', 'paid-by kind must be association or volunteer', 'who paid');
+select t.denied($$select record_expense(null, 100, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', '  ')$$, 'P0001', 'the name of who paid is required', 'name of the person');
+select t.denied($$select record_expense(null, 100, current_date, 'food', 'tea and snacks for volunteers', 'association', 'upi', 'Treasurer')$$, 'P0001', 'an association UPI expense needs a bank reference', 'bank reference');
+select t.denied($$select record_expense(gen_random_uuid(), 100, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, 'P0001', 'an expense for an unknown event is refused', 'event not found');
+
+select record_expense(:'ev1', 400, current_date, 'stage', 'stage frame hire, no bill', 'association', 'cash', 'Treasurer', 'Local tent house', null, null, true) as exp1 \gset
+select record_expense(:'ev1', 600, current_date, 'sound_light', 'sound system advance', 'volunteer', 'upi', 'Ravi', 'Sound Co', null, 'SC-17') as exp2 \gset
+select record_expense(:'ev1', 200, current_date, 'food', 'lunch packets for artists', 'volunteer', 'cash', 'Meena') as exp3 \gset
+select t.ok('a volunteer expense needs no bank reference and a bill number is optional',
+  (select count(*) from expenses where batch_id in (:'exp2', :'exp3')) = 2);
+select t.ok('recording an expense is audited',
+  (select count(*) from audit_log where action = 'expense_recorded' and target_id = :'exp1' and actor = :A1) = 1);
+select t.ok('totals: collected 2000, spent 1200, balance 800, two volunteer expenses open, cash 600',
+  (select collected = 2000 and spent = 1200 and balance = 800 and open_reimbursements = 2
+          and open_reimbursement_amount = 800 and cash_in_hand = 600 and not closed
+     from event_fund_totals(:'ev1')));
+select t.ok('expense categories add up', (select sum(total) from event_expense_categories(:'ev1')) = 1200);
+select t.ok('the ledger lists 2 donations, 3 expenses and shows the pending reimbursements',
+  (select count(*) filter (where kind = 'donation' and not reversed) = 2 and count(*) filter (where kind = 'expense') = 3
+          and count(*) filter (where reimbursement = 'pending') = 2 from event_ledger(:'ev1')));
+select t.ok('a petty-cash expense is flagged in the ledger',
+  (select petty_cash and bill_no is null from event_ledger(:'ev1') where entry_id = :'exp1'));
+
+-- reimbursements
+select expense_id_for_batch(:'exp2') as e2id \gset
+select expense_id_for_batch(:'exp3') as e3id \gset
+select t.denied($$select record_reimbursement(expense_id_for_batch('$$ || :'exp1' || $$'), current_date, 'cash', 'Treasurer')$$, 'P0001', 'an association-paid expense is not reimbursed', 'paid by a volunteer');
+select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date, 'bank_transfer', 'Treasurer')$$, 'P0001', 'a bank reimbursement needs a reference', 'bank reference');
+select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date, 'cash', '   ')$$, 'P0001', 'a reimbursement needs the payer name', 'name of the person');
+select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date - 5, 'cash', 'Treasurer')$$, 'P0001', 'a reimbursement cannot predate the spend', 'before the spend');
+select record_reimbursement(:'e2id', current_date, 'bank_transfer', 'Treasurer', 'RB-1') as rb2 \gset
+select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date, 'cash', 'Treasurer')$$, 'P0001', 'an expense is reimbursed once', 'already reimbursed');
+select t.ok('after one reimbursement one is still open and cash is unchanged',
+  (select open_reimbursements = 1 and open_reimbursement_amount = 200 and cash_in_hand = 600 from event_fund_totals(:'ev1')));
+select t.denied($$select close_event_funds('$$ || :'ev1' || $$')$$, 'P0001', 'an event cannot close while a volunteer is unpaid', 'still to be reimbursed');
+select record_reimbursement(:'e3id', current_date, 'cash', 'Treasurer') as rb3 \gset
+select t.ok('a cash reimbursement lowers cash in hand', (select cash_in_hand = 400 from event_fund_totals(:'ev1')));
+select record_cash_deposit(:'ev1', 300, current_date, 'SLIP-1') as dep1 \gset
+select t.denied($$select record_cash_deposit(null, 100, current_date, '  ')$$, 'P0001', 'a deposit needs a slip or reference', 'slip number');
+select t.ok('a deposit lowers cash in hand', (select cash_in_hand = 100 from event_fund_totals(:'ev1')));
+
+-- a resident sees totals only
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident sees the event totals',
+  (select collected = 2000 and spent = 1200 and balance = 800 and not closed from event_funds_summary() where event_id = :'ev1'));
+select t.ok('a resident sees a general-funds row with no event id',
+  (select count(*) from event_funds_summary() where event_id is null and title = 'General funds') = 1);
+select t.ok('the summary has no name, door or reference column',
+  pg_get_function_result('event_funds_summary()'::regprocedure) !~* '(name|house|door|reference|donor|person)');
+select t.ok('a resident cannot read expenses, reimbursements, deposits or documents',
+  (select count(*) from expenses) = 0 and (select count(*) from expense_reimbursements) = 0
+  and (select count(*) from cash_deposits) = 0 and (select count(*) from fund_documents) = 0);
+select t.ok('a resident gets no ledger, totals or categories',
+  (select count(*) from event_ledger(:'ev1')) = 0 and (select count(*) from event_fund_totals(:'ev1')) = 0
+  and (select count(*) from event_expense_categories(:'ev1')) = 0);
+select t.denied($$select record_expense(null, 100, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, 'P0001', 'a resident cannot record an expense', 'admins only');
+select t.denied($$select reverse_expense(gen_random_uuid(), 'nope')$$, 'P0001', 'a resident cannot reverse an expense', 'admins only');
+select t.denied($$select record_cash_deposit(null, 100, current_date, 'X')$$, 'P0001', 'a resident cannot record a deposit', 'admins only');
+select t.denied($$select close_event_funds(gen_random_uuid())$$, 'P0001', 'a resident cannot close an event', 'admins only');
+select t.denied($$select add_fund_link('Quote', 'quotation', 'https://drive.google.com/file/d/1/view')$$, 'P0001', 'a resident cannot add a document', 'admins only');
+select t.denied($$insert into expenses (batch_id, amount, spent_on, category, description, paid_by_kind, method, paid_by_name) values (gen_random_uuid(), 1, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'x')$$, '42501', 'nobody can insert expenses directly');
+select t.denied($$update expenses set amount = 1$$, '42501', 'nobody can update expenses directly');
+select t.denied($$delete from fund_documents$$, '42501', 'nobody can delete documents directly');
+set request.jwt.claim.sub = :E0;
+select t.ok('someone not yet a verified resident sees no fund summary', (select count(*) from event_funds_summary()) = 0);
+
+-- closing carries the balance to general funds
+set request.jwt.claim.sub = :A1;
+select t.ok('closing returns the carried balance', close_event_funds(:'ev1') = 800);
+select t.denied($$select close_event_funds('$$ || :'ev1' || $$')$$, 'P0001', 'a closed event cannot be closed again', 'already closed');
+select t.ok('a closed event shows balance 0, the carried amount and the cash carried',
+  (select closed and balance = 0 and carried = 800 and cash_in_hand = 0 and cash_carried = 100 and collected = 2000 and spent = 1200
+     from event_fund_totals(:'ev1')));
+select t.ok('general funds gained the balance and the cash',
+  (select balance = :gb0 + 800 and cash_in_hand = :gc0 + 100 from event_fund_totals(null)));
+select t.ok('closing is audited', (select count(*) from audit_log where action = 'event_funds_closed' and target_id = :'ev1' and (detail->>'carried')::int = 800) = 1);
+select t.denied($$select record_donation(null, 'Late', 100, 'upi', current_date, 'EV-LATE', null, null, null, '$$ || :'ev1' || $$')$$, 'P0001', 'no donation to a closed event', 'closed');
+select t.denied($$select record_expense('$$ || :'ev1' || $$', 100, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'Treasurer')$$, 'P0001', 'no expense on a closed event', 'closed');
+select t.denied($$select record_cash_deposit('$$ || :'ev1' || $$', 100, current_date, 'SLIP-9')$$, 'P0001', 'no deposit on a closed event', 'closed');
+select t.denied($$select reverse_donation('$$ || :'evda' || $$', 'late fix')$$, 'P0001', 'a donation of a closed event cannot be reversed', 'reopen');
+select t.denied($$select reverse_expense('$$ || :'exp1' || $$', 'late fix')$$, 'P0001', 'an expense of a closed event cannot be reversed', 'reopen');
+select t.denied($$select reverse_reimbursement('$$ || :'rb2' || $$', 'late fix')$$, 'P0001', 'a reimbursement of a closed event cannot be reversed', 'reopen');
+select t.denied($$select reverse_cash_deposit('$$ || :'dep1' || $$', 'late fix')$$, 'P0001', 'a deposit of a closed event cannot be reversed', 'reopen');
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident sees a closed event with balance 0 and the carried amount',
+  (select closed and balance = 0 and carried = 800 from event_funds_summary() where event_id = :'ev1'));
+set request.jwt.claim.sub = :A1;
+
+-- reopen, then reverse
+select reopen_event_funds(:'ev1');
+select t.denied($$select reopen_event_funds('$$ || :'ev1' || $$')$$, 'P0001', 'an open event cannot be reopened', 'not closed');
+select t.ok('reopening is audited', (select count(*) from audit_log where action = 'event_funds_reopened' and target_id = :'ev1') = 1);
+select t.ok('reopened, the event shows its own balance again', (select not closed and balance = 800 and cash_in_hand = 100 from event_fund_totals(:'ev1')));
+select t.denied($$select reverse_expense('$$ || :'exp3' || $$', '   ')$$, 'P0001', 'an expense reversal needs a reason', 'reason');
+select t.ok('reversing a reimbursed expense reverses the expense', reverse_expense(:'exp3', 'wrong event') = 1);
+select t.denied($$select reverse_expense('$$ || :'exp3' || $$', 'again')$$, 'P0001', 'an expense cannot be reversed twice', 'nothing to reverse');
+select t.ok('its reimbursement was reversed too: spent 1000, cash back to 300',
+  (select spent = 1000 and balance = 1000 and cash_in_hand = 300 from event_fund_totals(:'ev1')));
+select t.ok('the ledger flags the reversed expense', (select reversed from event_ledger(:'ev1') where entry_id = :'exp3'));
+select reverse_reimbursement(:'rb2', 'paid in error');
+select t.ok('a reversed reimbursement is open again', (select open_reimbursements = 1 and open_reimbursement_amount = 600 from event_fund_totals(:'ev1')));
+select t.denied($$select reverse_reimbursement('$$ || :'rb2' || $$', 'twice')$$, 'P0001', 'a reimbursement cannot be reversed twice', 'nothing to reverse');
+select reverse_cash_deposit(:'dep1', 'slip lost');
+select t.ok('a reversed deposit puts the cash back', (select cash_in_hand = 600 from event_fund_totals(:'ev1')));
+
+-- documents: pasted links
+select t.denied($$select add_fund_link('Quote', 'quotation', 'https://evil.example/x')$$, 'P0001', 'only Google links are accepted', 'Google Drive');
+select t.denied($$select add_fund_link('Quote', 'quotation', 'http://drive.google.com/file/d/1/view')$$, 'P0001', 'a non-https link is refused', 'Google Drive');
+select t.denied($$select add_fund_link('  ', 'quotation', 'https://drive.google.com/file/d/1/view')$$, 'P0001', 'a title is required', 'title');
+select t.denied($$select add_fund_link('Quote', 'receipt', 'https://drive.google.com/file/d/1/view')$$, 'P0001', 'an unknown document type is refused', 'document type');
+select add_fund_link('Tent quotation', 'quotation', 'https://drive.google.com/file/d/1/view', :'ev1') as doc1 \gset
+select add_fund_link('Sound bill', 'bill', 'https://docs.google.com/document/d/2/edit', null, :'exp2') as doc2 \gset
+select t.ok('a document on an expense takes the expense event', (select event_id = :'ev1' and expense_id is not null from fund_documents where id = :'doc2'));
+select t.ok('the ledger counts documents per expense', (select doc_count = 1 from event_ledger(:'ev1') where entry_id = :'exp2'));
+select t.ok('adding a document is audited', (select count(*) from audit_log where action = 'fund_document_added' and target_id = :'doc1') = 1);
+select remove_fund_link(:'doc1');
+select t.ok('a pasted link can be removed', not exists (select 1 from fund_documents where id = :'doc1'));
+select t.ok('removing a link is audited', (select count(*) from audit_log where action = 'fund_document_removed' and target_id = :'doc1') = 1);
+reset role;
+insert into fund_documents (doc_type, title, drive_file_id) values ('bill', 'Stored', 'DRIVEFILE1') returning id as doc3 \gset
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.denied($$select remove_fund_link('$$ || :'doc3' || $$')$$, 'P0001', 'a stored Drive file is not removed through the link function', 'stored file');
+reset role;
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
