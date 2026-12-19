@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useHouseholdDetail } from '../lib/useHouseholdDetail'
 import { ageGenderText, relativeText, telHref } from '../lib/memberFormat'
+import { dobLabel } from '../lib/dob'
 import { useHouseholdFees } from '../lib/useHouseholdFees'
 import { Icon } from '../components/Icon'
 import StateMessage from '../components/StateMessage'
@@ -126,6 +127,7 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
           <ul className="member-list">
             {members.map((m) => {
               const ageGender = ageGenderText(m.age, m.gender)
+              const born = dobLabel(m.dob, m.dob_estimated)
               const relative = relativeText(m.relative_type, m.relative_name)
               const phones = (m.phones ?? []).filter((p) => p.trim() !== '')
               return (
@@ -136,9 +138,10 @@ function Family({ houseNo, members, status, error, retry, isAdmin = false, canAd
                     {!m.confirmed && <span className="tag">not confirmed yet</span>}
                     {isAdmin && memberTypes[m.person_id] && <span className="tag">{memberTypes[m.person_id] === 'LM' ? 'Life member' : 'Associate member'}</span>}
                   </div>
-                  {(ageGender || relative) && (
+                  {(ageGender || born || relative) && (
                     <div className="member-meta">
                       {ageGender && <span>{ageGender}</span>}
+                      {born && <span>Born {born}</span>}
                       {relative && <span>{relative}</span>}
                     </div>
                   )}
