@@ -2097,6 +2097,128 @@ select t.ok('the audit row keeps only the last four digits',
      and detail::text not like '%9876500005%') = 1);
 select t.ok('set_member_phone is not executable by anon', not has_function_privilege('anon', 'set_member_phone(uuid,text)', 'execute'));
 
+-- ------------------------------------------------------------------ collect mobile numbers
+\echo == phone_status / my_phone_prompt / confirm / snooze
+select t.ok('the new phone functions are not executable by anon',
+  not has_function_privilege('anon', 'phone_status(uuid)', 'execute')
+  and not has_function_privilege('anon', 'my_phone_prompt()', 'execute')
+  and not has_function_privilege('anon', 'confirm_member_phone(uuid)', 'execute')
+  and not has_function_privilege('anon', 'snooze_phone_prompt()', 'execute'));
+set request.jwt.claim.sub = :C1;
+select my_person_id() as c1p \gset
+select t.ok('hl is a different signed-in housemate', :'hl' <> :'c1p');
+-- phone_status: who sees what
+set request.jwt.claim.sub = :A1;
+select t.ok('an admin sees the full number and can edit a signed-in person',
+  (select has_number and number = '9876500005' and last4 = '0005' and can_edit from phone_status(:'hl')));
+set request.jwt.claim.sub = :C1;
+select t.ok('a housemate sees only the last four digits and cannot edit a signed-in person',
+  (select has_number and number is null and last4 = '0005' and not can_edit from phone_status(:'hl')));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb002';
+select t.denied($$select * from phone_status('$$ || :'hl' || $$')$$, 'P0001', 'another household cannot read phone status', 'not allowed');
+set request.jwt.claim.sub = :A1;
+select set_member_phone(:'c1p', '9876500010');
+set request.jwt.claim.sub = :C1;
+select t.ok('a person sees their own full number and can edit it',
+  (select has_number and number = '9876500010' and can_edit from phone_status(:'c1p')));
+select t.ok('saving a number stamps the confirmed date',
+  (select phone_confirmed_at is not null from people where id = :'c1p'));
+-- an imported number that is not shared with the household still counts as on file
+reset role;
+insert into person_phones (person_id, number, label, share_with_household, show_in_directory, updated_at)
+  values (:'pp1', '9000000001', 'mobile', false, false, '2020-01-01');
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('an unshared imported number counts as on file, shown to a housemate as last four only',
+  (select has_number and number is null and last4 = '0001' and can_edit from phone_status(:'pp1')));
+set request.jwt.claim.sub = :A1;
+select t.ok('an admin sees the imported number when it is the only one',
+  (select number = '9000000001' from phone_status(:'pp1')));
+select set_member_phone(:'pp1', '9876500020');
+select t.ok('a household-shared mobile row beats an older imported row',
+  (select number = '9876500020' from phone_status(:'pp1')));
+select add_household_member('T2', 'Phone Pat', t.dob(41), false, 'M') as pp2 \gset
+reset role;
+insert into person_phones (person_id, number, label, share_with_household, updated_at) values
+  (:'pp2', '9000000011', 'mobile', false, '2020-01-01'), (:'pp2', '9000000012', 'home', false, '2022-01-01');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('with no shared row the most recently updated number wins',
+  (select number = '9000000012' from phone_status(:'pp2')));
+reset role;
+delete from person_phones where person_id = :'pp2';
+update people set phone = '9000000013' where id = :'pp2';
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('the old single phone column is the last resort and counts as on file',
+  (select has_number and number = '9000000013' from phone_status(:'pp2')));
+reset role;
+update people set phone = null where id = :'pp2';
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('a person with no number at all has none on file',
+  (select not has_number and number is null and last4 is null from phone_status(:'pp2')));
+
+-- my_phone_prompt: the banner, for the caller's own person
+reset role;
+delete from person_phones where person_id = :'c1p';
+update people set phone = null, phone_confirmed_at = null, phone_snoozed_until = null where id = :'c1p';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('no number and not snoozed: the banner asks to add one',
+  (select count(*) from my_phone_prompt()) = 1 and (select kind = 'add' and number is null and person_id = :'c1p' from my_phone_prompt()));
+select t.denied($$select confirm_member_phone('$$ || :'c1p' || $$')$$, 'P0001', 'there is nothing to confirm without a number', 'no number on file');
+select snooze_phone_prompt();
+select t.ok('Not now hides the banner for about 30 days',
+  (select count(*) from my_phone_prompt()) = 0
+  and (select phone_snoozed_until between now() + interval '29 days' and now() + interval '31 days' from people where id = :'c1p'));
+reset role;
+update people set phone_snoozed_until = null where id = :'c1p';
+insert into person_phones (person_id, number, label, share_with_household) values (:'c1p', '9000000002', 'mobile', false);
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('an imported number never confirmed: the banner asks to confirm it, showing the number',
+  (select kind = 'confirm' and number = '9000000002' from my_phone_prompt()));
+select confirm_member_phone(:'c1p');
+select t.ok('confirming stamps the date and hides the banner',
+  (select count(*) from my_phone_prompt()) = 0 and (select phone_confirmed_at is not null from people where id = :'c1p'));
+set request.jwt.claim.sub = :A1;
+select t.ok('confirming is audited with the last four digits only',
+  (select count(*) from audit_log where action = 'member_phone_confirmed' and target_id = :'c1p'
+     and detail->>'last4' = '0002' and detail::text not like '%9000000002%') = 1);
+set request.jwt.claim.sub = :C1;
+reset role;
+update people set phone_confirmed_at = now() - interval '5 months' where id = :'c1p';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('confirmed five months ago: no banner', (select count(*) from my_phone_prompt()) = 0);
+reset role;
+update people set phone_confirmed_at = now() - interval '7 months' where id = :'c1p';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('confirmed seven months ago: the banner asks again', (select kind = 'confirm' from my_phone_prompt()));
+select snooze_phone_prompt();
+select t.ok('a snoozed person gets no confirm banner either', (select count(*) from my_phone_prompt()) = 0);
+reset role;
+update people set phone_snoozed_until = null where id = :'c1p';
+delete from person_phones where person_id = :'c1p';
+update people set phone = '9000000003', phone_confirmed_at = null where id = :'c1p';
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('a number only in the old phone column also counts: the banner asks to confirm it',
+  (select kind = 'confirm' and number = '9000000003' from my_phone_prompt()));
+-- removing the number clears the confirmed date
+select set_member_phone(:'c1p', '9876500011');
+select set_member_phone(:'c1p', '');
+select t.ok('removing the number clears the confirmed date', (select phone_confirmed_at is null from people where id = :'c1p'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000fb003';
+select t.ok('a signed-in user with no person row gets no banner', (select count(*) from my_phone_prompt()) = 0);
+select t.denied($$select snooze_phone_prompt()$$, 'P0001', 'snoozing needs a person row', 'no person');
+set request.jwt.claim.sub = :C1;
+update people set phone_confirmed_at = now(), phone_snoozed_until = now() where id = :'c1p';
+select t.ok('a resident cannot write the confirmed or snooze dates directly',
+  (select phone_confirmed_at is null and phone_snoozed_until is null from people where id = :'c1p'));
+
 -- removing a category moves its businesses to another approved category
 \echo == remove category
 reset role;
