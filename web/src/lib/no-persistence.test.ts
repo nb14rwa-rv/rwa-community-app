@@ -21,6 +21,7 @@ const files = [
   'src/lib/useHouseholdFees.ts',
   'src/lib/fees.ts',
   'src/lib/rwa.ts',
+  'src/lib/mobileField.ts',
   'src/lib/useRwaRows.ts',
   'src/pages/RwaDocuments.tsx',
   'src/pages/RwaFeed.tsx',
