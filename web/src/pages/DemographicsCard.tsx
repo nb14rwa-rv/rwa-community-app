@@ -22,7 +22,7 @@ export default function DemographicsCard() {
         <strong>{s.total}</strong> people: {s.byGender.F} women, {s.byGender.M} men
         {s.byGender.O > 0 ? `, ${s.byGender.O} other` : ''}{s.byGender.unknown > 0 ? `, ${s.byGender.unknown} not stated` : ''}.
       </p>
-      <table>
+      <table className="demo-table">
         <thead>
           <tr><th scope="col">Age</th><th scope="col">Women</th><th scope="col">Men</th><th scope="col">Other</th><th scope="col">Not stated</th><th scope="col">Total</th></tr>
         </thead>
