@@ -35,7 +35,7 @@
 
 ## File Structure
 
-- Create `supabase/migrations/20261219120000_collect_mobile_numbers.sql`: columns and functions (rename the file after applying).
+- Create `supabase/migrations/20261219042644_collect_mobile_numbers.sql`: columns and functions (rename the file after applying).
 - Modify `supabase/tests/rls-smoke.sql` (or `rls-admin.sql` for admin cases): coverage for the new functions and columns.
 - Create `web/src/lib/mobileField.ts` (+ `mobileField.test.ts`): pure types and `resolvePhoneEntry`.
 - Create `web/src/lib/memberPhone.ts`: `phoneNote` (network, uses supabase).
@@ -53,7 +53,7 @@ Not separate tasks (decided): the "first sign-in after redeeming an invite" prom
 ### Task 1: Database: columns, functions, tests
 
 **Files:**
-- Create: `supabase/migrations/20261219120000_collect_mobile_numbers.sql`
+- Create: `supabase/migrations/20261219042644_collect_mobile_numbers.sql`
 - Modify: `supabase/tests/rls-smoke.sql`, `supabase/tests/rls-admin.sql` (read both and follow the style already used for `set_member_phone` and `admin_demographics`)
 
 **Interfaces:**
