@@ -29,7 +29,9 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Electoral roll details:</strong> the RWA has imported name, age, gender, relative's name and house
-            number from the electoral roll for the area, so it can match residents to houses.
+            number from the electoral roll for the area, so it can match residents to houses. Age is stored as a date of
+            birth (an approximate one, shown as &quot;about 1984&quot;, where only the roll's age was known). It is visible only to
+            the person, their household and the committee, never to other residents.
           </li>
           <li>
             <strong>RWA membership and fees:</strong> your membership type, whether your fees are paid, and payment

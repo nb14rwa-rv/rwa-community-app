@@ -14,10 +14,10 @@ Supersedes the 2026-12-16 line "no other personal fields (no ... date of birth .
 - Admin Dashboard card: gender counts, and age-band counts split by gender. Counts only, unknown shown as "unknown".
 
 ## Non-goals
-Birthday reminders, showing DOB to neighbours, requiring DOB of anyone, a second import path (the seed script keeps writing age; the migration is the only conversion).
+Birthday reminders, showing DOB to neighbours, requiring DOB of anyone, a second conversion rule: the migration and the seed script (which writes an estimated DOB through `roll_age_to_dob`) share one function.
 
 ## Constraints
-- `age` cannot be a generated column (needs `current_date`, not immutable), so use `person_age(dob)`.
+- `age` cannot be a generated column (needs `current_date`, not immutable), so use `person_age(dob, on)`, which uses today's date in `Asia/Kolkata` (Supabase runs in UTC) and takes an optional date so the 29 Feb rule is testable.
 - The under-18 blood-donor rule and "unknown age counts as adult" stay exactly as they are, now fed by `person_age`.
 - Any new function: no execute for anon; admin-only for the dashboard aggregate. Tests in `rls-smoke.sql` / `rls-admin.sql`.
 - Migration file named with the version Supabase records. Not applied to the live project until Vinay has seen it.
