@@ -2632,9 +2632,10 @@ select t.ok('a petty-cash expense is flagged in the ledger',
   (select petty_cash and bill_no is null from event_ledger(:'ev1') where entry_id = :'exp1'));
 
 -- reimbursements
-select expense_id_for_batch(:'exp2') as e2id \gset
-select expense_id_for_batch(:'exp3') as e3id \gset
-select t.denied($$select record_reimbursement(expense_id_for_batch('$$ || :'exp1' || $$'), current_date, 'cash', 'Treasurer')$$, 'P0001', 'an association-paid expense is not reimbursed', 'paid by a volunteer');
+select expense_id as e1id from event_ledger(:'ev1') where entry_id = :'exp1' \gset
+select expense_id as e2id from event_ledger(:'ev1') where entry_id = :'exp2' \gset
+select expense_id as e3id from event_ledger(:'ev1') where entry_id = :'exp3' \gset
+select t.denied($$select record_reimbursement('$$ || :'e1id' || $$', current_date, 'cash', 'Treasurer')$$, 'P0001', 'an association-paid expense is not reimbursed', 'paid by a volunteer');
 select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date, 'bank_transfer', 'Treasurer')$$, 'P0001', 'a bank reimbursement needs a reference', 'bank reference');
 select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date, 'cash', '   ')$$, 'P0001', 'a reimbursement needs the payer name', 'name of the person');
 select t.denied($$select record_reimbursement('$$ || :'e2id' || $$', current_date - 5, 'cash', 'Treasurer')$$, 'P0001', 'a reimbursement cannot predate the spend', 'before the spend');
@@ -2644,6 +2645,7 @@ select t.ok('after one reimbursement one is still open and cash is unchanged',
   (select open_reimbursements = 1 and open_reimbursement_amount = 200 and cash_in_hand = 600 from event_fund_totals(:'ev1')));
 select t.denied($$select close_event_funds('$$ || :'ev1' || $$')$$, 'P0001', 'an event cannot close while a volunteer is unpaid', 'still to be reimbursed');
 select record_reimbursement(:'e3id', current_date, 'cash', 'Treasurer') as rb3 \gset
+select t.ok('the ledger exposes the live reimbursement id of a paid expense', (select reimbursement_id = :'rb3' from event_ledger(:'ev1') where entry_id = :'exp3'));
 select t.ok('a cash reimbursement lowers cash in hand', (select cash_in_hand = 400 from event_fund_totals(:'ev1')));
 select record_cash_deposit(:'ev1', 300, current_date, 'SLIP-1') as dep1 \gset
 select t.denied($$select record_cash_deposit(null, 100, current_date, '  ')$$, 'P0001', 'a deposit needs a slip or reference', 'slip number');

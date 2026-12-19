@@ -134,5 +134,6 @@ test('rwaSection reads the ?tab= value and falls back to updates', () => {
   assert.equal(rwaSection(null), 'updates')
   assert.equal(rwaSection('committee'), 'committee')
   assert.equal(rwaSection('documents'), 'documents')
+  assert.equal(rwaSection('funds'), 'funds')
   assert.equal(rwaSection('anything-else'), 'updates')
 })

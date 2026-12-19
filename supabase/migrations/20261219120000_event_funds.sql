@@ -569,13 +569,14 @@ $$;
 create or replace function event_ledger(p_event_id uuid)
 returns table (kind text, entry_id uuid, entry_date date, who text, detail text, category text, amount int,
                method text, reference text, paid_by_kind text, reimbursement text, bill_no text, petty_cash boolean,
-               reversed boolean, doc_count int)
+               reversed boolean, doc_count int, expense_id uuid, reimbursement_id uuid)
 language sql stable security definer set search_path = public as $$
   select * from (
     select 'donation'::text, d.batch_id, d.paid_on, d.donor_name, d.purpose, null::text, d.amount, d.method::text,
            coalesce(d.reference, d.receipt_no), null::text, null::text, null::text, false,
            exists (select 1 from donations r where r.reverses_donation_id = d.id),
-           (select count(*)::int from fund_documents f where f.donation_batch_id = d.batch_id)
+           (select count(*)::int from fund_documents f where f.donation_batch_id = d.batch_id),
+           null::uuid, null::uuid
       from donations d
      where d.event_id is not distinct from p_event_id and d.reverses_donation_id is null
     union all
@@ -588,24 +589,22 @@ language sql stable security definer set search_path = public as $$
                   then 'paid' else 'pending' end,
            x.bill_no, x.petty_cash,
            exists (select 1 from expenses r where r.reverses_expense_id = x.id),
-           (select count(*)::int from fund_documents f where f.expense_id = x.id)
+           (select count(*)::int from fund_documents f where f.expense_id = x.id),
+           x.id,
+           (select m.id from expense_reimbursements m
+             where m.expense_id = x.id and m.reverses_id is null
+               and not exists (select 1 from expense_reimbursements y where y.reverses_id = m.id))
       from expenses x
      where x.event_id is not distinct from p_event_id and x.reverses_expense_id is null
     union all
     select 'deposit', c.id, c.deposited_on, null, 'Cash deposited', null, c.amount, 'cash', c.reference, null, null, null, false,
-           exists (select 1 from cash_deposits r where r.reverses_id = c.id), 0
+           exists (select 1 from cash_deposits r where r.reverses_id = c.id), 0, null::uuid, null::uuid
       from cash_deposits c
      where c.event_id is not distinct from p_event_id and c.reverses_id is null
   ) l (kind, entry_id, entry_date, who, detail, category, amount, method, reference, paid_by_kind, reimbursement,
-       bill_no, petty_cash, reversed, doc_count)
+       bill_no, petty_cash, reversed, doc_count, expense_id, reimbursement_id)
   where is_admin()
   order by entry_date desc, kind;
-$$;
-
--- Expense ids are needed to act on an entry (reimburse); the ledger exposes the batch, this maps it.
-create or replace function expense_id_for_batch(p_batch_id uuid) returns uuid
-language sql stable security definer set search_path = public as $$
-  select id from expenses where batch_id = p_batch_id and reverses_expense_id is null and is_admin();
 $$;
 
 -- ---------------------------------------------------------------- documents: pasted Drive links (the upload path uses the Edge Function)
@@ -678,7 +677,6 @@ revoke execute on function
   reverse_cash_deposit(uuid, text),
   close_event_funds(uuid), reopen_event_funds(uuid),
   event_funds_summary(), event_fund_totals(uuid), event_expense_categories(uuid), event_ledger(uuid),
-  expense_id_for_batch(uuid),
   add_fund_link(text, text, text, uuid, uuid, uuid), remove_fund_link(uuid)
   from public, anon;
 grant execute on function
@@ -690,6 +688,5 @@ grant execute on function
   reverse_cash_deposit(uuid, text),
   close_event_funds(uuid), reopen_event_funds(uuid),
   event_funds_summary(), event_fund_totals(uuid), event_expense_categories(uuid), event_ledger(uuid),
-  expense_id_for_batch(uuid),
   add_fund_link(text, text, text, uuid, uuid, uuid), remove_fund_link(uuid)
   to authenticated;

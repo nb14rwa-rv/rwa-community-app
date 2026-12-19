@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { PAY_MODE_LABEL, formatDate, type PayMode } from '../lib/fees'
 import './subscription.css'
 
-type Row = { batch_id: string; donor_name: string; amount: number; method: string; paid_on: string; purpose: string | null; reversed: boolean }
+type Row = { batch_id: string; donor_name: string; amount: number; method: string; paid_on: string; purpose: string | null; reversed: boolean; event_title: string | null }
 
 /** A household's own donations (date, amount, purpose). Shows nothing when the door has none. Mount keyed by door. */
 export default function DoorDonations({ houseNo }: { houseNo: string }) {
@@ -29,7 +29,7 @@ export default function DoorDonations({ houseNo }: { houseNo: string }) {
                 {d.reversed && <span className="tag">Reversed</span>}
               </span>
             </div>
-            {d.purpose && <small className="muted">{d.purpose}</small>}
+            {(d.event_title || d.purpose) && <small className="muted">{[d.event_title, d.purpose].filter(Boolean).join(' · ')}</small>}
           </li>
         ))}
       </ul>

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import RwaBearers from './RwaBearers'
 import RwaFeed from './RwaFeed'
 import RwaDocuments from './RwaDocuments'
+import RwaFunds from './RwaFunds'
 import { rwaSection, type RwaSection } from '../lib/rwa'
 import './rwa.css'
 
@@ -10,6 +11,7 @@ const SECTIONS: { id: RwaSection; label: string }[] = [
   { id: 'updates', label: 'Updates' },
   { id: 'committee', label: 'Committee' },
   { id: 'documents', label: 'Documents' },
+  { id: 'funds', label: 'Funds' },
 ]
 
 /** What the association publishes. Everyone signed in and verified reads it; only admins edit. */
@@ -24,7 +26,7 @@ export default function RwaPage({ isAdmin }: { isAdmin: boolean }) {
   }
   return (
     <>
-      <div className="seg seg-3 glass" role="tablist" style={{ '--seg-i': SECTIONS.findIndex((s) => s.id === section) } as CSSProperties}>
+      <div className="seg seg-4 glass" role="tablist" style={{ '--seg-i': SECTIONS.findIndex((s) => s.id === section) } as CSSProperties}>
         <span className="seg-indicator" aria-hidden="true" />
         {SECTIONS.map((s) => (
           <button key={s.id} role="tab" className="seg-tab" id={`rwa-tab-${s.id}`} aria-selected={section === s.id}
@@ -35,6 +37,7 @@ export default function RwaPage({ isAdmin }: { isAdmin: boolean }) {
         {section === 'updates' && <RwaFeed isAdmin={isAdmin} />}
         {section === 'committee' && <RwaBearers isAdmin={isAdmin} />}
         {section === 'documents' && <RwaDocuments isAdmin={isAdmin} />}
+        {section === 'funds' && <RwaFunds />}
       </div>
     </>
   )
