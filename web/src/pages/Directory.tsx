@@ -12,6 +12,7 @@ import { doorLabel } from '../lib/subBadge'
 import { useDoorStatus } from '../lib/useDoorStatus'
 import { EMPTY_FILTERS, activeGroups, applyFilters, doorKey, filterOptions, type DirPerson, type DoorInfo, type Filters } from '../lib/directoryFilter'
 import { compareDoors } from '../lib/households'
+import { ageFromDob } from '../lib/dob'
 
 type Row = DirPerson
 
@@ -24,21 +25,24 @@ async function load(isAdmin: boolean): Promise<{ rows: Row[]; error: string | nu
   if (isAdmin) {
     const { data, error } = await supabase
       .from('people')
-      .select('house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,age,gender')
+      .select('house_no,full_name,phone,show_phone,confirmed,occupation,blood_group,share_occupation,share_blood_donor,dob,gender')
       .not('house_no', 'is', null)
       .limit(5000)
     if (error) return { rows: [], error: error.message }
-    const rows = (data ?? []).map((p) => ({
+    const rows = (data ?? []).map((p) => {
+      const age = ageFromDob(p.dob as string | null)
+      return {
       house_no: p.house_no as string,
       full_name: p.full_name as string,
       phone: p.show_phone ? (p.phone as string | null) : null,
       claimed: Boolean(p.confirmed),
       // Admins see the same shared details residents see, not the private ones.
       occupation: p.share_occupation ? (p.occupation as string | null) : null,
-      blood_group: p.share_blood_donor && (p.age as number | null) !== null && (p.age as number) >= 18 ? (p.blood_group as string | null) : null,
-      age: p.age as number | null,
+      blood_group: p.share_blood_donor && age !== null && age >= 18 ? (p.blood_group as string | null) : null,
+      age,
       gender: p.gender as string | null,
-    }))
+      }
+    })
     return { rows: rows.sort(byHouse), error: null }
   }
   const { data, error } = await supabase.rpc('directory')

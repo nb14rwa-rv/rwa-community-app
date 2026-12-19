@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  EMPTY_FILTERS, activeGroups, ageBand, applyFilters, filterOptions,
+  EMPTY_FILTERS, activeGroups, ageBand, ageRangeError, applyFilters, filterOptions,
   type DirPerson, type DoorInfo, type Filters,
 } from './directoryFilter.ts'
 
@@ -73,4 +73,35 @@ test('filterOptions: distinct sorted roads, blood in standard order, professions
   assert.deepEqual(o.roads, ['1st Cross', 'Main A', 'Main B'])
   assert.deepEqual(o.blood, ['A+', 'O+'])
   assert.deepEqual(o.professions, ['Doctor', 'Teacher'])
+})
+
+const range = (min: number | null, max: number | null) => f({ ageRange: { min, max } })
+test('age range: inclusive edges, either bound may be blank', () => {
+  assert.deepEqual(names(applyFilters(people, doors, range(45, 60), '')), ['Asha'])
+  assert.deepEqual(names(applyFilters(people, doors, range(20, 45), '')), ['Asha'])
+  assert.deepEqual(names(applyFilters(people, doors, range(18, null), '')), ['Asha'])
+  assert.deepEqual(names(applyFilters(people, doors, range(null, 17), '')), ['Bala'])
+})
+test('age range: people with an unknown age never match an active range, and a blank range keeps them', () => {
+  assert.deepEqual(names(applyFilters(people, doors, range(0, 130), '')), ['Asha', 'Bala'])
+  assert.deepEqual(names(applyFilters(people, doors, range(null, null), '')), ['Asha', 'Bala', 'Chitra'])
+})
+test('age range: a reversed range matches nobody', () => {
+  assert.deepEqual(names(applyFilters(people, doors, range(60, 20), '')), [])
+})
+test('age range combines with bands and gender (and)', () => {
+  assert.deepEqual(names(applyFilters(people, doors, f({ ageRange: { min: 10, max: 50 }, gender: ['M'] }), '')), ['Bala'])
+  assert.deepEqual(names(applyFilters(people, doors, f({ ageRange: { min: 10, max: 50 }, ageBands: ['40-59'] }), '')), ['Asha'])
+})
+test('activeGroups counts the age range once, and only when a bound is set', () => {
+  assert.equal(activeGroups(EMPTY_FILTERS), 0)
+  assert.equal(activeGroups(range(30, null)), 1)
+  assert.equal(activeGroups(f({ ageRange: { min: 10, max: 50 }, gender: ['M'] })), 2)
+})
+test('ageRangeError only fires when both bounds are set and reversed', () => {
+  assert.equal(ageRangeError({ min: 60, max: 20 }), 'The first age must not be above the second.')
+  assert.equal(ageRangeError({ min: 20, max: 60 }), null)
+  assert.equal(ageRangeError({ min: 20, max: 20 }), null)
+  assert.equal(ageRangeError({ min: null, max: 20 }), null)
+  assert.equal(ageRangeError({ min: null, max: null }), null)
 })

@@ -24,14 +24,21 @@ export type Filters = {
   status: PayStatus[]
   gender: string[]
   ageBands: AgeBand[]
+  /** Inclusive; a blank (null) bound is open. */
+  ageRange: { min: number | null; max: number | null }
 }
 
-export const EMPTY_FILTERS: Filters = { roads: [], blood: [], professions: [], status: [], gender: [], ageBands: [] }
+export const EMPTY_FILTERS: Filters = { roads: [], blood: [], professions: [], status: [], gender: [], ageBands: [], ageRange: { min: null, max: null } }
 
 export const doorKey = (houseNo: string) => houseNo.trim().toLowerCase()
 
 export function activeGroups(f: Filters): number {
-  return Object.values(f).filter((g) => g.length > 0).length
+  const lists = [f.roads, f.blood, f.professions, f.status, f.gender, f.ageBands]
+  return lists.filter((g) => g.length > 0).length + (f.ageRange.min !== null || f.ageRange.max !== null ? 1 : 0)
+}
+
+export function ageRangeError(r: Filters['ageRange']): string | null {
+  return r.min !== null && r.max !== null && r.min > r.max ? 'The first age must not be above the second.' : null
 }
 
 export function ageBand(age: number | null | undefined): AgeBand | null {
@@ -56,6 +63,12 @@ export function applyFilters(people: DirPerson[], doors: Map<string, DoorInfo>, 
     if (f.ageBands.length > 0) {
       const b = ageBand(p.age)
       if (!b || !f.ageBands.includes(b)) return false
+    }
+    if (f.ageRange.min !== null || f.ageRange.max !== null) {
+      const a = p.age
+      if (a === null || a === undefined) return false
+      if (f.ageRange.min !== null && a < f.ageRange.min) return false
+      if (f.ageRange.max !== null && a > f.ageRange.max) return false
     }
     if (!s) return true
     return p.house_no.toLowerCase().includes(s) || p.full_name.toLowerCase().includes(s) || (p.occupation ?? '').toLowerCase().includes(s)
