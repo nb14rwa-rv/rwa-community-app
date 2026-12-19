@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon'
 import HouseholdDetail from './HouseholdDetail'
 import ClaimsAlert from '../components/ClaimsAlert'
 import LatestPost from './LatestPost'
+import PhonePrompt from './PhonePrompt'
 
 export default function Home({ me }: { me: Me }) {
   const [linkError, setLinkError] = useState<string | null>(null)
@@ -12,6 +13,7 @@ export default function Home({ me }: { me: Me }) {
   return (
     <>
       <ClaimsAlert isAdmin={me.isAdmin} />
+      <PhonePrompt />
       <LatestPost />
       <HouseholdDetail doors={me.houses} />
 

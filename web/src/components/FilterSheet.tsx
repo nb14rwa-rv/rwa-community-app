@@ -21,7 +21,7 @@ export default function FilterSheet({ open, onClose, options, value, onApply, is
   // Each time the sheet opens it starts from what is applied now.
   useEffect(() => { if (open) setDraft(value) }, [open, value])
 
-  const group = <K extends Exclude<keyof Filters, 'ageRange'>>(title: string, key: K, items: { v: Filters[K][number]; label: string }[]) =>
+  const group = <K extends Exclude<keyof Filters, 'ageRange' | 'noMobile'>>(title: string, key: K, items: { v: Filters[K][number]; label: string }[]) =>
     items.length === 0 ? null : (
       <fieldset className="filter-group">
         <legend>{title}</legend>
@@ -47,6 +47,15 @@ export default function FilterSheet({ open, onClose, options, value, onApply, is
       {isAdmin && group('Subscription', 'status', STATUS)}
       {isAdmin && group('Gender', 'gender', GENDER)}
       {isAdmin && group('Age', 'ageBands', AGE)}
+      {isAdmin && (
+        <fieldset className="filter-group">
+          <legend>Mobile number</legend>
+          <div className="filter-chips">
+            <button type="button" className={draft.noMobile ? 'chip on press' : 'chip press'} aria-pressed={draft.noMobile}
+              onClick={() => setDraft({ ...draft, noMobile: !draft.noMobile })}>No mobile on file</button>
+          </div>
+        </fieldset>
+      )}
       {isAdmin && (
         <fieldset className="filter-group">
           <legend>Age range</legend>

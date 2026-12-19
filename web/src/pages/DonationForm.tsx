@@ -3,6 +3,10 @@ import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import { PAY_MODE_LABEL, type PayMode } from '../lib/fees'
 import { PURPOSE_MAX, validateDonation, type DonationForm } from '../lib/donations'
+import MobileField from '../components/MobileField'
+import { useMobileInput } from '../lib/useMemberPhone'
+import { resolvePhoneEntry } from '../lib/mobileField'
+import { phoneNote } from '../lib/memberPhone'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -13,6 +17,8 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
   const [f, setF] = useState<DonationForm>({ donorName, amount: '', mode: 'upi', paidOn: today(), reference: '', receiptNo: '', receivedBy: '', purpose: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const phone = useMobileInput(personId)
   const set = (k: keyof DonationForm, v: string) => setF({ ...f, [k]: v })
 
   async function submit(e: React.FormEvent) {
@@ -20,6 +26,7 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
     const problem = validateDonation(f, personId !== null, today())
     if (problem) { setError(problem); return }
     setBusy(true); setError(null)
+    const entry = resolvePhoneEntry(phone.info, phone.mobile)
     const { error: err } = await supabase.rpc('record_donation', {
       p_person_id: personId,
       p_donor_name: personId ? null : f.donorName.trim(),
@@ -31,8 +38,10 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
       p_received_by: f.mode === 'cash' ? f.receivedBy.trim() : null,
       p_purpose: f.purpose.trim() || null,
     })
+    if (err) { setBusy(false); setError(err.message); return }
+    const phoneProblem = personId ? await phoneNote(personId, entry) : null
     setBusy(false)
-    if (err) { setError(err.message); return }
+    if (phoneProblem) { setNote(phoneProblem); return }
     onDone()
   }
 
@@ -66,11 +75,18 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
       <label>Purpose (optional)
         <input value={f.purpose} maxLength={PURPOSE_MAX} onChange={(e) => set('purpose', e.target.value)} />
       </label>
+      <MobileField info={phone.info} value={phone.mobile} onChange={phone.setMobile} />
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row">
-        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save donation'}</button>
+        <button className="btn-icon press" type="submit" disabled={busy || note !== null}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save donation'}</button>
         <button className="secondary press" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
+      {note && (
+        <div role="status">
+          <p className="muted"><Icon name="triangle-alert" size={16} /> Saved. {note}</p>
+          <button className="btn-icon press" type="button" onClick={onDone}><Icon name="check" size={18} />Continue</button>
+        </div>
+      )}
     </form>
   )
 }

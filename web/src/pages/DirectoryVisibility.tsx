@@ -44,6 +44,9 @@ export default function DirectoryVisibility({ personId, houseNo, hasPhone }: { p
           Show phone number
         </label>
       )}
+      {!state.hidden && !hasPhone && (
+        <p className="muted">Add a mobile number (Edit details) if you want it shown here.</p>
+      )}
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
     </div>
   )

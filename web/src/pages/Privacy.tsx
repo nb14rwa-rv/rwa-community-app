@@ -61,6 +61,10 @@ export default function Privacy() {
             of the public door-number lookup if you ask.
           </li>
           <li>
+            <strong>Mobile number:</strong> optional. The committee uses it only for calls and WhatsApp about the
+            association. Others see it only if you switch on "Show phone number" for the directory.
+          </li>
+          <li>
             <strong>Occupation and blood group:</strong> optional, never required. Visible only to you, your household
             and the committee. They appear in the resident directory only if you (or an adult in your household for a
             relative who has not signed in) switch on listing your occupation, or listing you as an emergency blood
