@@ -2424,4 +2424,40 @@ set role authenticated;
 select t.ok('with no date of birth the donor is listed again (unknown counts as an adult)',
   (select count(*) from directory() where full_name = 'Donor Dora' and blood_group = 'O+') = 1);
 reset role;
+
+-- ------------------------------------------------------------------ admin_demographics
+\echo == admin demographics
+set role anon;
+select t.denied($$select * from admin_demographics()$$, '42501', 'anon cannot execute admin_demographics');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+create temp table dm_before as select * from admin_demographics();
+reset role;
+insert into houses (house_no, plot_no) values ('DM1', 9901);
+insert into people (house_no, full_name, dob, gender, source, seed_id) values
+  ('DM1', 'Dm Seventeen', t.dob(17), 'M',  'self', 'DM-1'),
+  ('DM1', 'Dm Eighteen',  t.dob(18), 'F',  'self', 'DM-2'),
+  ('DM1', 'Dm ThirtyNine', t.dob(39), 'F', 'self', 'DM-3'),
+  ('DM1', 'Dm Forty',     t.dob(40), 'O',  'self', 'DM-4'),
+  ('DM1', 'Dm FiftyNine', t.dob(59), null, 'self', 'DM-5'),
+  ('DM1', 'Dm Sixty',     t.dob(60), 'M',  'self', 'DM-6'),
+  ('DM1', 'Dm NoDob',     null,      'F',  'self', 'DM-7'),
+  (null,  'Dm Removed',   t.dob(30), 'M',  'self', 'DM-8');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('ages 17/18/39/40/59/60 fall in under-18, 18-39, 18-39, 40-59, 40-59, 60+; no date of birth and no gender are "unknown"',
+  (select bool_and(coalesce(a.n, 0) - coalesce(b.n, 0) = e.d)
+     from (values ('M', 'u18', 1), ('F', '18-39', 2), ('O', '40-59', 1), ('unknown', '40-59', 1), ('M', '60+', 1), ('F', 'unknown', 1)) e(g, bd, d)
+     left join admin_demographics() a on a.gender = e.g and a.band = e.bd
+     left join dm_before b on b.gender = e.g and b.band = e.bd));
+select t.ok('a person taken off their door is not counted, and the counts add up to everyone on a door',
+  (select sum(n) from admin_demographics()) - (select coalesce(sum(n), 0) from dm_before) = 7
+  and (select sum(n) from admin_demographics()) = (select count(*) from people where house_no is not null));
+select t.ok('every row uses only the known gender and band labels',
+  (select bool_and(gender in ('F', 'M', 'O', 'unknown') and band in ('u18', '18-39', '40-59', '60+', 'unknown')) from admin_demographics()));
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident gets no rows', (select count(*) from admin_demographics()) = 0);
+reset role;
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
