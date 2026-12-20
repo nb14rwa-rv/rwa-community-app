@@ -12,7 +12,7 @@ const NO_CHANGE: ImageChange = { file: null, remove: false }
 export default function EventForm({ current, onDone, onCancel }: { current: EventRow | null; onDone: () => void; onCancel: () => void }) {
   const [f, setF] = useState({
     title: current?.title ?? '', startsOn: current?.starts_on ?? '', startsAt: (current?.starts_at ?? '').slice(0, 5),
-    endsOn: current?.ends_on ?? '', place: current?.place ?? '', note: current?.note ?? '',
+    endsOn: current?.ends_on ?? '', place: current?.place ?? '', note: current?.note ?? '', showInFeed: current?.show_in_feed ?? true,
   })
   const [img, setImg] = useState<ImageChange>(NO_CHANGE)
   const [busy, setBusy] = useState(false)
@@ -27,7 +27,7 @@ export default function EventForm({ current, onDone, onCancel }: { current: Even
     if (pic.error) { setBusy(false); setFormError(pic.error); return }
     const row = {
       title: f.title.trim(), starts_on: f.startsOn, starts_at: f.startsAt.trim() || null, ends_on: f.endsOn.trim() || null,
-      place: f.place.trim() || null, note: f.note.trim() || null, image_path: pic.path,
+      place: f.place.trim() || null, note: f.note.trim() || null, image_path: pic.path, show_in_feed: f.showInFeed,
     }
     const { error: err } = current
       ? await supabase.from('events').update(row).eq('id', current.id)
@@ -50,6 +50,9 @@ export default function EventForm({ current, onDone, onCancel }: { current: Even
       </label>
       <label>Place (optional)<input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} autoComplete="off" /></label>
       <label>Note (optional)<textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} rows={3} /></label>
+      <label className="check"><input type="checkbox" checked={f.showInFeed} onChange={(e) => setF({ ...f, showInFeed: e.target.checked })} /> Show in Updates
+        <small className="muted">Untick for an event that only holds donations and expenses, for example when a notice already announces it. It still appears in Event funds.</small>
+      </label>
       <ImageField current={current?.image_path ?? null} change={img} onChange={setImg} onError={setFormError} />
       {formError && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{formError}</span></p>}
       <div className="row form-actions">

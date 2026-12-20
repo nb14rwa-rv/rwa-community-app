@@ -6,7 +6,7 @@ import { useRwaRows } from '../lib/useRwaRows'
 import { buildFeed, isNewPost, localToday, type EventRow, type NoticeRow } from '../lib/rwa'
 import './rwa.css'
 
-const eventsQuery = () => supabase.from('events').select('id,title,starts_on,starts_at,ends_on,place,note,image_path,created_at').limit(50)
+const eventsQuery = () => supabase.from('events').select('id,title,starts_on,starts_at,ends_on,place,note,image_path,created_at,show_in_feed').limit(50)
 const noticesQuery = () => supabase.from('notices').select('id,title,body,pinned,created_at,image_path').limit(50)
 
 /** Home: one line pointing at the newest live post on the RWA tab. Nothing when there is none. */
