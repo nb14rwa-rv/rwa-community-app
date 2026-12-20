@@ -2670,6 +2670,8 @@ select t.denied($$select reverse_expense(gen_random_uuid(), 'nope')$$, 'P0001', 
 select t.denied($$select record_cash_deposit(null, 100, current_date, 'X')$$, 'P0001', 'a resident cannot record a deposit', 'admins only');
 select t.denied($$select close_event_funds(gen_random_uuid())$$, 'P0001', 'a resident cannot close an event', 'admins only');
 select t.denied($$select add_fund_link('Quote', 'quotation', 'https://drive.google.com/file/d/1/view')$$, 'P0001', 'a resident cannot add a document', 'admins only');
+select t.denied($$select add_fund_file('Quote', 'quotation', 'DRIVEFILE9XYZ', 'q.pdf', 'application/pdf', 1000)$$, 'P0001', 'a resident cannot register a stored file', 'admins only');
+select t.denied($$select remove_fund_file(gen_random_uuid())$$, 'P0001', 'a resident cannot remove a stored file', 'admins only');
 select t.denied($$insert into expenses (batch_id, amount, spent_on, category, description, paid_by_kind, method, paid_by_name) values (gen_random_uuid(), 1, current_date, 'food', 'tea and snacks for volunteers', 'association', 'cash', 'x')$$, '42501', 'nobody can insert expenses directly');
 select t.denied($$update expenses set amount = 1$$, '42501', 'nobody can update expenses directly');
 select t.denied($$delete from fund_documents$$, '42501', 'nobody can delete documents directly');
@@ -2733,6 +2735,18 @@ insert into fund_documents (doc_type, title, drive_file_id) values ('bill', 'Sto
 set role authenticated;
 set request.jwt.claim.sub = :A1;
 select t.denied($$select remove_fund_link('$$ || :'doc3' || $$')$$, 'P0001', 'a stored Drive file is not removed through the link function', 'stored file');
+-- documents: stored files (registered by the Edge Function as the admin)
+select t.denied($$select add_fund_file('Bill', 'bill', 'DRIVEFILE2XYZ', 'b.exe', 'application/x-msdownload', 1000)$$, 'P0001', 'only PDF and images are accepted', 'PDF, JPG');
+select t.denied($$select add_fund_file('Bill', 'bill', 'DRIVEFILE2XYZ', 'b.pdf', 'application/pdf', 10485761)$$, 'P0001', 'a file over 10 MB is refused', '10 MB');
+select t.denied($$select add_fund_file('Bill', 'bill', 'bad id!', 'b.pdf', 'application/pdf', 1000)$$, 'P0001', 'a malformed Drive id is refused', 'invalid stored file');
+select t.denied($$select add_fund_file('Bill', 'receipt', 'DRIVEFILE2XYZ', 'b.pdf', 'application/pdf', 1000)$$, 'P0001', 'an unknown type is refused for a stored file', 'document type');
+select add_fund_file('Hall bill', 'bill', 'DRIVEFILE2XYZ', 'hall.pdf', 'application/pdf', 52000, null, :'exp2') as doc4 \gset
+select t.ok('a stored file on an expense takes the expense event', (select event_id = :'ev1' and expense_id is not null and drive_file_id = 'DRIVEFILE2XYZ' from fund_documents where id = :'doc4'));
+select t.ok('registering a stored file is audited', (select count(*) from audit_log where action = 'fund_document_added' and target_id = :'doc4') = 1);
+select t.denied($$select add_fund_file('Again', 'bill', 'DRIVEFILE2XYZ', 'hall.pdf', 'application/pdf', 52000)$$, 'P0001', 'the same Drive file cannot be attached twice', 'already attached');
+select t.ok('removing a stored file returns its Drive id', remove_fund_file(:'doc4') = 'DRIVEFILE2XYZ');
+select t.ok('the stored file entry is gone', not exists (select 1 from fund_documents where id = :'doc4'));
+select t.ok('removing a stored file is audited', (select count(*) from audit_log where action = 'fund_document_removed' and target_id = :'doc4') = 1);
 reset role;
 reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
