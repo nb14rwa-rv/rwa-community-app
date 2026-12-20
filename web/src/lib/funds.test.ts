@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  validateExpense, validateReimbursement, validateDeposit, validateLink, isDriveLink, sortSummaries, carriedNote,
+  validateExpense, validateReimbursement, validateDeposit, validateLink, validateFile, isDriveLink, sortSummaries, carriedNote,
   hasNoBill, noBillSummary, ledgerCsv, categoryLabel, type ExpenseForm, type FundSummary, type LedgerEntry,
 } from './funds.ts'
 
@@ -71,6 +71,17 @@ test('only https Google Drive or Docs links are accepted', () => {
   assert.match(validateLink({ title: '', docType: 'bill', url: 'https://drive.google.com/x' }) ?? '', /title/)
   assert.match(validateLink({ title: 'Q', docType: 'receipt', url: 'https://drive.google.com/x' }) ?? '', /type/)
   assert.equal(validateLink({ title: 'Q', docType: 'quotation', url: 'https://drive.google.com/x' }), null)
+})
+
+test('an uploaded file must be a small PDF or image with a title and type', () => {
+  const ok = { title: 'Hall bill', docType: 'bill', file: { type: 'application/pdf', size: 1000 } }
+  assert.equal(validateFile(ok), null)
+  assert.match(validateFile({ ...ok, title: ' ' }) ?? '', /title/)
+  assert.match(validateFile({ ...ok, docType: 'receipt' }) ?? '', /type/)
+  assert.match(validateFile({ ...ok, file: null }) ?? '', /Choose a file/)
+  assert.match(validateFile({ ...ok, file: { type: 'application/zip', size: 10 } }) ?? '', /PDF, JPG/)
+  assert.match(validateFile({ ...ok, file: { type: 'image/png', size: 10 * 1024 * 1024 + 1 } }) ?? '', /10 MB/)
+  assert.equal(validateFile({ ...ok, file: { type: 'image/jpeg', size: 10 * 1024 * 1024 } }), null)
 })
 
 const sum = (o: Partial<FundSummary>): FundSummary => ({ event_id: 'e', title: 't', starts_on: '2027-01-01', closed: false, collected: 0, spent: 0, balance: 0, carried: null, ...o })

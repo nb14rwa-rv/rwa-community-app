@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
+import { uploadFundFile } from '../lib/fundFiles'
 import { Icon } from '../components/Icon'
 import { PAY_MODE_LABEL, type PayMode } from '../lib/fees'
 import {
-  DESCRIPTION_MAX, DOC_TYPES, EXPENSE_CATEGORIES, validateDeposit, validateExpense, validateLink, validateReimbursement,
+  DESCRIPTION_MAX, DOC_TYPES, EXPENSE_CATEGORIES, validateDeposit, validateExpense, validateFile, validateLink, validateReimbursement,
   type DepositForm, type ExpenseForm, type LinkForm, type ReimbursementForm,
 } from '../lib/funds'
 import './subscription.css'
@@ -178,8 +179,13 @@ export function LinkFormView({ eventId, expenseBatchId, onDone, onCancel }: {
   eventId: string | null; expenseBatchId: string | null; onDone: () => void; onCancel: () => void
 }) {
   const [f, setF] = useState<LinkForm>({ title: '', docType: 'bill', url: '' })
+  const [how, setHow] = useState<'upload' | 'link'>('upload')
+  const [file, setFile] = useState<File | null>(null)
   const set = <K extends keyof LinkForm>(k: K, v: LinkForm[K]) => setF({ ...f, [k]: v })
   const { busy, error, submit } = useSubmit(async () => {
+    if (how === 'upload') {
+      return uploadFundFile({ file: file!, title: f.title, docType: f.docType, eventId, expenseBatchId })
+    }
     const { error: err } = await supabase.rpc('add_fund_link', {
       p_title: f.title.trim(), p_doc_type: f.docType, p_link_url: f.url.trim(),
       p_event_id: expenseBatchId ? null : eventId, p_expense_batch_id: expenseBatchId, p_donation_batch_id: null,
@@ -187,7 +193,7 @@ export function LinkFormView({ eventId, expenseBatchId, onDone, onCancel }: {
     return err ? err.message : null
   }, onDone)
   return (
-    <form className="record-form" onSubmit={(e) => submit(e, () => validateLink(f))}>
+    <form className="record-form" onSubmit={(e) => submit(e, () => how === 'upload' ? validateFile({ title: f.title, docType: f.docType, file }) : validateLink(f))}>
       <label>Title
         <input value={f.title} maxLength={120} onChange={(e) => set('title', e.target.value)} autoFocus />
       </label>
@@ -196,12 +202,24 @@ export function LinkFormView({ eventId, expenseBatchId, onDone, onCancel }: {
           {DOC_TYPES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
         </select>
       </label>
-      <label>Google Drive link
-        <input inputMode="url" value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://drive.google.com/..." />
+      <label>How
+        <select value={how} onChange={(e) => setHow(e.target.value as 'upload' | 'link')}>
+          <option value="upload">Upload a file (PDF or photo)</option>
+          <option value="link">Paste a Google Drive link</option>
+        </select>
       </label>
+      {how === 'upload' ? (
+        <label>File (PDF, JPG, PNG or WebP, up to 10 MB)
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        </label>
+      ) : (
+        <label>Google Drive link
+          <input inputMode="url" value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://drive.google.com/..." />
+        </label>
+      )}
       <Errors message={error} />
       <div className="row">
-        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Add document'}</button>
+        <button className="btn-icon press" type="submit" disabled={busy}><Icon name="check" size={18} />{busy ? (how === 'upload' ? 'Uploading…' : 'Saving…') : 'Add document'}</button>
         <button type="button" className="secondary press" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </form>

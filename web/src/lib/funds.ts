@@ -123,6 +123,20 @@ export function validateLink(f: LinkForm): string | null {
   return null
 }
 
+export const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+export const FILE_MAX_BYTES = 10 * 1024 * 1024
+
+/** Same limits as the fund-documents function and add_fund_file (the server is the real check). */
+export function validateFile(f: { title: string; docType: string; file: { type: string; size: number } | null }): string | null {
+  if (!f.title.trim()) return 'Enter a title.'
+  if (f.title.trim().length > 120) return 'The title can be at most 120 characters.'
+  if (!DOC_TYPES.some((d) => d.id === f.docType)) return 'Choose a document type.'
+  if (!f.file) return 'Choose a file.'
+  if (!FILE_TYPES.includes(f.file.type)) return 'Upload a PDF, JPG, PNG or WebP file.'
+  if (f.file.size <= 0 || f.file.size > FILE_MAX_BYTES) return 'A file can be 10 MB at most.'
+  return null
+}
+
 /** A ledger entry from event_ledger(). */
 export type LedgerEntry = {
   kind: 'donation' | 'expense' | 'deposit'

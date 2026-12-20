@@ -55,6 +55,8 @@ Donations are already recorded (`2026-12-17-donations-design.md`) but cannot be 
 - Max 10 MB per file (free tier), PDF or image.
 - If the token is revoked, uploads fail with a plain message and the super admin re-authorizes. The consent screen must be "In production" or the refresh token expires after 7 days.
 - Fallback, built first: an admin pastes a Drive share link and a title; stored as `link_url`.
+- As built (2026-12-20): a service account cannot be used, because it has no Drive storage quota on a personal Gmail (Google returns "Service Accounts do not have storage quota"). Instead a Desktop OAuth client in the Google Cloud project `nb14-rwa-docs` (no billing, consent screen External, In production, scope `drive.file`) gives a refresh token for `nb14.rwa@gmail.com`. Secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` and `DRIVE_FOLDER_ID` (a folder the app itself created, "NB14 RWA fund documents") live in Supabase Edge Function secrets only.
+- The function calls the database as the signed-in admin (no service-role key): `add_fund_file` and `remove_fund_file` check `is_admin()`, validate and write the audit log. Files are PDF, JPG, PNG or WebP up to 10 MB, checked by type and by their first bytes. The database refusing an entry deletes the Drive file again, so no orphans. To re-authorize after a revoked token, run a loopback OAuth flow for the same client and replace `GOOGLE_REFRESH_TOKEN`.
 
 ### UI
 - Admin page: "Event funds" section: choose an event (or General), see the ledger, collected/spent/balance, cash in hand, open reimbursements; add expense, mark reimbursement paid, add a cash deposit, attach documents, close or reopen.

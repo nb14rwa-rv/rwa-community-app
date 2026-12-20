@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { deleteFundFile, openFundFile } from '../lib/fundFiles'
 import { Icon } from '../components/Icon'
 import AdminSection from '../components/AdminSection'
 import { formatRupees } from '../lib/dashboard'
@@ -189,8 +190,18 @@ export default function EventFundsSection() {
                   <li key={d.id} className="pay-line">
                     <span>{d.title} <small className="muted">{d.doc_type.replace('_', ' ')}</small></span>
                     {d.link_url && <a className="link" href={d.link_url} target="_blank" rel="noopener noreferrer">Open</a>}
+                    {d.drive_file_id && (
+                      <button className="link press" onClick={async () => { const m = await openFundFile(d.id); if (m) setError(m) }}>Open</button>
+                    )}
                     {d.link_url && !closed && (
                       <button className="link press" onClick={() => run(() => supabase.rpc('remove_fund_link', { p_id: d.id }))}>Remove</button>
+                    )}
+                    {d.drive_file_id && !closed && (
+                      <button className="link press" onClick={() => {
+                        if (window.confirm('Remove this file? It is also deleted from Drive.')) {
+                          run(async () => { const m = await deleteFundFile(d.id); return { error: m ? { message: m } : null } })
+                        }
+                      }}>Remove</button>
                     )}
                   </li>
                 ))}
