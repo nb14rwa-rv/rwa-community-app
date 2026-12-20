@@ -45,6 +45,8 @@ export default function RoadsCard({ years }: { years: number[] }) {
     setYear(v === '' ? null : Number(v))
   }
   const pick = (row: RoadRow) => {
+    // Tapping the open road again must not reset the door list: the doors effect only re-runs when the road changes.
+    if (picked && picked.road_kind === row.road_kind && picked.road === row.road) return
     setDoors({ status: 'loading', rows: [] })
     setPicked(row)
   }
