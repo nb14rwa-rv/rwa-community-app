@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rwaSection, groupDocsByYear, initials, localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
+import { deleteErrorMessage, rwaSection, groupDocsByYear, initials, localToday, isEventLive, eventEndsOn, buildFeed, eventWhen, isNewPost, sortNotices, validateBearer, validateEvent, validateReportFile, reportPath, reportMime, reportKind, validateImageFile, imagePath } from './rwa.ts'
 
 test('an event is live through its end date, or through its start day when it has no end date', () => {
   assert.equal(eventEndsOn({ starts_on: '2026-12-20', ends_on: null }), '2026-12-20')
@@ -136,4 +136,16 @@ test('rwaSection reads the ?tab= value and falls back to updates', () => {
   assert.equal(rwaSection('documents'), 'documents')
   assert.equal(rwaSection('funds'), 'funds')
   assert.equal(rwaSection('anything-else'), 'updates')
+})
+
+test('deleting an event that has money recorded against it explains why and what to do', () => {
+  const msg = deleteErrorMessage('events', { code: '23503', message: 'update or delete on table "events" violates foreign key constraint "donations_event_id_fkey" on table "donations"' })
+  assert.match(msg, /donations|expenses|funds/i)
+  assert.match(msg, /close/i)
+  assert.doesNotMatch(msg, /violates foreign key/)
+})
+
+test('any other delete error is passed through unchanged', () => {
+  assert.equal(deleteErrorMessage('notices', { code: '42501', message: 'permission denied' }), 'permission denied')
+  assert.equal(deleteErrorMessage('events', { code: '42501', message: 'permission denied' }), 'permission denied')
 })

@@ -158,3 +158,11 @@ export type RwaSection = 'updates' | 'committee' | 'documents' | 'funds'
 export function rwaSection(value: string | null): RwaSection {
   return value === 'committee' || value === 'documents' || value === 'funds' ? value : 'updates'
 }
+
+/** A readable reason when deleting an event or notice fails. An event with donations or expenses against it cannot be deleted (the funds ledger is append-only); close its funds instead. */
+export function deleteErrorMessage(table: 'events' | 'notices', err: { code?: string; message: string }): string {
+  if (table === 'events' && err.code === '23503') {
+    return 'This event has donations or expenses recorded against it, so it cannot be deleted. Close its funds in Event funds instead; the event then drops out of the donation form.'
+  }
+  return err.message
+}

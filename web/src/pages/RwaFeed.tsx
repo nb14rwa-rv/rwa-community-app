@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import StateMessage from '../components/StateMessage'
 import { useRwaRows } from '../lib/useRwaRows'
-import { buildFeed, localToday, type EventRow, type NoticeRow } from '../lib/rwa'
+import { buildFeed, deleteErrorMessage, localToday, type EventRow, type NoticeRow } from '../lib/rwa'
 import { removeImage } from '../lib/rwaImages'
 import EventForm from './EventForm'
 import NoticeForm from './NoticeForm'
@@ -30,7 +30,7 @@ export default function RwaFeed({ isAdmin }: { isAdmin: boolean }) {
   async function remove(table: 'events' | 'notices', id: string, title: string, image: string | null) {
     if (!window.confirm(`Delete "${title}"?`)) return
     const { error: err } = await supabase.from(table).delete().eq('id', id)
-    if (err) { setMessage(err.message); return }
+    if (err) { setMessage(deleteErrorMessage(table, err)); return }
     await removeImage(image)
     setMessage(null); reload()
   }
