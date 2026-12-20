@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Icon } from '../components/Icon'
 import { PAY_MODE_LABEL, type PayMode } from '../lib/fees'
@@ -19,6 +19,14 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const phone = useMobileInput(personId)
+  const [events, setEvents] = useState<{ id: string; title: string }[]>([])
+  const [eventId, setEventId] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    supabase.from('events').select('id,title').is('funds_closed_on', null).order('starts_on', { ascending: false })
+      .then(({ data }) => { if (!cancelled) setEvents((data as { id: string; title: string }[] | null) ?? []) })
+    return () => { cancelled = true }
+  }, [])
   const set = (k: keyof DonationForm, v: string) => setF({ ...f, [k]: v })
 
   async function submit(e: React.FormEvent) {
@@ -37,6 +45,7 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
       p_receipt_no: f.mode === 'cash' ? f.receiptNo.trim() : null,
       p_received_by: f.mode === 'cash' ? f.receivedBy.trim() : null,
       p_purpose: f.purpose.trim() || null,
+      p_event_id: eventId || null,
     })
     if (err) { setBusy(false); setError(err.message); return }
     const phoneProblem = personId ? await phoneNote(personId, entry) : null
@@ -70,6 +79,14 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
       ) : (
         <label>Bank reference (UTR)
           <input value={f.reference} onChange={(e) => set('reference', e.target.value)} />
+        </label>
+      )}
+      {events.length > 0 && (
+        <label>For an event (optional)
+          <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+            <option value="">General funds, no event</option>
+            {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+          </select>
         </label>
       )}
       <label>Purpose (optional)

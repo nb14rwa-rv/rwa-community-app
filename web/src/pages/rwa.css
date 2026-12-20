@@ -66,3 +66,15 @@
 /* Three-segment switch for the RWA tab (the base .seg is two columns). */
 .seg-3 { grid-template-columns: repeat(3, 1fr); }
 .seg-3 .seg-indicator { width: calc((100% - 8px) / 3); }
+.seg-4 { grid-template-columns: repeat(4, 1fr); }
+.seg-4 .seg-indicator { width: calc((100% - 8px) / 4); }
+.seg-4 .seg-tab { padding-inline: 4px; }
+
+/* Funds: totals per event for residents. */
+.fund-card { display: flex; flex-direction: column; gap: 8px; }
+.fund-card h3 { margin: 0; font-size: 17px; }
+.fund-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.fund-nums div { display: flex; flex-direction: column; gap: 2px; }
+.fund-nums dt { font-size: 12px; color: var(--muted); }
+.fund-nums dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fund-nums .neg { color: var(--bad); }

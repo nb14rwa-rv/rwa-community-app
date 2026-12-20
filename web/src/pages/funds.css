@@ -1,0 +1,19 @@
+/* Admin event funds. Uses theme tokens only. */
+.fund-pick { display: flex; flex-direction: column; gap: 4px; }
+.fund-pick select { min-height: 44px; }
+.fund-summary { display: grid; gap: 8px; }
+.fund-summary .fund-nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 8px; margin: 0; }
+.fund-summary .fund-nums div { display: flex; flex-direction: column; gap: 2px; }
+.fund-summary .fund-nums dt { font-size: 12px; color: var(--muted); }
+.fund-summary .fund-nums dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fund-summary .neg { color: var(--bad); }
+.fund-cats { margin: 0; font-size: 14px; }
+.fund-actions { flex-wrap: wrap; gap: 8px; }
+.fund-h { margin: 4px 0 0; font-size: 1rem; }
+
+@media print {
+  body * { visibility: hidden; }
+  .admin-sec[open], .admin-sec[open] * { visibility: visible; }
+  .admin-sec[open] { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; border: 0; }
+  .fund-actions, .fund-pick, .record-form, .admin-sec[open] button { display: none !important; }
+}

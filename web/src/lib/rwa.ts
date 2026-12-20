@@ -152,9 +152,9 @@ export function initials(name: string): string {
   return letters || '?'
 }
 
-export type RwaSection = 'updates' | 'committee' | 'documents'
+export type RwaSection = 'updates' | 'committee' | 'documents' | 'funds'
 
 /** Which part of the RWA tab to show, from ?tab=; the feed is the default. */
 export function rwaSection(value: string | null): RwaSection {
-  return value === 'committee' || value === 'documents' ? value : 'updates'
+  return value === 'committee' || value === 'documents' || value === 'funds' ? value : 'updates'
 }
