@@ -9,7 +9,7 @@ import NoticeForm from './NoticeForm'
 import FeedPost from './FeedPost'
 import './rwa.css'
 
-const eventsQuery = () => supabase.from('events').select('id,title,starts_on,starts_at,ends_on,place,note,image_path,created_at').limit(100)
+const eventsQuery = () => supabase.from('events').select('id,title,starts_on,starts_at,ends_on,place,note,image_path,created_at,show_in_feed').limit(100)
 const noticesQuery = () => supabase.from('notices').select('id,title,body,pinned,created_at,image_path').limit(100)
 
 type Editing = { kind: 'event'; row: EventRow | null } | { kind: 'notice'; row: NoticeRow | null } | null

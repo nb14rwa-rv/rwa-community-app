@@ -25,6 +25,8 @@ export function validateEvent(f: EventForm): string | null {
 export type EventRow = {
   id: string; title: string; starts_on: string; starts_at: string | null; ends_on: string | null
   place: string | null; note: string | null; image_path: string | null; created_at: string
+  /** false = the event only anchors funds and is kept out of the feed and Home. */
+  show_in_feed: boolean
 }
 export type NoticeRow = { id: string; title: string; body: string; pinned: boolean; created_at: string; image_path: string | null }
 export type FeedPost =
@@ -44,7 +46,7 @@ export function isEventLive(e: { starts_on: string; ends_on: string | null }, to
 /** The feed: live events and all notices; pinned notices first, then newest posted first. */
 export function buildFeed(events: EventRow[], notices: NoticeRow[], today: string): FeedPost[] {
   const posts: FeedPost[] = [
-    ...events.filter((e) => isEventLive(e, today)).map((event): FeedPost => ({ key: `event-${event.id}`, kind: 'event', pinned: false, created_at: event.created_at, event })),
+    ...events.filter((e) => e.show_in_feed && isEventLive(e, today)).map((event): FeedPost => ({ key: `event-${event.id}`, kind: 'event', pinned: false, created_at: event.created_at, event })),
     ...notices.map((notice): FeedPost => ({ key: `notice-${notice.id}`, kind: 'notice', pinned: notice.pinned, created_at: notice.created_at, notice })),
   ]
   return posts.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at))

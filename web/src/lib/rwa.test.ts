@@ -12,7 +12,7 @@ test('an event is live through its end date, or through its start day when it ha
 })
 
 const ev = (id: string, starts_on: string, ends_on: string | null, created_at: string) =>
-  ({ id, title: id, starts_on, starts_at: null, ends_on, place: null, note: null, image_path: null, created_at })
+  ({ id, title: id, starts_on, starts_at: null, ends_on, place: null, note: null, image_path: null, created_at, show_in_feed: true })
 const nt = (id: string, pinned: boolean, created_at: string) => ({ id, title: id, body: 'b', pinned, created_at, image_path: null })
 
 test('buildFeed drops ended events, puts pinned notices first, then newest posted first', () => {
@@ -148,4 +148,10 @@ test('deleting an event that has money recorded against it explains why and what
 test('any other delete error is passed through unchanged', () => {
   assert.equal(deleteErrorMessage('notices', { code: '42501', message: 'permission denied' }), 'permission denied')
   assert.equal(deleteErrorMessage('events', { code: '42501', message: 'permission denied' }), 'permission denied')
+})
+
+test('buildFeed leaves out a live event that is switched off for the feed, but keeps its neighbours', () => {
+  const hidden = { ...ev('funds-only', '2026-12-31', null, '2026-12-20T10:00:00Z'), show_in_feed: false }
+  const feed = buildFeed([hidden, ev('shown', '2026-12-31', null, '2026-12-19T10:00:00Z')], [nt('n', false, '2026-12-18T10:00:00Z')], '2026-12-20')
+  assert.deepEqual(feed.map((p) => p.key), ['event-shown', 'notice-n'])
 })
