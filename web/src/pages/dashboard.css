@@ -62,3 +62,15 @@
 @media (min-width: 900px) { .dashboard .overdue-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Send reminder looks like the WhatsApp button: WhatsApp green with the logo. */
+
+.dashboard .road-year { display: block; margin: 0 0 0.5rem; }
+.dashboard .road-card { margin: 0.75rem 0; }
+.dashboard .road-card h3, .dashboard .road-doors h3 { margin: 0 0 0.25rem; font-size: 0.95rem; }
+.dashboard .road-rows { list-style: none; margin: 0; padding: 0; }
+.dashboard .road-row { display: grid; grid-template-columns: 6rem 1fr; gap: 0.15rem 0.75rem; align-items: center; width: 100%; min-height: 44px; padding: 0.3rem 0.4rem; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--r-ctl); color: inherit; font: inherit; cursor: pointer; }
+.dashboard .road-row.picked { border-color: var(--accent); }
+.dashboard .road-name { font-weight: 600; overflow-wrap: anywhere; }
+.dashboard .road-text { grid-column: 2; font-size: 0.85rem; }
+.dashboard .road-doors { margin-top: 0.75rem; }
+.dashboard .door-tiles { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.dashboard .door-tiles .door-tile { min-height: 44px; text-decoration: none; border-radius: var(--r-ctl); }

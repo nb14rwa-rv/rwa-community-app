@@ -8,6 +8,7 @@ import { headlineTiles, isStale } from '../lib/dashboard'
 import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
+import RoadsCard from './RoadsCard'
 import DonationsCard from './DonationsCard'
 import DemographicsCard from './DemographicsCard'
 import './subscription.css'
@@ -57,6 +58,7 @@ export default function Dashboard({ verified = false }: { verified?: boolean }) 
           )}
           <OverviewTab overview={overview} headline={headline} />
           <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} reminders={reminders} />
+          <RoadsCard years={collections.map((c) => c.year)} />
         </>
       )}
     </div>
