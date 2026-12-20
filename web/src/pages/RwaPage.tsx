@@ -37,7 +37,7 @@ export default function RwaPage({ isAdmin }: { isAdmin: boolean }) {
         {section === 'updates' && <RwaFeed isAdmin={isAdmin} />}
         {section === 'committee' && <RwaBearers isAdmin={isAdmin} />}
         {section === 'documents' && <RwaDocuments isAdmin={isAdmin} />}
-        {section === 'funds' && <RwaFunds />}
+        {section === 'funds' && <RwaFunds isAdmin={isAdmin} />}
       </div>
     </>
   )

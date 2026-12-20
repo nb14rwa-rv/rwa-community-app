@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   validateExpense, validateReimbursement, validateDeposit, validateLink, validateFile, isDriveLink, sortSummaries, carriedNote,
-  hasNoBill, noBillSummary, ledgerCsv, categoryLabel, type ExpenseForm, type FundSummary, type LedgerEntry,
+  hasNoBill, noBillSummary, ledgerCsv, categoryLabel, filterLedger, filterCounts, filterTotal, entryLines, type ExpenseForm, type FundSummary, type LedgerEntry,
 } from './funds.ts'
 
 const today = '2026-12-19'
@@ -100,7 +100,8 @@ test('the closing note says surplus, shortfall or nothing', () => {
 
 const entry = (o: Partial<LedgerEntry>): LedgerEntry => ({
   kind: 'expense', entry_id: 'x', entry_date: today, who: 'w', detail: 'd', category: 'food', amount: 100, method: 'cash',
-  reference: null, paid_by_kind: 'association', reimbursement: null, bill_no: null, petty_cash: false, reversed: false, doc_count: 0, expense_id: null, reimbursement_id: null, ...o,
+  reference: null, paid_by_kind: 'association', reimbursement: null, bill_no: null, petty_cash: false, reversed: false, doc_count: 0, expense_id: null, reimbursement_id: null,
+  door: null, received_by: null, payee: null, paid_by_name: null, note: null, reversal_reason: null, ...o,
 })
 
 test('"no bill" means no bill number, no document and not reversed', () => {
@@ -120,4 +121,49 @@ test('the CSV quotes commas and quotes and neutralises formula-looking text', ()
   assert.match(line, /"tea, biscuits"/)
   assert.match(line, /,Food,/)
   assert.equal(categoryLabel('sound_light'), 'Sound and light')
+})
+
+const don = (o: Partial<LedgerEntry>) => entry({ kind: 'donation', who: 'Arun Shetty', detail: 'New Year 2027', category: null, method: 'upi', paid_by_kind: null, door: '232', ...o })
+const rows = [
+  don({ entry_id: 'd1', amount: 5000 }),
+  don({ entry_id: 'd2', amount: 1000, reversed: true }),
+  entry({ entry_id: 'e1', amount: 400, reimbursement: 'pending', paid_by_kind: 'volunteer' }),
+  entry({ entry_id: 'e2', amount: 300, bill_no: 'B9' }),
+  entry({ kind: 'deposit', entry_id: 'c1', amount: 2000, method: 'cash' }),
+]
+
+test('the All filter keeps reversed entries; every other filter leaves them out', () => {
+  assert.equal(filterLedger(rows, 'all').length, 5)
+  assert.deepEqual(filterLedger(rows, 'in').map((e) => e.entry_id), ['d1'])
+  assert.deepEqual(filterLedger(rows, 'out').map((e) => e.entry_id), ['e1', 'e2'])
+  assert.deepEqual(filterLedger(rows, 'banked').map((e) => e.entry_id), ['c1'])
+  assert.deepEqual(filterLedger(rows, 'payback').map((e) => e.entry_id), ['e1'])
+  assert.deepEqual(filterLedger(rows, 'nobill').map((e) => e.entry_id), ['e1'])
+})
+
+test('chip counts match the filters, and totals ignore reversed entries', () => {
+  assert.deepEqual(filterCounts(rows), { all: 5, in: 1, out: 2, banked: 1, payback: 1, nobill: 1 })
+  assert.equal(filterTotal(rows, 'in'), 5000)
+  assert.equal(filterTotal(rows, 'out'), 700)
+  assert.equal(filterTotal(rows, 'all'), null)
+})
+
+test('a cash donation reads with its door, receipt number and who received it; a UPI one with its reference', () => {
+  const cash = entryLines(don({ method: 'cash', reference: '702', received_by: 'Vinay', note: 'for stage' }))
+  assert.equal(cash.title, 'Arun Shetty · Door 232')
+  assert.deepEqual(cash.meta, ['Cash', 'Receipt 702', 'Received by Vinay', 'New Year 2027', 'for stage'])
+  const upi = entryLines(don({ method: 'upi', reference: '116431820103', door: null }))
+  assert.equal(upi.title, 'Arun Shetty')
+  assert.deepEqual(upi.meta, ['UPI', 'Ref 116431820103', 'New Year 2027'])
+})
+
+test('an expense reads with what it was for, payee, category, bill and who paid', () => {
+  const x = entryLines(entry({ detail: 'sound system advance', payee: 'Sound Co', category: 'sound_light', bill_no: 'SC-17', method: 'upi', reference: 'U1', paid_by_kind: 'volunteer', paid_by_name: 'Ravi' }))
+  assert.equal(x.title, 'sound system advance')
+  assert.deepEqual(x.meta, ['Sound Co', 'Sound and light', 'Bill SC-17', 'UPI', 'Ref U1', 'Paid by Ravi'])
+  assert.ok(entryLines(entry({ paid_by_kind: 'association', paid_by_name: 'Treasurer' })).meta.includes('Paid by the association'))
+})
+
+test('a cash deposit is titled as a bank deposit', () => {
+  assert.equal(entryLines(entry({ kind: 'deposit', detail: 'Cash deposited', reference: 'SLIP1', method: 'cash' })).title, 'Cash deposited to the bank')
 })
