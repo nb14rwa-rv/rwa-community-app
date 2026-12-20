@@ -6,7 +6,7 @@ const T = 'abc_DEF-123xyzABC_-098'
 
 function stub() {
   const m = new Map<string, string>()
-  ;(globalThis as any).sessionStorage = {
+  ;(globalThis as any).localStorage = {
     getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
     setItem: (k: string, v: string) => { m.set(k, String(v)) },
     removeItem: (k: string) => { m.delete(k) },
