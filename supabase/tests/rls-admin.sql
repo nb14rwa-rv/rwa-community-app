@@ -2785,6 +2785,11 @@ select t.denied($$select reverse_expense('$$ || :'exp3' || $$', 'again')$$, 'P00
 select t.ok('its reimbursement was reversed too: spent 1000, cash back to 300',
   (select spent = 1000 and balance = 1000 and cash_in_hand = 300 from event_fund_totals(:'ev1')));
 select t.ok('the ledger flags the reversed expense', (select reversed from event_ledger(:'ev1') where entry_id = :'exp3'));
+select t.ok('the ledger carries the donor door, who received the cash, who paid and why an entry was reversed',
+  (select door = 'T2' and reversal_reason = 'test cleanup' from event_ledger(:'ev1') where entry_id = :'evdh')
+  and (select received_by = 'Treasurer' from event_ledger(:'ev1') where entry_id = :'evdb')
+  and (select reversal_reason = 'wrong event' and paid_by_name = 'Meena' and payee is null from event_ledger(:'ev1') where entry_id = :'exp3')
+  and (select payee = 'Sound Co' and paid_by_name = 'Ravi' and reversal_reason is null from event_ledger(:'ev1') where entry_id = :'exp2'));
 select reverse_reimbursement(:'rb2', 'paid in error');
 select t.ok('a reversed reimbursement is open again', (select open_reimbursements = 1 and open_reimbursement_amount = 600 from event_fund_totals(:'ev1')));
 select t.denied($$select reverse_reimbursement('$$ || :'rb2' || $$', 'twice')$$, 'P0001', 'a reimbursement cannot be reversed twice', 'nothing to reverse');

@@ -11,9 +11,42 @@
 .fund-actions { flex-wrap: wrap; gap: 8px; }
 .fund-h { margin: 4px 0 0; font-size: 1rem; }
 
+/* Summary tiles: balance first and larger. */
+.fund-tiles { grid-template-columns: repeat(2, 1fr); }
+.fund-tiles > div { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; }
+.fund-tiles .fund-tile-main { grid-column: 1 / -1; }
+.fund-tiles .fund-tile-main dd { font-size: 1.5rem; }
+@media (min-width: 700px) {
+  .fund-tiles { grid-template-columns: repeat(3, 1fr); }
+  .fund-tiles .fund-tile-main { grid-column: auto; }
+}
+
+/* Filter chips: a horizontal strip that scrolls on a small screen. */
+.fund-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; }
+.fund-chip { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+.fund-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.fund-chip-n { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.fund-filter-total { margin: 0; }
+
+/* One card per entry. The left edge colours money in and money out; the sign and words carry it too. */
+.fund-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fund-entry { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; display: grid; gap: 4px; }
+.fund-entry.is-in { border-left-color: var(--good); }
+.fund-entry.is-out { border-left-color: var(--warn); }
+.fund-entry-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fund-amt { font-weight: 700; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.fund-entry.is-in .fund-amt { color: var(--good); }
+.fund-entry-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.fund-entry-meta { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.fund-tags { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.fund-entry-actions { flex-wrap: wrap; gap: 8px; }
+.fund-entry.is-reversed { opacity: 0.65; }
+.fund-entry.is-reversed .fund-amt, .fund-entry.is-reversed .fund-entry-title { text-decoration: line-through; }
+.fund-doc { align-items: center; gap: 8px; flex-wrap: wrap; }
+
 @media print {
   body * { visibility: hidden; }
-  .admin-sec[open], .admin-sec[open] * { visibility: visible; }
-  .admin-sec[open] { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; border: 0; }
-  .fund-actions, .fund-pick, .record-form, .admin-sec[open] button { display: none !important; }
+  .fund-admin, .fund-admin * { visibility: visible; }
+  .fund-admin { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; border: 0; }
+  .fund-actions, .fund-pick, .fund-chips, .record-form, .fund-admin button { display: none !important; }
 }

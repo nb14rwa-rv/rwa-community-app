@@ -4,13 +4,15 @@ import { useRwaRows } from '../lib/useRwaRows'
 import { formatRupees } from '../lib/dashboard'
 import { carriedNote, sortSummaries, type FundSummary } from '../lib/funds'
 import { formatDate } from '../lib/fees'
+import EventFundsSection from './EventFundsSection'
 import './rwa.css'
 
 const query = () => supabase.rpc('event_funds_summary') as unknown as PromiseLike<{ data: FundSummary[] | null; error: { message: string } | null }>
 
-/** What came in and went out for each event: totals only, never names or doors. Every signed-in verified resident reads it. */
-export default function RwaFunds() {
+/** Residents: what came in and went out for each event, totals only, never names or doors. Admins get the full ledger instead. */
+export default function RwaFunds({ isAdmin }: { isAdmin: boolean }) {
   const { rows, error } = useRwaRows<FundSummary>(query)
+  if (isAdmin) return <EventFundsSection />
   if (rows === null) return <p className="muted">Loading…</p>
   if (error) return <StateMessage kind="error" message={`Could not load the funds. ${error}`} />
   const list = sortSummaries(rows)

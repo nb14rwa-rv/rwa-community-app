@@ -1,4 +1,4 @@
-import type { PayMode } from './fees.ts'
+import { PAY_MODE_LABEL, type PayMode } from './fees.ts'
 
 export const EXPENSE_CATEGORIES = [
   { id: 'stage', label: 'Stage' },
@@ -156,6 +156,12 @@ export type LedgerEntry = {
   doc_count: number
   expense_id: string | null
   reimbursement_id: string | null
+  door: string | null
+  received_by: string | null
+  payee: string | null
+  paid_by_name: string | null
+  note: string | null
+  reversal_reason: string | null
 }
 
 /** An expense with neither a bill number nor an attached document: shown with a small "no bill" tag. */
@@ -182,4 +188,59 @@ export function ledgerCsv(rows: LedgerEntry[]): string {
     e.paid_by_kind ?? '', e.reimbursement ?? '', e.bill_no, e.doc_count, e.reversed ? 'yes' : '',
   ].map(cell).join(','))
   return [head.join(','), ...lines].join('\r\n')
+}
+
+
+export type LedgerFilter = 'all' | 'in' | 'out' | 'banked' | 'payback' | 'nobill'
+
+export const LEDGER_FILTERS: { id: LedgerFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'in', label: 'Money in' },
+  { id: 'out', label: 'Money out' },
+  { id: 'banked', label: 'Banked' },
+  { id: 'payback', label: 'To pay back' },
+  { id: 'nobill', label: 'No bill' },
+]
+
+/** All keeps reversed entries (greyed); every other filter shows live entries only. */
+export function filterLedger(rows: LedgerEntry[], f: LedgerFilter): LedgerEntry[] {
+  if (f === 'all') return rows
+  return rows.filter((e) => {
+    if (e.reversed) return false
+    if (f === 'in') return e.kind === 'donation'
+    if (f === 'out') return e.kind === 'expense'
+    if (f === 'banked') return e.kind === 'deposit'
+    if (f === 'payback') return e.kind === 'expense' && e.reimbursement === 'pending'
+    return hasNoBill(e)
+  })
+}
+
+export function filterCounts(rows: LedgerEntry[]): Record<LedgerFilter, number> {
+  const out = {} as Record<LedgerFilter, number>
+  for (const { id } of LEDGER_FILTERS) out[id] = filterLedger(rows, id).length
+  return out
+}
+
+/** The rupees in a filter; null for All, where in and out would mix. */
+export function filterTotal(rows: LedgerEntry[], f: LedgerFilter): number | null {
+  return f === 'all' ? null : filterLedger(rows, f).reduce((s, e) => s + e.amount, 0)
+}
+
+/** A card's heading and its small detail line, one fact per item. */
+export function entryLines(e: LedgerEntry): { title: string; meta: string[] } {
+  const mode = PAY_MODE_LABEL[e.method as PayMode] ?? e.method
+  const ref = e.reference ? (e.method === 'cash' ? `Receipt ${e.reference}` : `Ref ${e.reference}`) : null
+  const keep = (list: (string | null | undefined)[]) => list.filter((x): x is string => !!x)
+  if (e.kind === 'donation') {
+    return {
+      title: `${e.who ?? 'Donor'}${e.door ? ` · Door ${e.door}` : ''}`,
+      meta: keep([mode, ref, e.received_by ? `Received by ${e.received_by}` : null, e.detail, e.note]),
+    }
+  }
+  if (e.kind === 'deposit') return { title: 'Cash deposited to the bank', meta: keep([e.reference ? `Ref ${e.reference}` : null, e.note]) }
+  const paidBy = e.paid_by_kind === 'volunteer' ? `Paid by ${e.paid_by_name ?? 'a volunteer'}` : 'Paid by the association'
+  return {
+    title: e.detail ?? 'Expense',
+    meta: keep([e.payee, e.category ? categoryLabel(e.category) : null, e.bill_no ? `Bill ${e.bill_no}` : null, mode, e.reference ? `Ref ${e.reference}` : null, paidBy, e.note]),
+  }
 }
