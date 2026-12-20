@@ -940,6 +940,8 @@ insert into payments (charge_id, amount, method, paid_on, batch_id, reverses_pay
 -- anon
 set role anon;
 set request.jwt.claim.sub = '';
+select t.denied($$select * from road_subscription()$$, '42501', 'anon cannot execute road_subscription');
+select t.denied($$select * from road_doors('main', '7th main')$$, '42501', 'anon cannot execute road_doors');
 select t.denied($$select * from household_cards()$$, '42501', 'anon cannot execute household_cards');
 select t.denied($$select * from household_detail('HP1')$$, '42501', 'anon cannot execute household_detail');
 select t.denied($$select * from door_status()$$, '42501', 'anon cannot execute door_status');
@@ -953,11 +955,14 @@ set request.jwt.claim.sub = :V3;
 select t.ok('outsider gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
 select t.ok('outsider gets 0 rows from household_detail', (select count(*) from household_detail('HP1')) = 0);
 select t.ok('outsider gets 0 rows from door_status', (select count(*) from door_status()) = 0);
+select t.ok('outsider gets 0 rows from road_subscription', (select count(*) from road_subscription()) = 0);
 
 -- another resident (V2): the lists are admin-only, and another door's detail is empty
 set request.jwt.claim.sub = :V2;
 select t.ok('resident gets 0 rows from household_cards', (select count(*) from household_cards()) = 0);
 select t.ok('resident gets 0 rows from household_detail of another door', (select count(*) from household_detail('HP1')) = 0);
+select t.ok('resident gets 0 rows from road_subscription', (select count(*) from road_subscription()) = 0);
+select t.ok('resident gets 0 rows from road_doors', (select count(*) from road_doors('main', '7th main')) = 0);
 select t.ok('resident gets one door_status row per house', (select count(*) from door_status()) = :houses_total);
 select t.ok('door_status: only paid, unpaid or none', (select count(*) from door_status() where sub_status not in ('paid','unpaid','none')) = 0);
 select t.ok('door_status: owner paid but tenant not is unpaid, never paid', (select sub_status from door_status() where house_no = 'HP1') = 'unpaid');
@@ -979,6 +984,75 @@ select t.ok('household member sees household-shared phones but not private ones'
 
 -- admin (A1)
 set request.jwt.claim.sub = :A1;
+
+-- road_subscription / road_doors: admin-only, same paid rule as door_status. The road fixtures live in a transaction that is
+-- rolled back below, so the later household_cards road checks still see HP1 on Main A / 1st Cross and HP3 on Main B.
+-- HP1 and HP2 are the same main road spelled two ways, HP2 is also on a cross road, HP7 and HP9 share a cross road
+-- spelled two ways, HP3 is made the one charged door with no road at all.
+reset role;
+begin;
+update houses set main_road = '7th main' where house_no = 'HP1';
+update houses set main_road = '7th  Main ', cross_road = '3rd cross' where house_no = 'HP2';
+update houses set main_road = null where house_no = 'HP3';
+update houses set cross_road = '3rd cross' where house_no = 'HP7';
+update houses set cross_road = '3RD Cross' where house_no = 'HP9';
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('road_subscription: roads differing only by case or spacing are one road',
+  (select count(*) from road_subscription() where road_kind = 'main' and lower(btrim(regexp_replace(road, '\s+', ' ', 'g'))) = '7th main') = 1);
+select t.ok('road_subscription: 7th main is 2 doors, 1 paid, 1 unpaid, Rs 2000 collected, Rs 1000 due',
+  (select (doors, doors_paid, doors_unpaid, collected, due) = (2, 1, 1, 2000, 1000)
+     from road_subscription() where road_kind = 'main' and lower(btrim(regexp_replace(road, '\s+', ' ', 'g'))) = '7th main'));
+select t.ok('road_subscription: 3rd cross is 3 doors, 1 paid, 2 unpaid, Rs 1000 collected, Rs 2000 due (a reversed payment counts as unpaid)',
+  (select (doors, doors_paid, doors_unpaid, collected, due) = (3, 1, 2, 1000, 2000)
+     from road_subscription() where road_kind = 'cross' and lower(btrim(regexp_replace(road, '\s+', ' ', 'g'))) = '3rd cross'));
+select t.ok('road_subscription: charged doors with no road form one No road on file row',
+  (select count(*) from road_subscription() where road_kind = 'none') = 1
+  and (select road from road_subscription() where road_kind = 'none') = 'No road on file'
+  and (select doors from road_subscription() where road_kind = 'none')
+      = (select count(*) from door_status() where sub_status <> 'none' and main_road is null and cross_road is null));
+select t.ok('road_subscription agrees with door_status on every main and cross road',
+  (select count(*) from road_subscription() where road_kind in ('main', 'cross')) >= 2
+  and (select count(*) from (
+        select r.doors_paid, r.doors_unpaid,
+               (select count(*) from door_status() d where d.sub_status = 'paid'
+                   and lower(btrim(regexp_replace(case r.road_kind when 'main' then d.main_road else d.cross_road end, '\s+', ' ', 'g')))
+                       = lower(btrim(regexp_replace(r.road, '\s+', ' ', 'g')))) as p,
+               (select count(*) from door_status() d where d.sub_status = 'unpaid'
+                   and lower(btrim(regexp_replace(case r.road_kind when 'main' then d.main_road else d.cross_road end, '\s+', ' ', 'g')))
+                       = lower(btrim(regexp_replace(r.road, '\s+', ' ', 'g')))) as u
+          from road_subscription() r where r.road_kind in ('main', 'cross')) x
+        where x.p <> x.doors_paid or x.u <> x.doors_unpaid) = 0);
+select t.ok('road_doors: unpaid first, then door number, amounts due per door',
+  (select array_agg(house_no order by ord) from (select house_no, row_number() over () ord from road_doors('cross', '3rd cross')) x) = array['HP7', 'HP9', 'HP2']
+  and (select (paid, due) = (false, 1000) from road_doors('cross', '3rd cross') where house_no = 'HP7')
+  and (select (paid, due) = (true, 0) from road_doors('main', '7th main') where house_no = 'HP2')
+  and (select (paid, due) = (false, 1000) from road_doors('main', '7th main') where house_no = 'HP1'));
+select t.ok('road_doors: the road name is matched ignoring case and spacing, and the none row lists the partly paid door',
+  (select count(*) from road_doors('main', ' 7TH   main ')) = 2
+  and (select (paid, due) = (false, 500) from road_doors('none', 'No road on file') where house_no = 'HP3'));
+select t.ok('a door on both a main and a cross road is listed under each',
+  exists (select 1 from road_doors('main', '7th main') where house_no = 'HP2')
+  and exists (select 1 from road_doors('cross', '3rd cross') where house_no = 'HP2'));
+select t.ok('road_subscription for a year with no charges is empty', (select count(*) from road_subscription(1999)) = 0);
+select t.ok('road_subscription exposes only counts and amounts (no names)',
+  pg_get_function_result('road_subscription(integer)'::regprocedure)
+    = 'TABLE(road_kind text, road text, doors integer, doors_paid integer, doors_unpaid integer, collected integer, due integer)'
+  and pg_get_function_result('road_doors(text,text,integer)'::regprocedure) = 'TABLE(house_no text, paid boolean, due integer)');
+-- an overpaid charge never makes collected exceed the charge or due go negative
+reset role;
+insert into payments (charge_id, amount, method, paid_on, batch_id)
+  select id, 5000, 'legacy_receipt', current_date, gen_random_uuid() from fee_charges where house_no = 'HP2' and fee_type = 'subscription' and year = current_fy();
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('overpayment is capped: collected stays at the charge, due is never negative',
+  (select (collected, due) = (2000, 1000) from road_subscription() where road_kind = 'main' and lower(btrim(regexp_replace(road, '\s+', ' ', 'g'))) = '7th main')
+  and (select (paid, due) = (true, 0) from road_doors('main', '7th main') where house_no = 'HP2'));
+reset role;
+rollback;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+
 select t.ok('admin sees the hidden head by name',
   (select head_name from household_cards() where house_no = 'HP3') = 'Hidden Hugo');
 select t.ok('admin names include unconfirmed and hidden people',
