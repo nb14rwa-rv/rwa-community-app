@@ -11,15 +11,10 @@
 .fund-actions { flex-wrap: wrap; gap: 8px; }
 .fund-h { margin: 4px 0 0; font-size: 1rem; }
 
-/* Summary tiles: balance first and larger. */
-.fund-tiles { grid-template-columns: repeat(2, 1fr); }
-.fund-tiles > div { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; }
-.fund-tiles .fund-tile-main { grid-column: 1 / -1; }
-.fund-tiles .fund-tile-main dd { font-size: 1.5rem; }
-@media (min-width: 700px) {
-  .fund-tiles { grid-template-columns: repeat(3, 1fr); }
-  .fund-tiles .fund-tile-main { grid-column: auto; }
-}
+/* Summary tiles: balance first, full width; the rest two to a row. */
+.fund-summary .fund-tiles > div { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; }
+.fund-summary .fund-tiles .fund-tile-main { grid-column: 1 / -1; order: -1; }
+.fund-summary .fund-tiles .fund-tile-main dd { font-size: 1.5rem; }
 
 /* Filter chips: a horizontal strip that scrolls on a small screen. */
 .fund-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; }
