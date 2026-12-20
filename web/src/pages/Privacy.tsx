@@ -38,6 +38,13 @@ export default function Privacy() {
             references and dates. For cash payments, a photo of the receipt.
           </li>
           <li>
+            <strong>Event accounts:</strong> donations to an event or to general funds, and the association's expenses
+            on them. Bills, vouchers and quotations for those expenses may be kept as PDF or image files in a private
+            Google Drive folder owned by the RWA. Only the committee can open them, through this app, and they are
+            never shared by link. Residents see only an event's totals (collected, spent, balance), never names, doors
+            or bills.
+          </li>
+          <li>
             <strong>Changes to your details:</strong> residents' details are changed by the committee on request.
           </li>
           <li>
@@ -109,6 +116,8 @@ export default function Privacy() {
         <p>
           Data is stored in a Supabase database in India (Mumbai region). The website is served by Cloudflare. Your
           sign-in session is kept in your browser's local storage so you stay signed in; clear it by signing out.
+          Event bills and similar documents, where the committee has uploaded them, are kept in the RWA's own Google
+          Drive account. That account is used only for those files; the app has no access to anything else in it.
         </p>
       </section>
 
