@@ -35,7 +35,7 @@ export default function Privacy() {
           </li>
           <li>
             <strong>RWA membership and fees:</strong> your membership type, whether your fees are paid, and payment
-            references and dates. For cash payments, a photo of the receipt.
+            references and dates. For cash payments, the paper receipt number and the name of the person who received the cash.
           </li>
           <li>
             <strong>Event accounts:</strong> donations to an event or to general funds, and the association's expenses
@@ -53,8 +53,8 @@ export default function Privacy() {
             Turnstile, a check that blocks bots.
           </li>
           <li>
-            <strong>Activity log:</strong> a record of important actions, such as house claims being approved or
-            rejected, so the committee can be held to account.
+            <strong>Activity log:</strong> a record of important actions, such as payments being recorded or reversed
+            and administrators being added or removed, so the committee can be held to account.
           </li>
         </ul>
       </section>
@@ -92,8 +92,9 @@ export default function Privacy() {
             status is not shown in the directory.
           </li>
           <li>
-            <strong>Administrators:</strong> the elected committee members, whose roles are for a fixed term and need a
-            second administrator's approval. An auditor can see fee and payment records, but not personal details.
+            <strong>Administrators:</strong> committee members the RWA has chosen to run the app. Only the
+            association's own account can add or remove an administrator, and every such change is logged.
+            Administrators can see and change resident, fee and payment records.
           </li>
           <li>
             <strong>Everyone else:</strong> people who are not signed in, or who have not been verified as residents,
