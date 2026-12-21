@@ -2828,4 +2828,66 @@ select t.ok('the stored file entry is gone', not exists (select 1 from fund_docu
 select t.ok('removing a stored file is audited', (select count(*) from audit_log where action = 'fund_document_removed' and target_id = :'doc4') = 1);
 reset role;
 reset role;
+
+-- ------------------------------------------------------------------ event budgets
+\echo == event budgets
+reset role;
+set role anon;
+select t.denied($$select save_budget_line(gen_random_uuid(), null, 'food', 'x', 1, null, 100)$$, '42501', 'anon cannot execute save_budget_line');
+select t.denied($$select * from event_budget_lines$$, '42501', 'anon cannot read budget lines');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into events (title, starts_on) values ('Budget Test', current_date + 60) returning id as bev \gset
+insert into events (title, starts_on) values ('Budget Copy', current_date + 90) returning id as bev2 \gset
+select save_event_variable(:'bev', null, 'Attendees', 150) as bv1 \gset
+select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, ' attendees ', 10)$$, 'P0001', 'variable names are unique per event ignoring case and spaces', 'already has a variable');
+select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, 'Plates', -1)$$, 'P0001', 'a variable cannot be negative', 'cannot be negative');
+select save_budget_line(:'bev', null, 'food', 'Lunch', 1, :'bv1', 120) as bl1 \gset
+select save_budget_line(:'bev', null, 'stage', 'Stage hire', 1, null, 5000, 'flat') as bl2 \gset
+select t.ok('lines are saved and audited',
+  (select count(*) from event_budget_lines where event_id = :'bev') = 2
+  and (select count(*) from audit_log where action = 'budget_line_saved' and actor = :A1) >= 2);
+select t.denied($$select save_budget_line('$$ || :'bev' || $$', null, 'party', 'x', 1, null, 100)$$, 'P0001', 'an unknown category is refused', 'choose a category');
+select t.denied($$select save_budget_line('$$ || :'bev2' || $$', null, 'food', 'x', 1, '$$ || :'bv1' || $$', 100)$$, 'P0001', 'a line cannot use another event''s variable', 'another event');
+select t.denied($$select delete_event_variable('$$ || :'bv1' || $$')$$, 'P0001', 'a variable used by a line cannot be deleted', 'still uses');
+select save_budget_line(:'bev', :'bl1', 'food', 'Lunch packets', 2, null, 100) as bl1b \gset
+select t.ok('editing a line changes it in place', (select label = 'Lunch packets' and qty_variable_id is null and qty = 2 from event_budget_lines where id = :'bl1'));
+select delete_event_variable(:'bv1');
+select t.ok('an unused variable can be deleted', not exists (select 1 from event_variables where id = :'bv1'));
+select set_fund_target(:'bev', 50000);
+select t.ok('the target is stored and audited', (select fund_target = 50000 from events where id = :'bev')
+  and (select count(*) from audit_log where action = 'fund_target_set' and target_id = :'bev') = 1);
+select t.denied($$select set_fund_target('$$ || :'bev' || $$', -5)$$, 'P0001', 'a negative target is refused', 'cannot be negative');
+select set_fund_target(:'bev', null);
+select t.ok('a null target clears it', (select fund_target is null from events where id = :'bev'));
+select set_fund_target(:'bev', 40000);
+-- copy remaps variable links
+select save_event_variable(:'bev', null, 'Plates', 80) as bv2 \gset
+select save_budget_line(:'bev', null, 'food', 'Dinner', 1, :'bv2', 150) as bl3 \gset
+select copy_event_budget(:'bev', :'bev2', false);
+select t.ok('copy brings the lines, the variable and the target, with the link remapped',
+  (select count(*) from event_budget_lines where event_id = :'bev2') = 3
+  and (select count(*) from event_variables where event_id = :'bev2') = 1
+  and (select fund_target = 40000 from events where id = :'bev2')
+  and (select l.qty_variable_id = v.id from event_budget_lines l join event_variables v on v.event_id = :'bev2' where l.event_id = :'bev2' and l.label = 'Dinner'));
+select t.denied($$select copy_event_budget('$$ || :'bev' || $$', '$$ || :'bev2' || $$', false)$$, 'P0001', 'copy refuses to overwrite a budget', 'already has a budget');
+select copy_event_budget(:'bev', :'bev2', true);
+select t.ok('copy with replace does not duplicate', (select count(*) from event_budget_lines where event_id = :'bev2') = 3);
+-- residents and closed events
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident reads no budget rows', (select count(*) from event_budget_lines) = 0 and (select count(*) from event_variables) = 0);
+select t.denied($$select save_budget_line(gen_random_uuid(), null, 'food', 'x', 1, null, 100)$$, 'P0001', 'a resident cannot save a budget line', 'admins only');
+select t.denied($$select set_fund_target(gen_random_uuid(), 1)$$, 'P0001', 'a resident cannot set a target', 'admins only');
+select t.denied($$select copy_event_budget(gen_random_uuid(), gen_random_uuid(), true)$$, 'P0001', 'a resident cannot copy a budget', 'admins only');
+select t.denied($$insert into event_budget_lines (event_id, category, label, unit_cost) values (gen_random_uuid(), 'food', 'x', 1)$$, '42501', 'nobody can insert budget lines directly');
+set request.jwt.claim.sub = :A1;
+select close_event_funds(:'bev');
+select t.denied($$select save_budget_line('$$ || :'bev' || $$', null, 'food', 'late', 1, null, 100)$$, 'P0001', 'a closed event refuses a new line', 'closed');
+select t.denied($$select save_budget_line('$$ || :'bev' || $$', '$$ || :'bl2' || $$', 'stage', 'x', 1, null, 1)$$, 'P0001', 'a closed event refuses an edit', 'closed');
+select t.denied($$select delete_budget_line('$$ || :'bl2' || $$')$$, 'P0001', 'a closed event refuses a delete', 'closed');
+select t.denied($$select set_fund_target('$$ || :'bev' || $$', 1)$$, 'P0001', 'a closed event refuses a target change', 'closed');
+select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, 'Late', 1)$$, 'P0001', 'a closed event refuses a variable', 'closed');
+select t.denied($$select copy_event_budget('$$ || :'bev2' || $$', '$$ || :'bev' || $$', true)$$, 'P0001', 'a closed event cannot be copied into', 'closed');
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED
