@@ -92,3 +92,5 @@
 .cmp-n { grid-column: 2; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dashboard .donors-panel .tiles { margin: 0 0 0.5rem; }
 .dashboard .lapsed-list { margin: 0.25rem 0 0.5rem; padding-left: 1.1rem; display: grid; gap: 4px; font-size: 0.9rem; }
+.dashboard .paid-since { color: var(--good); font-weight: 600; font-size: 0.9rem; }
+.dashboard .reminders-page .row { flex-wrap: wrap; align-items: center; gap: 8px; }

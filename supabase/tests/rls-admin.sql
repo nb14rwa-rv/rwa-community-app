@@ -2951,4 +2951,45 @@ select t.ok('a resident gets no rows from any budget or donor read',
   and (select count(*) from donor_list('top', :'dev2')) = 0 and (select count(*) from never_donated_doors()) = 0
   and (select count(*) from event_budget(:'dev2')) = 0 and (select count(*) from event_variables_list(:'dev2')) = 0);
 reset role;
+
+-- ------------------------------------------------------------------ reminders page
+\echo == reminders page
+reset role;
+set role anon;
+select t.denied($$select * from reminder_worklist()$$, '42501', 'anon cannot execute reminder_worklist');
+select t.denied($$select * from reminder_log_entries()$$, '42501', 'anon cannot execute reminder_log_entries');
+reset role;
+insert into houses (house_no, plot_no, main_road, cross_road) values ('RM1', 901, 'Rm Main', 'Rm Cross');
+insert into people (house_no, full_name, source, seed_id) values ('RM1', 'Rm One', 'self', 'rm-1') returning id as rm_person \gset
+insert into rwa_memberships (person_id, house_no, type, registered_on) values (:'rm_person', 'RM1', 'LM', '2020-01-01');
+insert into fee_charges (person_id, house_no, fee_type, year, amount) values (:'rm_person', 'RM1', 'subscription', 2022, 800) returning id as rm_charge \gset
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('worklist: the door owes 800 for 2022, never reminded, with its roads',
+  (select owed_rupees = 800 and owed_years = array[2022] and times = 0 and last_sent_at is null and paid_since_rupees = 0
+          and main_road = 'Rm Main' and cross_road = 'Rm Cross' from reminder_worklist() where house_no = 'RM1'));
+select log_reminder('door', 'RM1');
+select log_reminder('door', 'RM1');
+select log_reminder('group');
+select t.ok('worklist counts two reminders and shows the last one',
+  (select times = 2 and last_sent_at is not null and paid_since_rupees = 0 from reminder_worklist() where house_no = 'RM1'));
+reset role;
+insert into payments (charge_id, amount, method, reference, paid_on, batch_id) values (:'rm_charge', 300, 'upi', 'RM-UPI-1', current_date, gen_random_uuid()) returning id as rm_pay \gset
+insert into payments (charge_id, amount, method, paid_on, batch_id, reverses_payment_id) values (:'rm_charge', -100, 'upi', current_date, gen_random_uuid(), :'rm_pay');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('worklist: paid since the last reminder is the net of payments and reversals, and the door still owes the rest',
+  (select paid_since_rupees = 200 and owed_rupees = 600 from reminder_worklist() where house_no = 'RM1'));
+select t.ok('worklist is ranked by amount owed, largest first',
+  (select bool_and(owed_rupees <= lag_owed) from (select owed_rupees, lag(owed_rupees) over (order by ord) as lag_owed from
+     (select owed_rupees, row_number() over () as ord from reminder_worklist()) x) y where lag_owed is not null));
+select t.ok('log: newest first, door and group entries, paid since for the door',
+  (select count(*) filter (where kind = 'door' and house_no = 'RM1') = 2 and count(*) filter (where kind = 'group') >= 1 from reminder_log_entries(500))
+  and (select paid_since_rupees = 200 from reminder_log_entries(500) where house_no = 'RM1' limit 1)
+  and (select bool_and(paid_since_rupees = 0) from reminder_log_entries(500) where kind = 'group'));
+select t.ok('log limit is honoured and never above 500', (select count(*) from reminder_log_entries(1)) = 1 and (select count(*) from reminder_log_entries(100000)) <= 500);
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident gets nothing from either reminder function',
+  (select count(*) from reminder_worklist()) = 0 and (select count(*) from reminder_log_entries(500)) = 0);
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

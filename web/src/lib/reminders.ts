@@ -39,3 +39,33 @@ export function reminderPhone(members: { is_head?: boolean; phones?: string[] | 
   const head = members.find((m) => m.is_head)
   return (head && usable(head)) || members.map(usable).find((p) => p) || null
 }
+
+/** One overdue door on the Reminders page, from reminder_worklist(). */
+export type WorkRow = {
+  house_no: string; main_road: string | null; cross_road: string | null; head_name: string | null
+  owed_years: number[]; owed_rupees: number; times: number; last_sent_at: string | null; paid_since_rupees: number
+}
+export type ReminderStatusFilter = 'never' | 'gap14' | 'gap30' | 'repeat' | 'paid_since'
+export type ReminderFilters = { roads: string[]; minYears: number; minAmount: number; status: ReminderStatusFilter[] }
+export const EMPTY_REMINDER_FILTERS: ReminderFilters = { roads: [], minYears: 0, minAmount: 0, status: [] }
+
+/** Groups combine with AND; the choices inside the road and status groups combine with OR. "Not reminded in N days" includes never reminded. */
+export function applyReminderFilters(rows: WorkRow[], f: ReminderFilters, now: Date = new Date()): WorkRow[] {
+  const quiet = (r: WorkRow, days: number) => r.times === 0 || r.last_sent_at === null || daysSince(r.last_sent_at, now) >= days
+  const matchStatus = (r: WorkRow, s: ReminderStatusFilter) =>
+    s === 'never' ? r.times === 0
+    : s === 'gap14' ? quiet(r, 14)
+    : s === 'gap30' ? quiet(r, 30)
+    : s === 'repeat' ? r.times >= 2
+    : r.paid_since_rupees > 0
+  return rows.filter((r) =>
+    (f.roads.length === 0 || f.roads.some((x) => x === r.main_road || x === r.cross_road))
+    && r.owed_years.length >= f.minYears
+    && r.owed_rupees >= f.minAmount
+    && (f.status.length === 0 || f.status.some((s) => matchStatus(r, s))))
+}
+
+/** How many filter groups are in use (for the badge on the Filter button). */
+export function activeReminderGroups(f: ReminderFilters): number {
+  return (f.roads.length > 0 ? 1 : 0) + (f.minYears > 0 ? 1 : 0) + (f.minAmount > 0 ? 1 : 0) + (f.status.length > 0 ? 1 : 0)
+}

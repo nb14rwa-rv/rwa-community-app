@@ -17,6 +17,7 @@ import Home from './pages/Home'
 import RwaPage from './pages/RwaPage'
 import HouseholdDetail from './pages/HouseholdDetail'
 import Directory from './pages/Directory'
+import RemindersPage from './pages/RemindersPage'
 import Dashboard from './pages/Dashboard'
 import Admin from './pages/Admin'
 import Privacy from './pages/Privacy'
@@ -129,6 +130,7 @@ function Signed() {
           <Route path="/rwa" element={verified || me.isAdmin ? <RwaPage isAdmin={me.isAdmin} /> : <Navigate to="/" />} />
           <Route path="/directory" element={verified || me.isAdmin ? <Directory isAdmin={me.isAdmin} houses={me.houses} /> : <Navigate to="/" />} />
           <Route path="/dashboard" element={me.isAdmin ? <Dashboard verified={verified} /> : <Navigate to="/" />} />
+          <Route path="/reminders" element={me.isAdmin ? <RemindersPage /> : <Navigate to="/" />} />
           <Route path="/admin" element={me.isAdmin ? <Admin isSuper={me.isSuper} /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

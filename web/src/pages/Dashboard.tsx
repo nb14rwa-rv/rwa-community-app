@@ -8,6 +8,7 @@ import { headlineTiles, isStale } from '../lib/dashboard'
 import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
+import { indexReminders } from '../lib/reminders'
 import RoadsCard from './RoadsCard'
 import DonationsOverview from './DonationsOverview'
 import DemographicsCard from './DemographicsCard'
@@ -57,7 +58,8 @@ export default function Dashboard({ verified = false }: { verified?: boolean }) 
             </p>
           )}
           <OverviewTab overview={overview} headline={headline} />
-          <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} reminders={reminders} />
+          <RemindersCard overdue={overdue} reminders={reminders} />
+          <CollectionsTab collections={collections} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} />
           <RoadsCard years={collections.map((c) => c.year)} />
         </>
       )}
@@ -110,5 +112,18 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
         ]}
       />
     </>
+  )
+}
+
+/** One card linking to the Reminders page, with the two numbers that matter: doors to chase and doors never reminded. */
+function RemindersCard({ overdue, reminders }: { overdue: { house_no: string }[]; reminders: Parameters<typeof indexReminders>[0] }) {
+  const idx = indexReminders(reminders)
+  const never = overdue.filter((d) => !idx.byDoor[d.house_no]).length
+  return (
+    <Link to="/reminders" className="claims-alert press">
+      <Icon name="message-circle" size={22} />
+      <span><strong>Reminders</strong><small>{overdue.length} doors to chase, {never} never reminded</small></span>
+      <Icon name="chevron-right" size={18} className="claims-alert-chev" />
+    </Link>
   )
 }

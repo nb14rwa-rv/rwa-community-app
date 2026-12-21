@@ -213,6 +213,10 @@ do $$ begin
   assert not has_function_privilege('anon', 'event_budget(uuid)', 'execute'), 'anon cannot call event_budget';
   assert not has_function_privilege('authenticated', 'donor_rows(uuid)', 'execute'), 'signed-in users cannot call donor_rows';
 end $$;
+do $$ begin
+  assert not has_function_privilege('anon', 'reminder_worklist(int,int)', 'execute'), 'anon cannot call reminder_worklist';
+  assert not has_function_privilege('anon', 'reminder_log_entries(int)', 'execute'), 'anon cannot call reminder_log_entries';
+end $$;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
 select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text,text)', 'execute');
 select 'anon execute on category functions (expect f)', has_function_privilege('anon', 'list_categories()', 'execute') or has_function_privilege('anon', 'add_category(text)', 'execute');
