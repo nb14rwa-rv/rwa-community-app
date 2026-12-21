@@ -45,3 +45,8 @@
   .fund-admin { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; border: 0; }
   .fund-actions, .fund-pick, .fund-chips, .record-form, .fund-admin button { display: none !important; }
 }
+
+/* Budget editor */
+.fund-budget { display: grid; gap: 10px; }
+.fund-sub { margin: 4px 0 0; font-size: 0.95rem; color: var(--muted); }
+.fund-form { display: grid; gap: 8px; }

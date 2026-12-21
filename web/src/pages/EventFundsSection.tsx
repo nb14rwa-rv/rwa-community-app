@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon'
 import { formatRupees } from '../lib/dashboard'
 import { formatDate } from '../lib/fees'
 import { LEDGER_FILTERS, carriedNote, categoryLabel, entryLines, filterCounts, filterLedger, filterTotal, hasNoBill, ledgerCsv, noBillSummary, type LedgerEntry, type LedgerFilter } from '../lib/funds'
+import BudgetEditor from './BudgetEditor'
 import { DepositFormView, ExpenseFormView, LinkFormView, ReimburseFormView } from './FundForms'
 import './subscription.css'
 import './funds.css'
@@ -133,6 +134,8 @@ export default function EventFundsSection() {
               )}
             </div>
           )}
+
+          {eventId && events && <BudgetEditor key={eventId} eventId={eventId} closed={closed} others={events.filter((e) => e.id !== eventId).map((e) => ({ id: e.id, title: e.title }))} />}
 
           {!closed && panel === null && (
             <div className="row fund-actions">
