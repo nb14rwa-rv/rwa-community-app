@@ -9,7 +9,7 @@ import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
 import RoadsCard from './RoadsCard'
-import DonationsSection from './DonationsSection'
+import DonationsOverview from './DonationsOverview'
 import DemographicsCard from './DemographicsCard'
 import './subscription.css'
 import './dashboard.css'
@@ -100,7 +100,7 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
           {headlineTiles(headline).map((t) => <Tile key={t.key} tile={t} />)}
         </div>
       )}
-      <DonationsSection />
+      <DonationsOverview />
       <DemographicsCard />
       <DonutChart
         title="Membership"
