@@ -2890,4 +2890,65 @@ select t.denied($$select set_fund_target('$$ || :'bev' || $$', 1)$$, 'P0001', 'a
 select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, 'Late', 1)$$, 'P0001', 'a closed event refuses a variable', 'closed');
 select t.denied($$select copy_event_budget('$$ || :'bev2' || $$', '$$ || :'bev' || $$', true)$$, 'P0001', 'a closed event cannot be copied into', 'closed');
 reset role;
+
+-- ------------------------------------------------------------------ budget and donor reads
+\echo == budget and donor reads
+reset role;
+set role anon;
+select t.denied($$select * from event_fund_overview()$$, '42501', 'anon cannot execute event_fund_overview');
+select t.denied($$select * from donor_list('top', null)$$, '42501', 'anon cannot execute donor_list');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into events (title, starts_on) values ('Donor Test 1', current_date + 100) returning id as dev1 \gset
+insert into events (title, starts_on) values ('Donor Test 2', current_date + 130) returning id as dev2 \gset
+select record_donation((select id from people where full_name = 'Seed Two'), null, 1000, 'upi', current_date, 'DN-1', null, null, null, :'dev1');
+select record_donation((select id from people where full_name = 'Seed Two'), null, 600, 'upi', current_date, 'DN-2', null, null, null, :'dev2');
+select record_donation(null, 'Ravi  Kumar', 300, 'cash', current_date, null, 'DN-R1', 'Treasurer', null, :'dev1');
+select record_donation(null, 'ravi kumar', 200, 'upi', current_date, 'DN-3', null, null, null, :'dev2');
+select record_donation(null, 'Meena Reversed', 5000, 'upi', current_date, 'DN-4', null, null, null, :'dev1') as dmeena \gset
+select record_donation(null, 'Lapsed Lal', 700, 'upi', current_date, 'DN-5', null, null, null, :'dev1');
+select reverse_donation(:'dmeena', 'entered twice');
+
+select t.ok('overview: event 1 collected 2000 from 3 donors, reversed gift not counted, no budget or target',
+  (select collected = 2000 and donors = 3 and budget = 0 and target is null and spent = 0 and avg_gift = 666 from event_fund_overview() where event_id = :'dev1'));
+select t.ok('overview: cash share is the percent of gifts paid in cash',
+  (select cash_share = 15 from event_fund_overview() where event_id = :'dev1'));
+select set_fund_target(:'dev2', 5000);
+select save_budget_line(:'dev2', null, 'food', 'Dinner', 1, null, 1000);
+select t.ok('overview: target and budget total appear, no spend gives zero not an error',
+  (select target = 5000 and budget = 1000 and spent = 0 and balance = 800 and cash_share = 0 and last_expense_on is null
+     from event_fund_overview() where event_id = :'dev2'));
+select t.ok('overview has a general-funds row', (select count(*) from event_fund_overview() where event_id is null) <= 1);
+select t.ok('event_budget returns the planned amount', (select planned = 1000 from event_budget(:'dev2')));
+select t.ok('event_variables_list counts users of a variable', (select count(*) from event_variables_list(:'dev2')) = 0);
+
+select t.ok('insights for event 2: 2 donors, both repeat, none new, one on the roll, one outside, and the lapsed count includes the donor who skipped it',
+  (select donors = 2 and new_donors = 0 and repeat_donors = 2 and lapsed_donors >= 1 and from_roll = 1 and outside = 1
+     from donor_insights(:'dev2') limit 1));
+select t.ok('insights for event 1: the reversed donor is not counted; two repeat donors and one new',
+  (select donors = 3 and new_donors = 1 and repeat_donors = 2 from donor_insights(:'dev1') limit 1));
+select t.ok('nobody who gave to event 1 is lapsed for event 1',
+  not exists (select 1 from donor_list('lapsed', :'dev1') where donor_name in ('Seed Two', 'Ravi  Kumar', 'ravi kumar', 'Lapsed Lal')));
+select t.ok('gift bands for event 2 put 600 in 500-999 and 200 under 500',
+  (select bool_and(band_count = case band_label when 'Under 500' then 1 when '500 to 999' then 1 else 0 end) from donor_insights(:'dev2')));
+select t.ok('typed names differing in case and spaces are one possible match; the roll donor is not',
+  (select count(*) = 2 and bool_or(possible_match and donor_key = 'n:ravi kumar') and bool_or(not possible_match and donor_name = 'Seed Two')
+     from donor_list('top', :'dev2')));
+select t.ok('top list ranks by total', (select donor_name = 'Seed Two' and total = 600 from donor_list('top', :'dev2') limit 1));
+select t.ok('the reversed donor is in no list', not exists (select 1 from donor_list('top', :'dev1') where donor_name = 'Meena Reversed')
+  and not exists (select 1 from donor_list('lapsed', :'dev2') where donor_name = 'Meena Reversed'));
+select t.ok('lapsed list for event 2 has the donor who only gave to event 1, and not those who gave to event 2',
+  exists (select 1 from donor_list('lapsed', :'dev2') where donor_name = 'Lapsed Lal' and total = 700)
+  and not exists (select 1 from donor_list('lapsed', :'dev2') where donor_name in ('Seed Two', 'ravi kumar')));
+select t.ok('a donor linked to a door is not listed among never-donated doors',
+  not exists (select 1 from never_donated_doors() where house_no = 'T2'));
+select t.ok('never-donated returns only door numbers', pg_get_function_result('never_donated_doors()'::regprocedure) = 'TABLE(house_no text)');
+
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident gets no rows from any budget or donor read',
+  (select count(*) from event_fund_overview()) = 0 and (select count(*) from donor_insights(:'dev2')) = 0
+  and (select count(*) from donor_list('top', :'dev2')) = 0 and (select count(*) from never_donated_doors()) = 0
+  and (select count(*) from event_budget(:'dev2')) = 0 and (select count(*) from event_variables_list(:'dev2')) = 0);
+reset role;
 \echo ALL ADMIN-PATH CHECKS PASSED

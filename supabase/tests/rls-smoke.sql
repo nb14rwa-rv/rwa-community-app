@@ -205,6 +205,14 @@ do $$ begin
   assert not has_function_privilege('anon', 'save_event_variable(uuid,uuid,text,numeric)', 'execute'), 'anon cannot call save_event_variable';
   assert not has_function_privilege('anon', 'copy_event_budget(uuid,uuid,boolean)', 'execute'), 'anon cannot call copy_event_budget';
 end $$;
+do $$ begin
+  assert not has_function_privilege('anon', 'event_fund_overview()', 'execute'), 'anon cannot call event_fund_overview';
+  assert not has_function_privilege('anon', 'donor_insights(uuid)', 'execute'), 'anon cannot call donor_insights';
+  assert not has_function_privilege('anon', 'donor_list(text,uuid)', 'execute'), 'anon cannot call donor_list';
+  assert not has_function_privilege('anon', 'never_donated_doors()', 'execute'), 'anon cannot call never_donated_doors';
+  assert not has_function_privilege('anon', 'event_budget(uuid)', 'execute'), 'anon cannot call event_budget';
+  assert not has_function_privilege('authenticated', 'donor_rows(uuid)', 'execute'), 'signed-in users cannot call donor_rows';
+end $$;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
 select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text,text)', 'execute');
 select 'anon execute on category functions (expect f)', has_function_privilege('anon', 'list_categories()', 'execute') or has_function_privilege('anon', 'add_category(text)', 'execute');
