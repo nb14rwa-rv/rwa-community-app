@@ -1,71 +1,117 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { Icon } from '../components/Icon'
-import AdminSection from '../components/AdminSection'
-import { donationLedger, type DonationRow } from '../lib/donations'
-import { PAY_MODE_LABEL, formatDate, type PayMode } from '../lib/fees'
-import './subscription.css'
+import { formatRupees } from '../lib/dashboard'
+import { categoryLabel } from '../lib/funds'
+import { categoryCompare, pctOf, type BudgetLine, type Variable } from '../lib/budget'
+import EventFundCards, { type FundOverview } from './EventFundCards'
+import DonorsPanel from './DonorsPanel'
 
-const SHOWN = 50
+type Cat = { category: string; total: number }
+type BudgetRow = { line_id: string; category: string; label: string; qty: number; qty_variable_id: string | null; unit_cost: number; planned: number }
 
-/** Admin: the latest donations, each with a Reverse action (a reason is required; the original row stays on record). */
+/** Dashboard Donations section (admins): per-event cards, planned vs actual by category, events compared, donors. Renders nothing for a non-admin or when there is nothing yet. */
 export default function DonationsSection() {
-  const [rows, setRows] = useState<DonationRow[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [reversing, setReversing] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    const { data, error: err } = await supabase
-      .from('donations')
-      .select('id,batch_id,donor_name,house_no,amount,method,paid_on,purpose,reverses_donation_id,created_at')
-      .order('created_at', { ascending: false }).limit(200)
-    if (err) { setError(err.message); setRows([]); return }
-    setError(null)
-    setRows((data as DonationRow[] | null) ?? [])
+  const [rows, setRows] = useState<FundOverview[] | null>(null)
+  const [pick, setPick] = useState<string>('')
+  useEffect(() => {
+    let cancelled = false
+    supabase.rpc('event_fund_overview').then(({ data }) => {
+      if (cancelled) return
+      const r = ((data as FundOverview[] | null) ?? [])
+      setRows(r)
+      const first = r.find((x) => x.event_id !== null && !x.closed) ?? r.find((x) => x.event_id !== null) ?? r[0]
+      if (first) setPick(first.event_id ?? 'general')
+    })
+    return () => { cancelled = true }
   }, [])
-  useEffect(() => { load() }, [load])
 
-  async function reverse(batchId: string) {
-    if (!reason.trim()) { setError('Enter the reason for the reversal.'); return }
-    setBusy(true); setError(null)
-    const { error: err } = await supabase.rpc('reverse_donation', { p_batch_id: batchId, p_reason: reason.trim() })
-    setBusy(false)
-    if (err) { setError(err.message); return }
-    setReversing(null); setReason('')
-    load()
-  }
-
-  const ledger = donationLedger(rows ?? []).slice(0, SHOWN)
+  const selected = rows?.find((r) => (r.event_id ?? 'general') === pick) ?? null
+  if (!rows || rows.length === 0 || !selected) return null
+  const eventId = selected.event_id
+  const maxMoney = Math.max(1, ...rows.map((r) => Math.max(r.collected, r.spent)))
 
   return (
-    <AdminSection icon="indian-rupee" title="Donations">
-      {rows === null && <p className="muted">Loading…</p>}
-      {rows !== null && ledger.length === 0 && !error && <p className="muted">No donations recorded yet.</p>}
-      <ul className="payment-history">
-        {ledger.map((d) => (
-          <li key={d.batch_id}>
-            <div className="pay-line">
-              <span>
-                {formatDate(d.paid_on)} · {d.donor_name}{d.house_no ? ` (door ${d.house_no})` : ''} · Rs {d.amount} · {PAY_MODE_LABEL[d.method as PayMode] ?? d.method}
-                {d.reversed && <span className="tag">Reversed</span>}
-              </span>
-              {!d.reversed && (
-                <button className="secondary press" onClick={() => { setReversing(reversing === d.batch_id ? null : d.batch_id); setReason('') }}>Reverse</button>
-              )}
-            </div>
-            {d.purpose && <small className="muted">{d.purpose}</small>}
-            {reversing === d.batch_id && (
-              <div className="row">
-                <input placeholder="Reason for reversal" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for reversal" />
-                <button className="btn-icon press" disabled={busy} onClick={() => reverse(d.batch_id)}>{busy ? 'Reversing…' : 'Confirm reversal'}</button>
-              </div>
-            )}
+    <section className="donations-section" aria-label="Donations">
+      <h2>Donations and events</h2>
+      <div className="fund-chips" role="group" aria-label="Event">
+        {rows.map((r) => (
+          <button key={r.event_id ?? 'general'} className="fund-chip press" aria-pressed={(r.event_id ?? 'general') === pick} onClick={() => setPick(r.event_id ?? 'general')}>{r.title}</button>
+        ))}
+      </div>
+      <EventFundCards row={selected} />
+      {eventId && <CategoryChart eventId={eventId} />}
+
+      {rows.length > 1 && (
+        <div className="card surface">
+          <h3 className="demo-sub">Events compared</h3>
+          <ul className="cmp-rows">
+            {rows.map((r) => (
+              <li key={r.event_id ?? 'general'} className="cmp-row" title={`${r.title}: collected ${formatRupees(r.collected)}, spent ${formatRupees(r.spent)}`}>
+                <span className="cmp-name">{r.title}</span>
+                <span className="cmp-bars">
+                  <span className="cmp-bar cmp-in" style={{ width: `${pctOf(r.collected, maxMoney)}%` }} />
+                  <span className="cmp-bar cmp-out" style={{ width: `${pctOf(r.spent, maxMoney)}%` }} />
+                </span>
+                <span className="cmp-n">{formatRupees(r.collected)} / {formatRupees(r.spent)}</span>
+              </li>
+            ))}
+          </ul>
+          <ul className="demo-legend">
+            <li><span className="demo-dot cmp-in" aria-hidden="true" />Collected</li>
+            <li><span className="demo-dot cmp-out" aria-hidden="true" />Spent</li>
+          </ul>
+        </div>
+      )}
+
+      <DonorsPanel key={eventId ?? 'fy'} eventId={eventId} />
+    </section>
+  )
+}
+
+function CategoryChart({ eventId }: { eventId: string }) {
+  const [data, setData] = useState<{ lines: BudgetLine[]; vars: Variable[]; actual: Cat[] } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      supabase.rpc('event_budget', { p_event_id: eventId }),
+      supabase.rpc('event_expense_categories', { p_event_id: eventId }),
+    ]).then(([b, c]) => {
+      if (cancelled) return
+      const lines = ((b.data as BudgetRow[] | null) ?? []).map((r) => ({ id: r.line_id, category: r.category, label: r.label, qty: 1, qty_variable_id: null, unit_cost: r.planned }))
+      setData({ lines, vars: [], actual: (c.data as Cat[] | null) ?? [] })
+    })
+    return () => { cancelled = true }
+  }, [eventId])
+  const cmp = useMemo(() => (data ? categoryCompare(data.lines, data.vars, data.actual) : []), [data])
+  if (cmp.length === 0) return null
+  const max = Math.max(1, ...cmp.map((c) => Math.max(c.planned, c.actual)))
+  return (
+    <div className="card surface">
+      <h3 className="demo-sub">Planned vs actual</h3>
+      <ul className="cmp-rows">
+        {cmp.map((c) => (
+          <li key={c.category} className="cmp-row" title={`${categoryLabel(c.category)}: planned ${formatRupees(c.planned)}, spent ${formatRupees(c.actual)}`}>
+            <span className="cmp-name">{categoryLabel(c.category)}</span>
+            <span className="cmp-bars">
+              <span className="cmp-bar cmp-plan" style={{ width: `${pctOf(c.planned, max)}%` }} />
+              <span className={`cmp-bar ${c.planned > 0 && c.actual > c.planned ? 'cmp-over' : 'cmp-out'}`} style={{ width: `${pctOf(c.actual, max)}%` }} />
+            </span>
+            <span className="cmp-n">{formatRupees(c.planned)} / {formatRupees(c.actual)}</span>
           </li>
         ))}
       </ul>
-      {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
-    </AdminSection>
+      <ul className="demo-legend">
+        <li><span className="demo-dot cmp-plan" aria-hidden="true" />Planned</li>
+        <li><span className="demo-dot cmp-out" aria-hidden="true" />Spent</li>
+        <li><span className="demo-dot cmp-over" aria-hidden="true" />Over plan</li>
+      </ul>
+      <details className="demo-details">
+        <summary>Show as table</summary>
+        <table className="demo-table">
+          <thead><tr><th scope="col">Category</th><th scope="col">Planned</th><th scope="col">Spent</th></tr></thead>
+          <tbody>{cmp.map((c) => <tr key={c.category}><th scope="row">{categoryLabel(c.category)}</th><td>{formatRupees(c.planned)}</td><td>{formatRupees(c.actual)}</td></tr>)}</tbody>
+        </table>
+      </details>
+    </div>
   )
 }

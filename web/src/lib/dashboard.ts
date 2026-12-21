@@ -131,12 +131,17 @@ export function formatRupees(n: number): string {
 }
 
 export type TileTone = 'good' | 'warn' | 'bad' | 'neutral'
-export type HeadlineTile = { key: string; label: string; value: string; caption: string; tone: TileTone }
+/** `short`, `big`, `note` and `progress` are the compact card view; `label`, `value` and `caption` keep the full wording. */
+export type HeadlineTile = {
+  key: string; label: string; value: string; caption: string; tone: TileTone
+  short: string; big: string; note: string; progress: number | null
+}
+type TileBase = { key: string; label: string; value: string; caption: string; tone: TileTone }
 
 /** The six headline tiles, collections first. All wording and the staleness rule live here so they are tested. */
-export function headlineTiles(h: Headline): HeadlineTile[] {
+function baseTiles(h: Headline): TileBase[] {
   const stale = isStale(h.days_stale)
-  const collected: HeadlineTile = (() => {
+  const collected: TileBase = (() => {
     const label = 'Collected this year'
     if (h.last_payment_on === null) {
       return { key: 'collected', label, value: 'No payments entered', caption: 'Nothing recorded yet', tone: 'warn' }
@@ -192,4 +197,44 @@ export function yearsSummary(years: number[]): string {
   if (run && ys.length >= 3) return `${fyLabel(ys[0])} to ${fyLabel(ys[ys.length - 1])}`
   if (ys.length === 2) return `${fyLabel(ys[0])} and ${fyLabel(ys[1])}`
   return ys.map((y) => fyLabel(y)).join(', ')
+}
+
+/** Compact card view for each tile: a short label, one big figure, an optional progress bar and one short note. */
+export function headlineTiles(h: Headline): HeadlineTile[] {
+  const stale = isStale(h.days_stale)
+  const view: Record<string, { short: string; big: string; note: string; progress: number | null }> = {
+    collected: {
+      short: 'Collected',
+      big: h.last_payment_on === null ? 'None yet' : stale ? 'Not updated' : h.fy_billed > 0 ? `${percent(h.fy_collected, h.fy_billed)}%` : 'No charges',
+      note: h.last_payment_on === null ? 'No payments entered'
+        : stale ? `Last entry ${formatDate(h.last_payment_on)}`
+        : h.fy_billed > 0 ? `${formatRupees(h.fy_collected)} of ${formatRupees(h.fy_billed)}` : fyLabel(h.fy_year),
+      progress: h.last_payment_on !== null && !stale && h.fy_billed > 0 ? percent(h.fy_collected, h.fy_billed) : null,
+    },
+    outstanding: {
+      short: 'Outstanding', big: formatRupees(h.outstanding_rupees),
+      note: `${h.outstanding_doors} ${h.outstanding_doors === 1 ? 'door' : 'doors'}${stale ? ' · not up to date' : ''}`, progress: null,
+    },
+    members: {
+      short: 'Members on file', big: `${h.doors_with_member}/${h.doors_nonvacant}`,
+      note: `${percent(h.doors_with_member, h.doors_nonvacant)}% of doors`, progress: percent(h.doors_with_member, h.doors_nonvacant),
+    },
+    signedin: {
+      short: 'Signed in', big: `${h.people_signed_in}/${h.people_total}`,
+      note: `${h.signups_7d} new this week`, progress: percent(h.people_signed_in, h.people_total),
+    },
+    heads: {
+      short: 'Heads confirmed', big: `${h.doors_with_head}/${h.doors_nonvacant}`,
+      note: `${percent(h.doors_with_head, h.doors_nonvacant)}% of doors`, progress: percent(h.doors_with_head, h.doors_nonvacant),
+    },
+    needs: {
+      short: 'Needs you', big: String(h.needs_you),
+      note: h.needs_you > 0
+        ? [[h.pending_listings, 'listings'], [h.pending_claims, 'claims'], [h.stale_invites, 'invites']]
+            .filter(([n]) => (n as number) > 0).map(([n, l]) => `${n} ${l}`).join(' · ')
+        : 'All clear',
+      progress: null,
+    },
+  }
+  return baseTiles(h).map((t) => ({ ...t, ...view[t.key] }))
 }

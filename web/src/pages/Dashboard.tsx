@@ -9,7 +9,7 @@ import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
 import RoadsCard from './RoadsCard'
-import DonationsCard from './DonationsCard'
+import DonationsSection from './DonationsSection'
 import DemographicsCard from './DemographicsCard'
 import './subscription.css'
 import './dashboard.css'
@@ -76,11 +76,18 @@ const TILE_ICON: Record<string, IconName> = {
 
 function Tile({ tile }: { tile: HeadlineTile }) {
   return (
-    <div className={`tile tone-${tile.tone}`}>
-      <Icon name={TILE_ICON[tile.key] ?? 'circle-check'} size={20} className="tile-icon" />
-      <span className={tile.value.length > 12 ? 'tile-value tile-value-long' : 'tile-value'}>{tile.value}</span>
-      <span className="tile-label">{tile.label}</span>
-      <span className="tile-caption">{tile.caption}</span>
+    <div className={`tile tone-${tile.tone}`} title={tile.caption}>
+      <span className="tile-head">
+        <span className="tile-chip"><Icon name={TILE_ICON[tile.key] ?? 'circle-check'} size={16} /></span>
+        <span className="tile-label">{tile.short}</span>
+      </span>
+      <span className="tile-value">{tile.big}</span>
+      {tile.progress !== null && (
+        <span className="tile-bar" role="progressbar" aria-label={tile.short} aria-valuemin={0} aria-valuemax={100} aria-valuenow={tile.progress}>
+          <span style={{ width: `${tile.progress}%` }} />
+        </span>
+      )}
+      <span className="tile-caption">{tile.note}</span>
     </div>
   )
 }
@@ -93,7 +100,7 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
           {headlineTiles(headline).map((t) => <Tile key={t.key} tile={t} />)}
         </div>
       )}
-      <DonationsCard />
+      <DonationsSection />
       <DemographicsCard />
       <DonutChart
         title="Membership"
