@@ -1,6 +1,8 @@
 /* Bottom sheet: sits above the tab bar and the WhatsApp button. */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(27, 31, 36, 0.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 560px; max-height: 90dvh; display: flex; flex-direction: column; border-radius: var(--r-card) var(--r-card) 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); animation: sheet-up var(--dur-med) var(--ease-spring); }
+/* Solid, unlike other surfaces: a form must not be read over the page behind it. */
+.sheet.surface { background: var(--card); }
 .sheet:focus { outline: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sheet-head h2 { margin: 0; font-size: 1.1rem; }
