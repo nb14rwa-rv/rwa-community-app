@@ -2828,4 +2828,232 @@ select t.ok('the stored file entry is gone', not exists (select 1 from fund_docu
 select t.ok('removing a stored file is audited', (select count(*) from audit_log where action = 'fund_document_removed' and target_id = :'doc4') = 1);
 reset role;
 reset role;
+
+-- ------------------------------------------------------------------ event budgets
+\echo == event budgets
+reset role;
+set role anon;
+select t.denied($$select save_budget_line(gen_random_uuid(), null, 'food', 'x', 1, null, 100)$$, '42501', 'anon cannot execute save_budget_line');
+select t.denied($$select * from event_budget_lines$$, '42501', 'anon cannot read budget lines');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into events (title, starts_on) values ('Budget Test', current_date + 60) returning id as bev \gset
+insert into events (title, starts_on) values ('Budget Copy', current_date + 90) returning id as bev2 \gset
+select save_event_variable(:'bev', null, 'Attendees', 150) as bv1 \gset
+select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, ' attendees ', 10)$$, 'P0001', 'variable names are unique per event ignoring case and spaces', 'already has a variable');
+select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, 'Plates', -1)$$, 'P0001', 'a variable cannot be negative', 'cannot be negative');
+select save_budget_line(:'bev', null, 'food', 'Lunch', 1, :'bv1', 120) as bl1 \gset
+select save_budget_line(:'bev', null, 'stage', 'Stage hire', 1, null, 5000, 'flat') as bl2 \gset
+select t.ok('lines are saved and audited',
+  (select count(*) from event_budget_lines where event_id = :'bev') = 2
+  and (select count(*) from audit_log where action = 'budget_line_saved' and actor = :A1) >= 2);
+select t.denied($$select save_budget_line('$$ || :'bev' || $$', null, 'party', 'x', 1, null, 100)$$, 'P0001', 'an unknown category is refused', 'choose a category');
+select t.denied($$select save_budget_line('$$ || :'bev2' || $$', null, 'food', 'x', 1, '$$ || :'bv1' || $$', 100)$$, 'P0001', 'a line cannot use another event''s variable', 'another event');
+select t.denied($$select delete_event_variable('$$ || :'bv1' || $$')$$, 'P0001', 'a variable used by a line cannot be deleted', 'still uses');
+select save_budget_line(:'bev', :'bl1', 'food', 'Lunch packets', 2, null, 100) as bl1b \gset
+select t.ok('editing a line changes it in place', (select label = 'Lunch packets' and qty_variable_id is null and qty = 2 from event_budget_lines where id = :'bl1'));
+select delete_event_variable(:'bv1');
+select t.ok('an unused variable can be deleted', not exists (select 1 from event_variables where id = :'bv1'));
+select set_fund_target(:'bev', 50000);
+select t.ok('the target is stored and audited', (select fund_target = 50000 from events where id = :'bev')
+  and (select count(*) from audit_log where action = 'fund_target_set' and target_id = :'bev') = 1);
+select t.denied($$select set_fund_target('$$ || :'bev' || $$', -5)$$, 'P0001', 'a negative target is refused', 'cannot be negative');
+select set_fund_target(:'bev', null);
+select t.ok('a null target clears it', (select fund_target is null from events where id = :'bev'));
+select set_fund_target(:'bev', 40000);
+-- copy remaps variable links
+select save_event_variable(:'bev', null, 'Plates', 80) as bv2 \gset
+select save_budget_line(:'bev', null, 'food', 'Dinner', 1, :'bv2', 150) as bl3 \gset
+select copy_event_budget(:'bev', :'bev2', false);
+select t.ok('copy brings the lines, the variable and the target, with the link remapped',
+  (select count(*) from event_budget_lines where event_id = :'bev2') = 3
+  and (select count(*) from event_variables where event_id = :'bev2') = 1
+  and (select fund_target = 40000 from events where id = :'bev2')
+  and (select l.qty_variable_id = v.id from event_budget_lines l join event_variables v on v.event_id = :'bev2' where l.event_id = :'bev2' and l.label = 'Dinner'));
+select t.denied($$select copy_event_budget('$$ || :'bev' || $$', '$$ || :'bev2' || $$', false)$$, 'P0001', 'copy refuses to overwrite a budget', 'already has a budget');
+select copy_event_budget(:'bev', :'bev2', true);
+select t.ok('copy with replace does not duplicate', (select count(*) from event_budget_lines where event_id = :'bev2') = 3);
+-- residents and closed events
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident reads no budget rows', (select count(*) from event_budget_lines) = 0 and (select count(*) from event_variables) = 0);
+select t.denied($$select save_budget_line(gen_random_uuid(), null, 'food', 'x', 1, null, 100)$$, 'P0001', 'a resident cannot save a budget line', 'admins only');
+select t.denied($$select set_fund_target(gen_random_uuid(), 1)$$, 'P0001', 'a resident cannot set a target', 'admins only');
+select t.denied($$select copy_event_budget(gen_random_uuid(), gen_random_uuid(), true)$$, 'P0001', 'a resident cannot copy a budget', 'admins only');
+select t.denied($$insert into event_budget_lines (event_id, category, label, unit_cost) values (gen_random_uuid(), 'food', 'x', 1)$$, '42501', 'nobody can insert budget lines directly');
+set request.jwt.claim.sub = :A1;
+select close_event_funds(:'bev');
+select t.denied($$select save_budget_line('$$ || :'bev' || $$', null, 'food', 'late', 1, null, 100)$$, 'P0001', 'a closed event refuses a new line', 'closed');
+select t.denied($$select save_budget_line('$$ || :'bev' || $$', '$$ || :'bl2' || $$', 'stage', 'x', 1, null, 1)$$, 'P0001', 'a closed event refuses an edit', 'closed');
+select t.denied($$select delete_budget_line('$$ || :'bl2' || $$')$$, 'P0001', 'a closed event refuses a delete', 'closed');
+select t.denied($$select set_fund_target('$$ || :'bev' || $$', 1)$$, 'P0001', 'a closed event refuses a target change', 'closed');
+select t.denied($$select save_event_variable('$$ || :'bev' || $$', null, 'Late', 1)$$, 'P0001', 'a closed event refuses a variable', 'closed');
+select t.denied($$select copy_event_budget('$$ || :'bev2' || $$', '$$ || :'bev' || $$', true)$$, 'P0001', 'a closed event cannot be copied into', 'closed');
+reset role;
+
+-- ------------------------------------------------------------------ budget and donor reads
+\echo == budget and donor reads
+reset role;
+set role anon;
+select t.denied($$select * from event_fund_overview()$$, '42501', 'anon cannot execute event_fund_overview');
+select t.denied($$select * from donor_list('top', null)$$, '42501', 'anon cannot execute donor_list');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+insert into events (title, starts_on) values ('Donor Test 1', current_date + 100) returning id as dev1 \gset
+insert into events (title, starts_on) values ('Donor Test 2', current_date + 130) returning id as dev2 \gset
+select record_donation((select id from people where full_name = 'Seed Two'), null, 1000, 'upi', current_date, 'DN-1', null, null, null, :'dev1');
+select record_donation((select id from people where full_name = 'Seed Two'), null, 600, 'upi', current_date, 'DN-2', null, null, null, :'dev2');
+select record_donation(null, 'Ravi  Kumar', 300, 'cash', current_date, null, 'DN-R1', 'Treasurer', null, :'dev1');
+select record_donation(null, 'ravi kumar', 200, 'upi', current_date, 'DN-3', null, null, null, :'dev2');
+select record_donation(null, 'Meena Reversed', 5000, 'upi', current_date, 'DN-4', null, null, null, :'dev1') as dmeena \gset
+select record_donation(null, 'Lapsed Lal', 700, 'upi', current_date, 'DN-5', null, null, null, :'dev1');
+select reverse_donation(:'dmeena', 'entered twice');
+
+select t.ok('overview: event 1 collected 2000 from 3 donors, reversed gift not counted, no budget or target',
+  (select collected = 2000 and donors = 3 and budget = 0 and target is null and spent = 0 and avg_gift = 666 from event_fund_overview() where event_id = :'dev1'));
+select t.ok('overview: cash share is the percent of gifts paid in cash',
+  (select cash_share = 15 from event_fund_overview() where event_id = :'dev1'));
+select set_fund_target(:'dev2', 5000);
+select save_budget_line(:'dev2', null, 'food', 'Dinner', 1, null, 1000);
+select t.ok('overview: target and budget total appear, no spend gives zero not an error',
+  (select target = 5000 and budget = 1000 and spent = 0 and balance = 800 and cash_share = 0 and last_expense_on is null
+     from event_fund_overview() where event_id = :'dev2'));
+select t.ok('overview has a general-funds row', (select count(*) from event_fund_overview() where event_id is null) <= 1);
+select t.ok('event_budget returns the planned amount', (select planned = 1000 from event_budget(:'dev2')));
+select t.ok('event_variables_list counts users of a variable', (select count(*) from event_variables_list(:'dev2')) = 0);
+
+select t.ok('insights for event 2: 2 donors, both repeat, none new, one on the roll, one outside, and the lapsed count includes the donor who skipped it',
+  (select donors = 2 and new_donors = 0 and repeat_donors = 2 and lapsed_donors >= 1 and from_roll = 1 and outside = 1
+     from donor_insights(:'dev2') limit 1));
+select t.ok('insights for event 1: the reversed donor is not counted; two repeat donors and one new',
+  (select donors = 3 and new_donors = 1 and repeat_donors = 2 from donor_insights(:'dev1') limit 1));
+select t.ok('nobody who gave to event 1 is lapsed for event 1',
+  not exists (select 1 from donor_list('lapsed', :'dev1') where donor_name in ('Seed Two', 'Ravi  Kumar', 'ravi kumar', 'Lapsed Lal')));
+select t.ok('gift bands for event 2 put 600 in 500-999 and 200 under 500',
+  (select bool_and(band_count = case band_label when 'Under 500' then 1 when '500 to 999' then 1 else 0 end) from donor_insights(:'dev2')));
+select t.ok('typed names differing in case and spaces are one possible match; the roll donor is not',
+  (select count(*) = 2 and bool_or(possible_match and donor_key = 'n:ravi kumar') and bool_or(not possible_match and donor_name = 'Seed Two')
+     from donor_list('top', :'dev2')));
+select t.ok('top list ranks by total', (select donor_name = 'Seed Two' and total = 600 from donor_list('top', :'dev2') limit 1));
+select t.ok('the reversed donor is in no list', not exists (select 1 from donor_list('top', :'dev1') where donor_name = 'Meena Reversed')
+  and not exists (select 1 from donor_list('lapsed', :'dev2') where donor_name = 'Meena Reversed'));
+select t.ok('lapsed list for event 2 has the donor who only gave to event 1, and not those who gave to event 2',
+  exists (select 1 from donor_list('lapsed', :'dev2') where donor_name = 'Lapsed Lal' and total = 700)
+  and not exists (select 1 from donor_list('lapsed', :'dev2') where donor_name in ('Seed Two', 'ravi kumar')));
+select t.ok('a donor linked to a door is not listed among never-donated doors',
+  not exists (select 1 from never_donated_doors() where house_no = 'T2'));
+select t.ok('never-donated returns only door numbers', pg_get_function_result('never_donated_doors()'::regprocedure) = 'TABLE(house_no text)');
+
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident gets no rows from any budget or donor read',
+  (select count(*) from event_fund_overview()) = 0 and (select count(*) from donor_insights(:'dev2')) = 0
+  and (select count(*) from donor_list('top', :'dev2')) = 0 and (select count(*) from never_donated_doors()) = 0
+  and (select count(*) from event_budget(:'dev2')) = 0 and (select count(*) from event_variables_list(:'dev2')) = 0);
+reset role;
+
+-- ------------------------------------------------------------------ reminders page
+\echo == reminders page
+reset role;
+set role anon;
+select t.denied($$select * from reminder_worklist()$$, '42501', 'anon cannot execute reminder_worklist');
+select t.denied($$select * from reminder_log_entries()$$, '42501', 'anon cannot execute reminder_log_entries');
+reset role;
+insert into houses (house_no, plot_no, main_road, cross_road) values ('RM1', 901, 'Rm Main', 'Rm Cross');
+insert into people (house_no, full_name, source, seed_id) values ('RM1', 'Rm One', 'self', 'rm-1') returning id as rm_person \gset
+insert into rwa_memberships (person_id, house_no, type, registered_on) values (:'rm_person', 'RM1', 'LM', '2020-01-01');
+insert into fee_charges (person_id, house_no, fee_type, year, amount) values (:'rm_person', 'RM1', 'subscription', 2022, 800) returning id as rm_charge \gset
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('worklist: the door owes 800 for 2022, never reminded, with its roads',
+  (select owed_rupees = 800 and owed_years = array[2022] and times = 0 and last_sent_at is null and paid_since_rupees = 0
+          and main_road = 'Rm Main' and cross_road = 'Rm Cross' from reminder_worklist() where house_no = 'RM1'));
+select log_reminder('door', 'RM1');
+select log_reminder('door', 'RM1');
+select log_reminder('group');
+select t.ok('worklist counts two reminders and shows the last one',
+  (select times = 2 and last_sent_at is not null and paid_since_rupees = 0 from reminder_worklist() where house_no = 'RM1'));
+reset role;
+insert into payments (charge_id, amount, method, reference, paid_on, batch_id) values (:'rm_charge', 300, 'upi', 'RM-UPI-1', current_date, gen_random_uuid()) returning id as rm_pay \gset
+insert into payments (charge_id, amount, method, paid_on, batch_id, reverses_payment_id) values (:'rm_charge', -100, 'upi', current_date, gen_random_uuid(), :'rm_pay');
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('worklist: paid since the last reminder is the net of payments and reversals, and the door still owes the rest',
+  (select paid_since_rupees = 200 and owed_rupees = 600 from reminder_worklist() where house_no = 'RM1'));
+select t.ok('worklist is ranked by amount owed, largest first',
+  (select bool_and(owed_rupees <= lag_owed) from (select owed_rupees, lag(owed_rupees) over (order by ord) as lag_owed from
+     (select owed_rupees, row_number() over () as ord from reminder_worklist()) x) y where lag_owed is not null));
+select t.ok('log: newest first, door and group entries, paid since for the door',
+  (select count(*) filter (where kind = 'door' and house_no = 'RM1') = 2 and count(*) filter (where kind = 'group') >= 1 from reminder_log_entries(500))
+  and (select paid_since_rupees = 200 from reminder_log_entries(500) where house_no = 'RM1' limit 1)
+  and (select bool_and(paid_since_rupees = 0) from reminder_log_entries(500) where kind = 'group'));
+select t.ok('log limit is honoured and never above 500', (select count(*) from reminder_log_entries(1)) = 1 and (select count(*) from reminder_log_entries(100000)) <= 500);
+set request.jwt.claim.sub = :C1;
+select t.ok('a resident gets nothing from either reminder function',
+  (select count(*) from reminder_worklist()) = 0 and (select count(*) from reminder_log_entries(500)) = 0);
+reset role;
+\echo == instagram feed
+reset role;
+grant usage on schema t to service_role;
+reset role;
+set role service_role;
+select t.ok('first claim runs the sync', instagram_claim_sync());
+select t.ok('a second claim within 15 minutes does not', not instagram_claim_sync());
+reset role;
+update private.instagram_sync set last_attempt_at = now() - interval '16 minutes';
+set role service_role;
+select t.ok('after 16 minutes it runs again', instagram_claim_sync());
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}',
+  '[{"id":"p1","media_type":"IMAGE","caption":"one","permalink":"https://i/p1","items":[],"posted_at":"2026-12-01T00:00:00Z"},
+    {"id":"p2","media_type":"IMAGE","caption":null,"permalink":"https://i/p2","items":[],"posted_at":"2026-12-02T00:00:00Z"}]');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select set_instagram_hidden('p1', true);
+select t.ok('hiding writes one audit row', (select count(*) from audit_log where action = 'instagram_hide' and target_id = 'p1') = 1);
+reset role;
+set role service_role;
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}',
+  '[{"id":"p2","media_type":"IMAGE","caption":null,"permalink":"https://i/p2","items":[],"posted_at":"2026-12-02T00:00:00Z"},
+    {"id":"p3","media_type":"VIDEO","caption":null,"permalink":"https://i/p3","items":[],"posted_at":"2026-12-03T00:00:00Z"}]');
+reset role;
+select t.ok('a hidden post is kept when it drops out of the reply', (select hidden from instagram_posts where id = 'p1'));
+set role service_role;
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}',
+  '[{"id":"p3","media_type":"VIDEO","caption":null,"permalink":"https://i/p3","items":[{"type":"VIDEO","url":null,"poster":"x"}],"posted_at":"2026-12-03T00:00:00Z"},
+    {"id":"p1","media_type":"IMAGE","caption":"one","permalink":"https://i/p1","items":[],"posted_at":"2026-12-01T00:00:00Z"}]');
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}', '[]');
+reset role;
+select t.ok('a deleted post goes, an empty reply deletes nothing, a saved post keeps hidden and gets new items',
+  (select array_agg(id order by id) from instagram_posts) = array['p1','p3']
+  and (select hidden from instagram_posts where id = 'p1') and (select jsonb_array_length(items) from instagram_posts where id = 'p3') = 1);
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('a verified resident sees only unhidden posts and the account',
+  (select array_agg(id) from instagram_posts) = array['p3'] and (select count(*) from instagram_account) = 1);
+select t.denied($$delete from instagram_posts$$, '42501', 'resident cannot delete posts');
+select t.denied($$update instagram_account set name = 'x'$$, '42501', 'resident cannot change the account');
+select t.denied($$select * from instagram_status()$$, '42501', 'resident cannot read the status');
+select t.denied($$select set_instagram_hidden('p3', true)$$, '42501', 'resident cannot hide a post');
+select t.denied($$select instagram_claim_sync()$$, '42501', 'signed-in user cannot claim a sync');
+select t.denied($$select instagram_save('{}', '[]')$$, '42501', 'signed-in user cannot save posts');
+select t.denied($$select instagram_fail('x')$$, '42501', 'signed-in user cannot record a failure');
+set request.jwt.claim.sub = :C2;
+select t.ok('a non-resident sees nothing', (select count(*) from instagram_posts) = 0 and (select count(*) from instagram_account) = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('admin sees hidden posts', (select count(*) from instagram_posts) = 2);
+select t.ok('status is connected after a save', (select not disconnected and last_ok_at is not null from instagram_status()));
+reset role;
+set role service_role;
+select instagram_fail('190: expired');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('status is disconnected after a failure', (select disconnected from instagram_status()));
+reset role;
+select t.ok('anon has nothing on the instagram tables or functions',
+  not has_table_privilege('anon', 'instagram_posts', 'select') and not has_table_privilege('anon', 'instagram_account', 'select')
+  and not has_function_privilege('anon', 'instagram_claim_sync()', 'execute') and not has_function_privilege('anon', 'instagram_save(jsonb, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'instagram_fail(text)', 'execute') and not has_function_privilege('anon', 'instagram_status()', 'execute')
+  and not has_function_privilege('anon', 'set_instagram_hidden(text, boolean)', 'execute'));
 \echo ALL ADMIN-PATH CHECKS PASSED

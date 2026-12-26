@@ -194,6 +194,29 @@ do $$ begin
   assert not has_function_privilege('anon', 'household_payment_claims(text)', 'execute'), 'anon cannot call household_payment_claims';
   assert not has_function_privilege('anon', 'admin_payment_claims()', 'execute'), 'anon cannot call admin_payment_claims';
 end $$;
+do $$ begin
+  assert not has_table_privilege('anon', 'event_variables', 'select,insert,update,delete'), 'anon has no table privilege on event_variables';
+  assert not has_table_privilege('authenticated', 'event_variables', 'insert,update,delete'), 'authenticated cannot write event_variables directly';
+  assert (select count(*) from event_variables) = 0, 'unlinked user reads no event_variables';
+  assert not has_table_privilege('anon', 'event_budget_lines', 'select,insert,update,delete'), 'anon has no table privilege on event_budget_lines';
+  assert not has_table_privilege('authenticated', 'event_budget_lines', 'insert,update,delete'), 'authenticated cannot write event_budget_lines directly';
+  assert (select count(*) from event_budget_lines) = 0, 'unlinked user reads no event_budget_lines';
+  assert not has_function_privilege('anon', 'save_budget_line(uuid,uuid,text,text,numeric,uuid,int,text)', 'execute'), 'anon cannot call save_budget_line';
+  assert not has_function_privilege('anon', 'save_event_variable(uuid,uuid,text,numeric)', 'execute'), 'anon cannot call save_event_variable';
+  assert not has_function_privilege('anon', 'copy_event_budget(uuid,uuid,boolean)', 'execute'), 'anon cannot call copy_event_budget';
+end $$;
+do $$ begin
+  assert not has_function_privilege('anon', 'event_fund_overview()', 'execute'), 'anon cannot call event_fund_overview';
+  assert not has_function_privilege('anon', 'donor_insights(uuid)', 'execute'), 'anon cannot call donor_insights';
+  assert not has_function_privilege('anon', 'donor_list(text,uuid)', 'execute'), 'anon cannot call donor_list';
+  assert not has_function_privilege('anon', 'never_donated_doors()', 'execute'), 'anon cannot call never_donated_doors';
+  assert not has_function_privilege('anon', 'event_budget(uuid)', 'execute'), 'anon cannot call event_budget';
+  assert not has_function_privilege('authenticated', 'donor_rows(uuid)', 'execute'), 'signed-in users cannot call donor_rows';
+end $$;
+do $$ begin
+  assert not has_function_privilege('anon', 'reminder_worklist(int,int)', 'execute'), 'anon cannot call reminder_worklist';
+  assert not has_function_privilege('anon', 'reminder_log_entries(int)', 'execute'), 'anon cannot call reminder_log_entries';
+end $$;
 select 'unlinked business_listings (expect 0)', count(*) from business_listings;
 select 'anon execute on listing functions (expect f)', has_function_privilege('anon', 'set_listing_status(uuid,text)', 'execute') or has_function_privilege('anon', 'pending_listings()', 'execute') or has_function_privilege('anon', 'save_listing(uuid,uuid,text,text,text,text,text,text,text,text)', 'execute');
 select 'anon execute on category functions (expect f)', has_function_privilege('anon', 'list_categories()', 'execute') or has_function_privilege('anon', 'add_category(text)', 'execute');
@@ -219,5 +242,8 @@ do $$ begin
 end $$;
 select 'unlinked notices (verified residents only)', count(*) from notices;
 select 'unlinked office_bearers/events/audit_reports (expect 0)', (select count(*) from office_bearers) + (select count(*) from events) + (select count(*) from audit_reports);
+do $$ begin
+  assert (select count(*) from instagram_posts) = 0 and (select count(*) from instagram_account) = 0, 'unlinked user reads no instagram rows';
+end $$;
 reset role;
 select 'audit entries', count(*) from audit_log;

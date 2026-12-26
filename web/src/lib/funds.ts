@@ -1,4 +1,5 @@
-import { PAY_MODE_LABEL, type PayMode } from './fees.ts'
+import { PAY_MODE_LABEL, fyLabel, type PayMode } from './fees.ts'
+import { formatRupees } from './dashboard.ts'
 
 export const EXPENSE_CATEGORIES = [
   { id: 'stage', label: 'Stage' },
@@ -243,4 +244,44 @@ export function entryLines(e: LedgerEntry): { title: string; meta: string[] } {
     title: e.detail ?? 'Expense',
     meta: keep([e.payee, e.category ? categoryLabel(e.category) : null, e.bill_no ? `Bill ${e.bill_no}` : null, mode, e.reference ? `Ref ${e.reference}` : null, paidBy, e.note]),
   }
+}
+
+/** The financial year (April to March) a date falls in, as "2026-27". */
+export function fyOf(date: string): string {
+  return fyLabel(Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) < 4 ? 1 : 0))
+}
+
+export type FundEvent = { id: string; title: string; starts_on: string; funds_closed_on: string | null }
+
+/**
+ * The Funds list: general funds, open events with money (in the overview), open events with none yet, and closed
+ * events with money by financial year, newest first. `events` comes newest first and keeps that order.
+ */
+export function groupFunds<R extends { event_id: string | null; closed: boolean }>(overview: R[], events: FundEvent[]) {
+  const byId = new Map(overview.map((r) => [r.event_id, r]))
+  const open: { event: FundEvent; row: R }[] = []
+  const startable: FundEvent[] = []
+  const closed: { fy: string; items: { event: FundEvent; row: R }[] }[] = []
+  for (const event of events) {
+    const row = byId.get(event.id)
+    if (!row) { if (!event.funds_closed_on) startable.push(event) }
+    else if (!event.funds_closed_on) open.push({ event, row })
+    else {
+      const fy = fyOf(event.starts_on)
+      const group = closed.find((g) => g.fy === fy)
+      if (group) group.items.push({ event, row })
+      else closed.push({ fy, items: [{ event, row }] })
+    }
+  }
+  closed.sort((a, b) => b.fy.localeCompare(a.fy))
+  return { general: byId.get(null) ?? null, open, startable, closed }
+}
+
+/** What is waiting on an event's money, in words. Empty when nothing is. */
+export function attentionNotes(x: { cash_in_hand: number; open_reimbursement_amount: number; noBill?: number }): string[] {
+  const out: string[] = []
+  if (x.cash_in_hand > 0) out.push(`${formatRupees(x.cash_in_hand)} cash not banked`)
+  if (x.open_reimbursement_amount > 0) out.push(`${formatRupees(x.open_reimbursement_amount)} to pay back`)
+  if (x.noBill) out.push(`${x.noBill} without a bill`)
+  return out
 }

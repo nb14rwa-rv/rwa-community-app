@@ -25,6 +25,26 @@ test('buildFeed drops ended events, puts pinned notices first, then newest poste
   assert.deepEqual(feed.map((p) => p.kind), ['notice', 'event', 'notice', 'event'])
 })
 
+const ig = (id: string, posted_at: string) => ({ id, caption: null, permalink: 'https://www.instagram.com/p/x/', items: [], posted_at, hidden: false })
+
+test('buildFeed mixes Instagram posts in by time, below pinned notices', () => {
+  const feed = buildFeed(
+    [ev('a', '2026-12-25', null, '2026-12-17T00:00:00+00:00'), ev('b', '2026-12-25', null, '2026-12-12T00:00:00+00:00')],
+    [nt('pin', true, '2026-01-01T00:00:00Z')],
+    '2026-12-18',
+    [ig('mid', '2026-12-15T00:00:00.000Z')],
+  )
+  assert.deepEqual(feed.map((p) => p.key), ['notice-pin', 'event-a', 'ig-mid', 'event-b'])
+})
+
+test('buildFeed keeps only the newest 20 Instagram posts', () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ig(String(i), `2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`))
+  const feed = buildFeed([], [], '2026-12-18', rows)
+  assert.equal(feed.length, 20)
+  assert.equal(feed[0].key, 'ig-24')
+  assert.equal(feed[19].key, 'ig-5')
+})
+
 test('eventWhen shows the date, the time when there is one, and the end date when it differs', () => {
   assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: '18:30:00', ends_on: null }), '20 Dec 2026, 6:30 pm')
   assert.equal(eventWhen({ starts_on: '2026-12-20', starts_at: null, ends_on: null }), '20 Dec 2026')

@@ -19,19 +19,43 @@
 .record-form .check { flex-direction: row; align-items: center; gap: 8px; }
 .record-form .check input { min-height: 0; }
 
-/* Feed: one scroll of posts, like an Instagram feed. Pictures are shown whole, never cropped. */
+/* Feed: laid out like Instagram. Media runs edge to edge and is shown whole, never cropped. */
 .feed { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
 .feed-add > button { flex: 1 1 140px; }
-.feed-post { background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: var(--r-card); box-shadow: var(--surface-shadow); overflow: hidden; }
+.feed-post { background: var(--surface-fill); border-block: 1px solid var(--line); margin-inline: calc(50% - min(50vw, 260px)); }
 .feed-post.pinned { border-color: var(--accent); }
-.feed-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
-.feed-avatar { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent); flex: none; }
-.feed-who { display: flex; flex-direction: column; min-width: 0; margin-right: auto; line-height: 1.2; }
+.feed-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px; }
+.feed-avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--r-ctl); object-fit: cover; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent); flex: none; }
+.feed-who { display: flex; flex-direction: column; min-width: 0; margin-right: auto; line-height: 1.2; font-size: 14px; }
 .feed-new { margin-left: 0; background: var(--accent); color: var(--accent-ink); }
+.feed-menu { position: relative; }
+.feed-menu > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; font-weight: 700; letter-spacing: 1px; }
+.feed-menu > summary::-webkit-details-marker { display: none; }
+.feed-menu > div { position: absolute; right: 0; z-index: 2; display: flex; flex-direction: column; gap: 4px; min-width: 120px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-ctl); box-shadow: var(--surface-shadow); }
 .feed-img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; background: #f3f5f8; }
-.feed-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; }
-.feed-body h3 { margin: 0; font-size: 17px; }
+.ig-frame { position: relative; }
+.ig-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #f3f5f8; }
+.ig-track::-webkit-scrollbar { display: none; }
+.ig-slide { flex: 0 0 100%; min-width: 0; display: flex; align-items: center; justify-content: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.ig-media { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+.ig-fallback { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 160px; font-weight: 600; }
+.ig-fallback span { padding: 12px; }
+.ig-count { position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: var(--r-ctl); background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 12px; }
+.ig-arrow { position: absolute; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: rgba(255, 255, 255, 0.85); color: var(--ink); border-radius: var(--r-ctl); }
+.ig-arrow.prev { left: 8px; }
+.ig-arrow.prev .icon { transform: rotate(180deg); }
+.ig-arrow.next { right: 8px; }
+.ig-dots { display: flex; justify-content: center; gap: 4px; padding-top: 8px; }
+.ig-dots span { width: 6px; height: 6px; border-radius: var(--r-ctl); background: var(--line); }
+.ig-dots span.on { background: var(--accent); }
+.ig-actions { display: flex; padding: 0 4px; }
+.ig-actions a { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--ink); }
+.ig-actions a:last-child { margin-left: auto; }
+.feed-body { display: flex; flex-direction: column; gap: 4px; padding: 4px 12px 12px; font-size: 14px; }
+.feed-body h3 { margin: 0; font-size: 16px; }
 .feed-body p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.ig-caption.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.feed-body button.ig-more { min-height: 32px; color: var(--muted); }
 .feed-when { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-weight: 600; color: var(--accent); }
 .feed-when .icon { flex: none; }
 .latest-post { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; margin: 0 0 12px; border-radius: var(--r-card); background: var(--surface-fill); border: 1px solid rgba(255, 255, 255, 0.9); box-shadow: var(--surface-shadow); color: var(--ink); text-decoration: none; }

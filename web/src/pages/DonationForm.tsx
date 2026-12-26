@@ -7,12 +7,13 @@ import MobileField from '../components/MobileField'
 import { useMobileInput } from '../lib/useMemberPhone'
 import { resolvePhoneEntry } from '../lib/mobileField'
 import { phoneNote } from '../lib/memberPhone'
+import './funds.css'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Admin form: record one donation. A resident is given by personId; someone outside the roll by donorName. The server re-checks every rule. */
-export default function DonationFormView({ personId, donorName, onDone, onCancel }: {
-  personId: string | null; donorName: string; onDone: () => void; onCancel: () => void
+export default function DonationFormView({ personId, donorName, defaultEventId, onDone, onCancel }: {
+  personId: string | null; donorName: string; defaultEventId?: string | null; onDone: () => void; onCancel: () => void
 }) {
   const [f, setF] = useState<DonationForm>({ donorName, amount: '', mode: 'upi', paidOn: today(), reference: '', receiptNo: '', receivedBy: '', purpose: '' })
   const [busy, setBusy] = useState(false)
@@ -20,9 +21,16 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
   const [note, setNote] = useState<string | null>(null)
   const phone = useMobileInput(personId)
   const [events, setEvents] = useState<{ id: string; title: string }[]>([])
-  const [eventId, setEventId] = useState('')
+  const [eventId, setEventId] = useState(defaultEventId ?? '')
   useEffect(() => {
     let cancelled = false
+    // Prefill "Received by" with the signed-in admin's name; anything already typed wins.
+    supabase.auth.getUser().then(async ({ data: u }) => {
+      if (!u.user) return
+      const { data } = await supabase.from('people').select('full_name').eq('user_id', u.user.id).limit(1)
+      const name = (data as { full_name: string }[] | null)?.[0]?.full_name
+      if (!cancelled && name) setF((cur) => (cur.receivedBy ? cur : { ...cur, receivedBy: name }))
+    })
     supabase.from('events').select('id,title').is('funds_closed_on', null).order('starts_on', { ascending: false })
       .then(({ data }) => { if (!cancelled) setEvents((data as { id: string; title: string }[] | null) ?? []) })
     return () => { cancelled = true }
@@ -59,11 +67,11 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
       <label>Amount (Rs)
         <input inputMode="numeric" value={f.amount} onChange={(e) => set('amount', e.target.value)} autoFocus />
       </label>
-      <label>Mode of payment
-        <select value={f.mode} onChange={(e) => set('mode', e.target.value)}>
-          {(Object.keys(PAY_MODE_LABEL) as PayMode[]).map((m) => <option key={m} value={m}>{PAY_MODE_LABEL[m]}</option>)}
-        </select>
-      </label>
+      <div className="mode-pick" role="group" aria-label="Paid by">
+        {(['cash', 'upi', 'bank_transfer'] as PayMode[]).map((m) => (
+          <button key={m} type="button" className="fund-chip press" aria-pressed={f.mode === m} onClick={() => set('mode', m)}>{PAY_MODE_LABEL[m]}</button>
+        ))}
+      </div>
       <label>Donation date
         <input type="date" max={today()} value={f.paidOn} onChange={(e) => set('paidOn', e.target.value)} />
       </label>
@@ -89,10 +97,13 @@ export default function DonationFormView({ personId, donorName, onDone, onCancel
           </select>
         </label>
       )}
-      <label>Purpose (optional)
-        <input value={f.purpose} maxLength={PURPOSE_MAX} onChange={(e) => set('purpose', e.target.value)} />
-      </label>
-      <MobileField info={phone.info} value={phone.mobile} onChange={phone.setMobile} />
+      <details className="more">
+        <summary>More (purpose, mobile)</summary>
+        <label>Purpose (optional)
+          <input value={f.purpose} maxLength={PURPOSE_MAX} onChange={(e) => set('purpose', e.target.value)} />
+        </label>
+        <MobileField info={phone.info} value={phone.mobile} onChange={phone.setMobile} />
+      </details>
       {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
       <div className="row">
         <button className="btn-icon press" type="submit" disabled={busy || note !== null}><Icon name="check" size={18} />{busy ? 'Saving…' : 'Save donation'}</button>

@@ -29,7 +29,11 @@ export type EventRow = {
   show_in_feed: boolean
 }
 export type NoticeRow = { id: string; title: string; body: string; pinned: boolean; created_at: string; image_path: string | null }
+export type IgItem = { type: 'IMAGE' | 'VIDEO'; url: string | null; poster: string | null }
+export type IgRow = { id: string; caption: string | null; permalink: string; items: IgItem[]; posted_at: string; hidden: boolean }
+export const MAX_IG_POSTS = 20
 export type FeedPost =
+  | { key: string; kind: 'instagram'; pinned: false; created_at: string; ig: IgRow }
   | { key: string; kind: 'event'; pinned: false; created_at: string; event: EventRow }
   | { key: string; kind: 'notice'; pinned: boolean; created_at: string; notice: NoticeRow }
 
@@ -43,13 +47,16 @@ export function isEventLive(e: { starts_on: string; ends_on: string | null }, to
   return eventEndsOn(e) >= today
 }
 
-/** The feed: live events and all notices; pinned notices first, then newest posted first. */
-export function buildFeed(events: EventRow[], notices: NoticeRow[], today: string): FeedPost[] {
+/** The feed: live events, all notices and the newest Instagram posts; pinned notices first, then newest posted first. */
+export function buildFeed(events: EventRow[], notices: NoticeRow[], today: string, ig: IgRow[] = []): FeedPost[] {
   const posts: FeedPost[] = [
     ...events.filter((e) => e.show_in_feed && isEventLive(e, today)).map((event): FeedPost => ({ key: `event-${event.id}`, kind: 'event', pinned: false, created_at: event.created_at, event })),
     ...notices.map((notice): FeedPost => ({ key: `notice-${notice.id}`, kind: 'notice', pinned: notice.pinned, created_at: notice.created_at, notice })),
+    ...[...ig].sort((a, b) => Date.parse(b.posted_at) - Date.parse(a.posted_at)).slice(0, MAX_IG_POSTS)
+      .map((row): FeedPost => ({ key: `ig-${row.id}`, kind: 'instagram', pinned: false, created_at: row.posted_at, ig: row })),
   ]
-  return posts.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at))
+  // Compared as times: the database and Instagram write the same instant differently.
+  return posts.sort((a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

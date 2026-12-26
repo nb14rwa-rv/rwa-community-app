@@ -8,8 +8,9 @@ import { headlineTiles, isStale } from '../lib/dashboard'
 import type { Headline, HeadlineTile, Overview } from '../lib/dashboard'
 import DonutChart from './DonutChart'
 import CollectionsTab from './CollectionsTab'
+import { indexReminders } from '../lib/reminders'
 import RoadsCard from './RoadsCard'
-import DonationsCard from './DonationsCard'
+import DonationsOverview from './DonationsOverview'
 import DemographicsCard from './DemographicsCard'
 import './subscription.css'
 import './dashboard.css'
@@ -57,7 +58,8 @@ export default function Dashboard({ verified = false }: { verified?: boolean }) 
             </p>
           )}
           <OverviewTab overview={overview} headline={headline} />
-          <CollectionsTab collections={collections} overdue={overdue} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} reminders={reminders} />
+          <RemindersCard overdue={overdue} reminders={reminders} />
+          <CollectionsTab collections={collections} recordedUntil={recordedUntil} daysStale={headline?.days_stale ?? null} />
           <RoadsCard years={collections.map((c) => c.year)} />
         </>
       )}
@@ -76,11 +78,18 @@ const TILE_ICON: Record<string, IconName> = {
 
 function Tile({ tile }: { tile: HeadlineTile }) {
   return (
-    <div className={`tile tone-${tile.tone}`}>
-      <Icon name={TILE_ICON[tile.key] ?? 'circle-check'} size={20} className="tile-icon" />
-      <span className={tile.value.length > 12 ? 'tile-value tile-value-long' : 'tile-value'}>{tile.value}</span>
-      <span className="tile-label">{tile.label}</span>
-      <span className="tile-caption">{tile.caption}</span>
+    <div className={`tile tone-${tile.tone}`} title={tile.caption}>
+      <span className="tile-head">
+        <span className="tile-chip"><Icon name={TILE_ICON[tile.key] ?? 'circle-check'} size={16} /></span>
+        <span className="tile-label">{tile.short}</span>
+      </span>
+      <span className="tile-value">{tile.big}</span>
+      {tile.progress !== null && (
+        <span className="tile-bar" role="progressbar" aria-label={tile.short} aria-valuemin={0} aria-valuemax={100} aria-valuenow={tile.progress}>
+          <span style={{ width: `${tile.progress}%` }} />
+        </span>
+      )}
+      <span className="tile-caption">{tile.note}</span>
     </div>
   )
 }
@@ -93,7 +102,7 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
           {headlineTiles(headline).map((t) => <Tile key={t.key} tile={t} />)}
         </div>
       )}
-      <DonationsCard />
+      <DonationsOverview />
       <DemographicsCard />
       <DonutChart
         title="Membership"
@@ -103,5 +112,18 @@ function OverviewTab({ overview: o, headline }: { overview: Overview; headline: 
         ]}
       />
     </>
+  )
+}
+
+/** One card linking to the Reminders page, with the two numbers that matter: doors to chase and doors never reminded. */
+function RemindersCard({ overdue, reminders }: { overdue: { house_no: string }[]; reminders: Parameters<typeof indexReminders>[0] }) {
+  const idx = indexReminders(reminders)
+  const never = overdue.filter((d) => !idx.byDoor[d.house_no]).length
+  return (
+    <Link to="/reminders" className="claims-alert press">
+      <Icon name="message-circle" size={22} />
+      <span><strong>Reminders</strong><small>{overdue.length} doors to chase, {never} never reminded</small></span>
+      <Icon name="chevron-right" size={18} className="claims-alert-chev" />
+    </Link>
   )
 }
