@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { deleteFundFile, openFundFile } from '../lib/fundFiles'
 import { Icon } from '../components/Icon'
 import { formatRupees } from '../lib/dashboard'
-import { formatDate } from '../lib/fees'
-import { LEDGER_FILTERS, carriedNote, categoryLabel, entryLines, filterCounts, filterLedger, filterTotal, hasNoBill, ledgerCsv, noBillSummary, type LedgerEntry, type LedgerFilter } from '../lib/funds'
+import { PAY_MODE_LABEL, formatDate, type PayMode } from '../lib/fees'
+import { LEDGER_FILTERS, attentionNotes, carriedNote, categoryLabel, entryLines, filterCounts, filterLedger, filterTotal, hasNoBill, ledgerCsv, noBillSummary, type LedgerEntry, type LedgerFilter } from '../lib/funds'
+import BottomSheet from '../components/BottomSheet'
 import BudgetEditor from './BudgetEditor'
+import DonationFlow from './DonationFlow'
 import { DepositFormView, ExpenseFormView, LinkFormView, ReimburseFormView } from './FundForms'
 import './subscription.css'
 import './funds.css'
@@ -20,12 +22,16 @@ type Doc = { id: string; title: string; doc_type: string; link_url: string | nul
 type Panel = null | { kind: 'expense' } | { kind: 'deposit' } | { kind: 'link'; batch: string | null }
   | { kind: 'reimburse'; entry: LedgerEntry } | { kind: 'reverse' | 'unpay'; entry: LedgerEntry }
 
-const GENERAL = 'general'
+export type FundView = 'money' | 'budget' | 'docs'
+const VIEW_LABEL: Record<FundView, string> = { money: 'Money', budget: 'Budget', docs: 'Documents' }
 
-/** Admin Funds tab: every detail of an event's money. Totals, a filterable ledger of cards (donor and door, receipts, payees, who paid, reasons for reversals), documents beside their entry, closing. */
-export default function EventFundsSection() {
+/** One event's money (or general funds, eventId null), in three views: Money, Budget and Documents. */
+export default function EventFundsSection({ eventId, view, onView, onBack }: {
+  eventId: string | null; view: FundView; onView: (v: FundView) => void; onBack: () => void
+}) {
   const [events, setEvents] = useState<EventRow[] | null>(null)
-  const [pick, setPick] = useState<string>(GENERAL)
+  const [donating, setDonating] = useState(false)
+  const [openRow, setOpenRow] = useState<string | null>(null)
   const [totals, setTotals] = useState<Totals | null>(null)
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [cats, setCats] = useState<Category[]>([])
@@ -35,16 +41,12 @@ export default function EventFundsSection() {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const eventId = pick === GENERAL ? null : pick
 
   useEffect(() => {
     let cancelled = false
     supabase.from('events').select('id,title,starts_on,funds_closed_on').order('starts_on', { ascending: false }).then(({ data }) => {
       if (cancelled) return
-      const rows = (data as EventRow[] | null) ?? []
-      setEvents(rows)
-      const open = rows.find((r) => !r.funds_closed_on)
-      if (open) setPick(open.id)
+      setEvents((data as EventRow[] | null) ?? [])
     })
     return () => { cancelled = true }
   }, [])
@@ -86,6 +88,7 @@ export default function EventFundsSection() {
     if (!reason.trim()) { setError('Enter the reason for the reversal.'); return }
     if (panel?.kind === 'unpay' && entry.reimbursement_id) await run(() => supabase.rpc('reverse_reimbursement', { p_id: entry.reimbursement_id, p_reason: reason.trim() }))
     else if (entry.kind === 'expense') await run(() => supabase.rpc('reverse_expense', { p_batch_id: entry.entry_id, p_reason: reason.trim() }))
+    else if (entry.kind === 'donation') await run(() => supabase.rpc('reverse_donation', { p_batch_id: entry.entry_id, p_reason: reason.trim() }))
     else if (entry.kind === 'deposit') await run(() => supabase.rpc('reverse_cash_deposit', { p_id: entry.entry_id, p_reason: reason.trim() }))
   }
 
@@ -94,7 +97,6 @@ export default function EventFundsSection() {
   const shown = useMemo(() => filterLedger(ledger, filter), [ledger, filter])
   const shownTotal = filterTotal(ledger, filter)
   const docsFor = (e: LedgerEntry) => docs.filter((d) => (e.kind === 'expense' && d.expense_id !== null && d.expense_id === e.expense_id) || (e.kind === 'donation' && d.donation_batch_id === e.entry_id))
-  const looseDocs = docs.filter((d) => d.expense_id === null && d.donation_batch_id === null)
   const closed = totals?.closed ?? false
   const title = eventId ? events?.find((e) => e.id === eventId)?.title ?? 'Event' : 'General funds'
 
@@ -106,42 +108,39 @@ export default function EventFundsSection() {
     URL.revokeObjectURL(url)
   }
 
+  const views: FundView[] = eventId ? ['money', 'budget', 'docs'] : ['money', 'docs']
+  const tab = views.includes(view) ? view : 'money'
+  const notes = totals ? attentionNotes({ cash_in_hand: totals.cash_in_hand, open_reimbursement_amount: totals.open_reimbursement_amount, noBill: noBill.count }) : []
+  const actions = !closed && panel === null
+
   return (
     <div className="fund-admin">
-      {events === null && <p className="muted">Loading…</p>}
-      {events !== null && (
+      <button type="button" className="link press fund-back" onClick={onBack}><Icon name="arrow-left" size={16} />All funds</button>
+      <h2 className="fund-title">{title}{closed && <span className="tag">Closed</span>}</h2>
+
+      {totals && (
+        <div className="fund-head card surface">
+          <span className="muted">Balance</span>
+          <strong className={`fund-balance${totals.balance < 0 ? ' neg' : ''}`}>{formatRupees(totals.balance)}</strong>
+          <span className="muted">Collected {formatRupees(totals.collected)} · Spent {formatRupees(totals.spent)}</span>
+          {notes.length > 0 && <span className="fund-attention"><Icon name="triangle-alert" size={16} />{notes.join(' · ')}</span>}
+          {closed && <span className="muted">{carriedNote(totals.carried)}{totals.cash_carried ? ` Cash of ${formatRupees(totals.cash_carried)} moved to general funds.` : ''}</span>}
+        </div>
+      )}
+
+      <div className="fund-views" role="tablist" aria-label="View">
+        {views.map((v) => (
+          <button key={v} role="tab" className="fund-view press" aria-selected={tab === v} onClick={() => { setPanel(null); onView(v) }}>{VIEW_LABEL[v]}</button>
+        ))}
+      </div>
+      {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
+
+      {tab === 'money' && (
         <>
-          <label className="fund-pick">Event
-            <select value={pick} onChange={(e) => { setPick(e.target.value); setPanel(null); setTotals(null); setFilter('all') }}>
-              <option value={GENERAL}>General funds</option>
-              {events.map((e) => <option key={e.id} value={e.id}>{e.title}{e.funds_closed_on ? ' (closed)' : ''}</option>)}
-            </select>
-          </label>
-
-          {totals && (
-            <div className="fund-summary">
-              <dl className="fund-nums fund-tiles">
-                <div><dt>Collected</dt><dd>{formatRupees(totals.collected)}</dd></div>
-                <div><dt>Spent</dt><dd>{formatRupees(totals.spent)}</dd></div>
-                <div className="fund-tile-main"><dt>Balance</dt><dd className={totals.balance < 0 ? 'neg' : undefined}>{formatRupees(totals.balance)}</dd></div>
-                <div><dt>Cash in hand</dt><dd>{formatRupees(totals.cash_in_hand)}</dd></div>
-                <div><dt>To pay back</dt><dd>{totals.open_reimbursements > 0 ? `${formatRupees(totals.open_reimbursement_amount)} (${totals.open_reimbursements})` : 'Nothing'}</dd></div>
-                <div><dt>No bill</dt><dd>{noBill.count > 0 ? `${formatRupees(noBill.total)} (${noBill.count})` : 'None'}</dd></div>
-              </dl>
-              {closed && <p className="muted">{carriedNote(totals.carried)}{totals.cash_carried ? ` Cash of ${formatRupees(totals.cash_carried)} moved to general funds.` : ''}</p>}
-              {cats.length > 0 && (
-                <p className="muted fund-cats">{cats.map((c) => `${categoryLabel(c.category)} ${formatRupees(c.total)}`).join(' · ')}</p>
-              )}
-            </div>
-          )}
-
-          {eventId && events && <BudgetEditor key={eventId} eventId={eventId} closed={closed} others={events.filter((e) => e.id !== eventId).map((e) => ({ id: e.id, title: e.title }))} />}
-
-          {!closed && panel === null && (
-            <div className="row fund-actions">
+          {actions && (
+            <div className="fund-primary">
+              <button className="btn-icon press" onClick={() => setDonating(true)}><Icon name="indian-rupee" size={18} />Add donation</button>
               <button className="btn-icon press" onClick={() => setPanel({ kind: 'expense' })}><Icon name="receipt" size={18} />Add expense</button>
-              <button className="secondary press" onClick={() => setPanel({ kind: 'deposit' })}>Cash deposit</button>
-              <button className="secondary press" onClick={() => setPanel({ kind: 'link', batch: null })}>Add document</button>
             </div>
           )}
           {panel?.kind === 'expense' && <ExpenseFormView eventId={eventId} onDone={done} onCancel={() => setPanel(null)} />}
@@ -154,7 +153,7 @@ export default function EventFundsSection() {
           {ledger.length > 0 && (
             <>
               <div className="fund-chips" role="group" aria-label="Filter entries">
-                {LEDGER_FILTERS.map((f) => (
+                {LEDGER_FILTERS.filter((f) => f.id === 'all' || f.id === filter || counts[f.id] > 0).map((f) => (
                   <button key={f.id} className="fund-chip press" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
                     {f.label} <span className="fund-chip-n">{counts[f.id]}</span>
                   </button>
@@ -163,80 +162,118 @@ export default function EventFundsSection() {
               {shownTotal !== null && <p className="muted fund-filter-total">{counts[filter]} {counts[filter] === 1 ? 'entry' : 'entries'} · {formatRupees(shownTotal)}</p>}
             </>
           )}
-          <ul className="fund-entries">
-            {shown.map((e) => {
-              const lines = entryLines(e)
-              const inflow = e.kind === 'donation'
-              const entryDocs = docsFor(e)
-              return (
-                <li key={`${e.kind}-${e.entry_id}`} className={`fund-entry ${inflow ? 'is-in' : 'is-out'}${e.reversed ? ' is-reversed' : ''}`}>
-                  <div className="fund-entry-top">
-                    <span className="fund-amt">{inflow ? '+' : e.kind === 'deposit' ? '' : '−'}{formatRupees(e.amount)}</span>
-                    <span className="muted">{formatDate(e.entry_date)}</span>
-                  </div>
-                  <p className="fund-entry-title">{lines.title}</p>
-                  {lines.meta.length > 0 && <p className="muted fund-entry-meta">{lines.meta.join(' · ')}</p>}
-                  <p className="fund-tags">
-                    <span className="tag">{inflow ? 'Money in' : e.kind === 'deposit' ? 'Banked' : 'Money out'}</span>
-                    {e.reversed && <span className="tag">Reversed</span>}
-                    {e.reimbursement === 'pending' && !e.reversed && <span className="tag">To pay back</span>}
-                    {e.reimbursement === 'paid' && !e.reversed && <span className="tag">Paid back</span>}
-                    {hasNoBill(e) && <span className="tag">No bill</span>}
-                    {e.petty_cash && <span className="tag">Petty cash</span>}
-                  </p>
-                  {e.reversed && e.reversal_reason && <p className="muted fund-entry-meta">Reversed: {e.reversal_reason}</p>}
-                  {entryDocs.map((d) => <DocLine key={d.id} d={d} closed={closed} busy={busy} setError={setError} run={run} />)}
-                  {!e.reversed && !closed && e.kind !== 'donation' && (
-                    <div className="row fund-entry-actions">
-                      {e.kind === 'expense' && e.reimbursement === 'pending' && (
-                        <button className="secondary press" onClick={() => setPanel({ kind: 'reimburse', entry: e })}>Pay back</button>
+          {shown.length > 0 && (
+            <table className="ledger">
+              <thead>
+                <tr><th scope="col">Date</th><th scope="col" className="num">Amount</th><th scope="col">Name</th><th scope="col" className="wide">Door</th><th scope="col" className="wide">Paid by</th><th scope="col" className="wide">Reference</th></tr>
+              </thead>
+              <tbody>
+                {shown.map((e) => {
+                  const lines = entryLines(e)
+                  const inflow = e.kind === 'donation'
+                  const entryDocs = docsFor(e)
+                  const key = `${e.kind}-${e.entry_id}`
+                  const isOpen = openRow === key
+                  const name = inflow ? e.who ?? 'Donor' : lines.title
+                  const mode = e.kind === 'deposit' ? 'Bank deposit' : PAY_MODE_LABEL[e.method as PayMode] ?? e.method
+                  return (
+                    <Fragment key={key}>
+                      <tr className={`${inflow ? 'is-in' : 'is-out'}${e.reversed ? ' is-reversed' : ''}`}>
+                        <td className="date">{formatDate(e.entry_date).replace(/ \d{4}$/, '')}</td>
+                        <td className="num amt">{inflow ? '+' : e.kind === 'deposit' ? '' : '−'}{formatRupees(e.amount)}</td>
+                        <td>
+                          <button type="button" className="ledger-name" aria-expanded={isOpen} onClick={() => { setOpenRow(isOpen ? null : key); setPanel(null); setReason('') }}>{name}</button>
+                          <small className="muted narrow">{[e.door && `Door ${e.door}`, mode].filter(Boolean).join(' · ')}</small>
+                          {e.reversed && <span className="tag">Reversed</span>}
+                          {e.reimbursement === 'pending' && !e.reversed && <span className="tag">To pay back</span>}
+                          {hasNoBill(e) && <span className="tag">No bill</span>}
+                        </td>
+                        <td className="wide">{e.door}</td>
+                        <td className="wide">{mode}</td>
+                        <td className="wide ref">{e.reference}</td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="ledger-more">
+                          <td colSpan={6}>
+                            <p className="muted fund-entry-meta">{[formatDate(e.entry_date), ...lines.meta].join(' · ')}</p>
+                            {e.reimbursement === 'paid' && !e.reversed && <span className="tag">Paid back</span>}
+                            {e.petty_cash && <span className="tag">Petty cash</span>}
+                            {e.reversed && e.reversal_reason && <p className="muted fund-entry-meta">Reversed: {e.reversal_reason}</p>}
+                            {entryDocs.map((d) => <DocLine key={d.id} d={d} closed={closed} busy={busy} setError={setError} run={run} />)}
+                            {!e.reversed && !closed && (
+                              <div className="row fund-entry-actions">
+                                {e.kind === 'expense' && e.reimbursement === 'pending' && (
+                                  <button className="secondary press" onClick={() => setPanel({ kind: 'reimburse', entry: e })}>Pay back</button>
+                                )}
+                                {e.kind === 'expense' && <button className="secondary press" onClick={() => setPanel({ kind: 'link', batch: e.entry_id })}>Document</button>}
+                                <button className="secondary press" onClick={() => { setPanel(panel?.kind === 'reverse' && panel.entry === e ? null : { kind: 'reverse', entry: e }); setReason('') }}>Reverse</button>
+                              </div>
+                            )}
+                            {(panel?.kind === 'reverse' || panel?.kind === 'unpay') && panel.entry === e && (
+                              <div className="row">
+                                <input placeholder="Reason for reversal" value={reason} onChange={(ev) => setReason(ev.target.value)} aria-label="Reason for reversal" />
+                                <button className="btn-icon press" disabled={busy} onClick={() => reverse(e)}>{busy ? 'Reversing…' : 'Confirm reversal'}</button>
+                              </div>
+                            )}
+                            {e.kind === 'expense' && e.reimbursement === 'paid' && e.reimbursement_id && !closed && !e.reversed && (
+                              <button className="link press" onClick={() => { setPanel(panel?.kind === 'unpay' && panel.entry === e ? null : { kind: 'unpay', entry: e }); setReason('') }}>Undo pay-back</button>
+                            )}
+                          </td>
+                        </tr>
                       )}
-                      {e.kind === 'expense' && <button className="secondary press" onClick={() => setPanel({ kind: 'link', batch: e.entry_id })}>Document</button>}
-                      <button className="secondary press" onClick={() => { setPanel(panel?.kind === 'reverse' && panel.entry === e ? null : { kind: 'reverse', entry: e }); setReason('') }}>Reverse</button>
-                    </div>
-                  )}
-                  {(panel?.kind === 'reverse' || panel?.kind === 'unpay') && panel.entry === e && (
-                    <div className="row">
-                      <input placeholder="Reason for reversal" value={reason} onChange={(ev) => setReason(ev.target.value)} aria-label="Reason for reversal" />
-                      <button className="btn-icon press" disabled={busy} onClick={() => reverse(e)}>{busy ? 'Reversing…' : 'Confirm reversal'}</button>
-                    </div>
-                  )}
-                  {e.kind === 'expense' && e.reimbursement === 'paid' && e.reimbursement_id && !closed && !e.reversed && (
-                    <button className="link press" onClick={() => { setPanel(panel?.kind === 'unpay' && panel.entry === e ? null : { kind: 'unpay', entry: e }); setReason('') }}>Undo pay-back</button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {ledger.length > 0 && shown.length === 0 && <p className="muted">Nothing in this filter.</p>}
-          {ledger.length === 0 && !error && totals && <p className="muted">Nothing recorded here yet. Donations tagged to this event appear automatically.</p>}
-
-          {looseDocs.length > 0 && (
-            <>
-              <h3 className="fund-h">Other documents</h3>
-              <ul className="fund-entries">
-                {looseDocs.map((d) => <li key={d.id} className="fund-entry"><DocLine d={d} closed={closed} busy={busy} setError={setError} run={run} /></li>)}
-              </ul>
-            </>
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
           )}
+          {ledger.length > 0 && shown.length === 0 && <p className="muted">Nothing in this filter.</p>}
+          {ledger.length === 0 && !error && totals && <p className="muted">Nothing recorded here yet. Add a donation or an expense above.</p>}
+          {cats.length > 0 && <p className="muted fund-cats">Spent on: {cats.map((c) => `${categoryLabel(c.category)} ${formatRupees(c.total)}`).join(' · ')}</p>}
 
-          <div className="row fund-actions">
-            {ledger.length > 0 && <button className="secondary press" onClick={download}>Download CSV</button>}
-            {ledger.length > 0 && <button className="secondary press" onClick={() => window.print()}>Print statement</button>}
-            {eventId && !closed && (
-              <button className="secondary press" disabled={busy} onClick={() => {
-                if (window.confirm('Close this event? Its balance moves to general funds and nothing more can be recorded against it.')) {
-                  run(() => supabase.rpc('close_event_funds', { p_event_id: eventId }))
-                }
-              }}>Close event funds</button>
-            )}
-            {eventId && closed && (
-              <button className="secondary press" disabled={busy} onClick={() => run(() => supabase.rpc('reopen_event_funds', { p_event_id: eventId }))}>Reopen</button>
-            )}
-          </div>
-          {error && <p className="error form-error" role="alert"><Icon name="triangle-alert" size={18} /><span>{error}</span></p>}
+          {(ledger.length > 0 || actions || (eventId && closed)) && (
+            <details className="more">
+              <summary>More</summary>
+              <div className="row fund-actions">
+                {actions && <button className="secondary press" onClick={() => setPanel({ kind: 'deposit' })}>Cash deposit</button>}
+                {ledger.length > 0 && <button className="secondary press" onClick={download}>Download CSV</button>}
+                {ledger.length > 0 && <button className="secondary press" onClick={() => window.print()}>Print statement</button>}
+                {eventId && !closed && (
+                  <button className="secondary press" disabled={busy} onClick={() => {
+                    if (window.confirm('Close this event? Its balance moves to general funds and nothing more can be recorded against it.')) {
+                      run(() => supabase.rpc('close_event_funds', { p_event_id: eventId }))
+                    }
+                  }}>Close event funds</button>
+                )}
+                {eventId && closed && (
+                  <button className="secondary press" disabled={busy} onClick={() => run(() => supabase.rpc('reopen_event_funds', { p_event_id: eventId }))}>Reopen</button>
+                )}
+              </div>
+            </details>
+          )}
         </>
       )}
+
+      {tab === 'budget' && eventId && events && (
+        <BudgetEditor key={eventId} eventId={eventId} closed={closed} actual={cats} collected={totals?.collected ?? 0} others={events.filter((e) => e.id !== eventId).map((e) => ({ id: e.id, title: e.title }))} />
+      )}
+
+      {tab === 'docs' && (
+        <>
+          {actions && <button className="btn-icon press" onClick={() => setPanel({ kind: 'link', batch: null })}><Icon name="receipt" size={18} />Add document</button>}
+          {panel?.kind === 'link' && <LinkFormView eventId={eventId} expenseBatchId={panel.batch} onDone={done} onCancel={() => setPanel(null)} />}
+          <ul className="fund-entries">
+            {docs.map((d) => <li key={d.id} className="fund-entry"><DocLine d={d} closed={closed} busy={busy} setError={setError} run={run} /></li>)}
+          </ul>
+          {docs.length === 0 && <p className="muted">No documents yet. Bills, quotations and vouchers appear here.</p>}
+        </>
+      )}
+
+      <BottomSheet open={donating} title="Add donation" onClose={() => setDonating(false)}>
+        <div className="pay-sheet">
+          <DonationFlow eventId={eventId} onCancel={() => setDonating(false)} onDone={() => { setDonating(false); load() }} />
+        </div>
+      </BottomSheet>
     </div>
   )
 }

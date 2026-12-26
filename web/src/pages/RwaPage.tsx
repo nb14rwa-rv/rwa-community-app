@@ -20,6 +20,8 @@ export default function RwaPage({ isAdmin }: { isAdmin: boolean }) {
   const section = rwaSection(params.get('tab'))
   const select = (id: RwaSection) => {
     const next = new URLSearchParams(params)
+    next.delete('fund')
+    next.delete('view')
     if (id === 'updates') next.delete('tab')
     else next.set('tab', id)
     setParams(next, { replace: true })

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { formatRupees } from '../lib/dashboard'
-import { EXPENSE_CATEGORIES, categoryLabel } from '../lib/funds'
-import { budgetTotal, plannedAmount, type BudgetLine, type Variable } from '../lib/budget'
+import { EXPENSE_CATEGORIES } from '../lib/funds'
+import { type BudgetLine, type Variable } from '../lib/budget'
+import BudgetChart from './BudgetChart'
 import './funds.css'
 
 type EventOpt = { id: string; title: string }
@@ -10,10 +10,13 @@ type Rpc = PromiseLike<{ data: unknown; error: { message: string } | null }>
 const call = (fn: string, args: Record<string, unknown>) => supabase.rpc(fn, args) as unknown as Rpc
 
 /** Admin-only budget for one event: a fundraising target, named variables and budget lines (quantity x unit cost). Read-only once the event's funds are closed. */
-export default function BudgetEditor({ eventId, closed, others }: { eventId: string; closed: boolean; others: EventOpt[] }) {
+export default function BudgetEditor({ eventId, closed, others, actual, collected }: {
+  eventId: string; closed: boolean; others: EventOpt[]; actual: { category: string; total: number }[]; collected: number
+}) {
   const [vars, setVars] = useState<Variable[]>([])
   const [lines, setLines] = useState<BudgetLine[]>([])
   const [target, setTarget] = useState('')
+  const [saved, setSaved] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [vName, setVName] = useState('')
@@ -32,6 +35,7 @@ export default function BudgetEditor({ eventId, closed, others }: { eventId: str
       .map((r) => ({ id: r.line_id, category: r.category, label: r.label, qty: Number(r.qty), qty_variable_id: r.qty_variable_id, unit_cost: r.unit_cost })))
     const ft = (t.data as { fund_target: number | null } | null)?.fund_target
     setTarget(ft === null || ft === undefined ? '' : String(ft))
+    setSaved(ft ?? null)
   }, [eventId])
   useEffect(() => { void load() }, [load])
 
@@ -44,13 +48,14 @@ export default function BudgetEditor({ eventId, closed, others }: { eventId: str
     await load()
   }
 
-  const total = budgetTotal(lines, vars)
   const num = (s: string) => (s.trim() === '' ? NaN : Number(s))
 
   return (
     <section className="fund-budget" aria-label="Budget">
-      <h3 className="fund-h">Budget</h3>
       {error && <p className="error" role="alert">{error}</p>}
+
+      <BudgetChart lines={lines} vars={vars} actual={actual} collected={collected} target={saved} closed={closed} busy={busy}
+        onRemove={(id) => run(call('delete_budget_line', { p_id: id }))} />
 
       <label className="fund-pick">Fundraising target (Rs)
         <span className="row">
@@ -60,6 +65,31 @@ export default function BudgetEditor({ eventId, closed, others }: { eventId: str
         </span>
       </label>
 
+      {!closed && <h4 className="fund-sub">Add a budget line</h4>}
+      {!closed && (
+        <div className="fund-form">
+          <select aria-label="Category" value={nl.category} onChange={(e) => setNl({ ...nl, category: e.target.value })}>
+            {EXPENSE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+          <input placeholder="What is it for" aria-label="Line label" value={nl.label} onChange={(e) => setNl({ ...nl, label: e.target.value })} />
+          <div className="row">
+            <select aria-label="Quantity from" value={nl.variable} onChange={(e) => setNl({ ...nl, variable: e.target.value })}>
+              <option value="">Fixed quantity</option>
+              {vars.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+            {nl.variable === '' && <input aria-label="Quantity" inputMode="decimal" value={nl.qty} onChange={(e) => setNl({ ...nl, qty: e.target.value })} style={{ maxWidth: 90 }} />}
+            <input aria-label="Unit cost" placeholder="Unit cost" inputMode="numeric" value={nl.unit} onChange={(e) => setNl({ ...nl, unit: e.target.value })} style={{ maxWidth: 120 }} />
+          </div>
+          <button className="btn-icon press" disabled={busy || !nl.label.trim() || !(num(nl.unit) >= 0) || (nl.variable === '' && !(num(nl.qty) >= 0))}
+            onClick={() => run(call('save_budget_line', {
+              p_event_id: eventId, p_id: null, p_category: nl.category, p_label: nl.label,
+              p_qty: nl.variable === '' ? num(nl.qty) : null, p_qty_variable_id: nl.variable || null, p_unit_cost: Math.round(num(nl.unit)), p_note: null,
+            }), () => setNl({ category: nl.category, label: '', qty: '1', variable: '', unit: '' }))}>Add line</button>
+        </div>
+      )}
+
+      <details className="more">
+        <summary>Advanced: variables and copying a budget</summary>
       <h4 className="fund-sub">Variables</h4>
       {vars.length === 0 && <p className="muted">None. Add one, such as Attendees, to reuse it in several lines.</p>}
       <ul className="fund-entries">
@@ -85,46 +115,6 @@ export default function BudgetEditor({ eventId, closed, others }: { eventId: str
         </div>
       )}
 
-      <h4 className="fund-sub">Lines</h4>
-      {lines.length === 0 && <p className="muted">No budget lines yet.</p>}
-      <ul className="fund-entries">
-        {lines.map((l) => {
-          const v = vars.find((x) => x.id === l.qty_variable_id)
-          return (
-            <li key={l.id} className="fund-entry">
-              <div className="fund-entry-top">
-                <span className="fund-entry-title">{l.label}</span>
-                <span className="fund-amt">{formatRupees(plannedAmount(l, vars))}</span>
-              </div>
-              <p className="muted fund-entry-meta">{categoryLabel(l.category)} · {v ? `${v.name} (${v.value})` : l.qty} × {formatRupees(l.unit_cost)}</p>
-              {!closed && <button className="link press" disabled={busy} onClick={() => run(call('delete_budget_line', { p_id: l.id }))}>Remove</button>}
-            </li>
-          )
-        })}
-      </ul>
-      {!closed && (
-        <div className="fund-form">
-          <select aria-label="Category" value={nl.category} onChange={(e) => setNl({ ...nl, category: e.target.value })}>
-            {EXPENSE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
-          <input placeholder="What is it for" aria-label="Line label" value={nl.label} onChange={(e) => setNl({ ...nl, label: e.target.value })} />
-          <div className="row">
-            <select aria-label="Quantity from" value={nl.variable} onChange={(e) => setNl({ ...nl, variable: e.target.value })}>
-              <option value="">Fixed quantity</option>
-              {vars.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
-            {nl.variable === '' && <input aria-label="Quantity" inputMode="decimal" value={nl.qty} onChange={(e) => setNl({ ...nl, qty: e.target.value })} style={{ maxWidth: 90 }} />}
-            <input aria-label="Unit cost" placeholder="Unit cost" inputMode="numeric" value={nl.unit} onChange={(e) => setNl({ ...nl, unit: e.target.value })} style={{ maxWidth: 120 }} />
-          </div>
-          <button className="btn-icon press" disabled={busy || !nl.label.trim() || !(num(nl.unit) >= 0) || (nl.variable === '' && !(num(nl.qty) >= 0))}
-            onClick={() => run(call('save_budget_line', {
-              p_event_id: eventId, p_id: null, p_category: nl.category, p_label: nl.label,
-              p_qty: nl.variable === '' ? num(nl.qty) : null, p_qty_variable_id: nl.variable || null, p_unit_cost: Math.round(num(nl.unit)), p_note: null,
-            }), () => setNl({ category: nl.category, label: '', qty: '1', variable: '', unit: '' }))}>Add line</button>
-        </div>
-      )}
-      <p><strong>Total planned: {formatRupees(total)}</strong></p>
-
       {!closed && others.length > 0 && (
         <div className="row">
           <select aria-label="Copy budget from" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
@@ -139,6 +129,7 @@ export default function BudgetEditor({ eventId, closed, others }: { eventId: str
             }}>Copy</button>
         </div>
       )}
+      </details>
     </section>
   )
 }

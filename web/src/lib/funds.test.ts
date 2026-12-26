@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   validateExpense, validateReimbursement, validateDeposit, validateLink, validateFile, isDriveLink, sortSummaries, carriedNote,
   hasNoBill, noBillSummary, ledgerCsv, categoryLabel, filterLedger, filterCounts, filterTotal, entryLines, type ExpenseForm, type FundSummary, type LedgerEntry,
+  fyOf, groupFunds, attentionNotes,
 } from './funds.ts'
 
 const today = '2026-12-19'
@@ -166,4 +167,29 @@ test('an expense reads with what it was for, payee, category, bill and who paid'
 
 test('a cash deposit is titled as a bank deposit', () => {
   assert.equal(entryLines(entry({ kind: 'deposit', detail: 'Cash deposited', reference: 'SLIP1', method: 'cash' })).title, 'Cash deposited to the bank')
+})
+
+test('fyOf runs April to March', () => {
+  assert.equal(fyOf('2026-03-31'), '2025-26')
+  assert.equal(fyOf('2026-04-01'), '2026-27')
+  assert.equal(fyOf('2099-05-01'), '2099-00')
+})
+
+test('groupFunds: general pinned, open with money, not started, closed by year', () => {
+  const ov = (event_id: string | null, closed = false) => ({ event_id, closed, balance: 5 })
+  const ev = (id: string, starts_on: string, funds_closed_on: string | null = null) => ({ id, title: id, starts_on, funds_closed_on })
+  const g = groupFunds(
+    [ov('open'), ov('old', true), ov('older', true), ov(null)],
+    [ev('open', '2027-01-01'), ev('new', '2026-12-30'), ev('old', '2026-05-01', '2026-06-01'), ev('older', '2025-05-01', '2025-06-01'), ev('shutempty', '2025-01-01', '2025-02-01')],
+  )
+  assert.equal(g.general?.event_id, null)
+  assert.deepEqual(g.open.map((x) => x.event.id), ['open'])
+  assert.deepEqual(g.startable.map((x) => x.id), ['new'])
+  assert.deepEqual(g.closed.map((x) => [x.fy, x.items.map((i) => i.event.id)]), [['2026-27', ['old']], ['2025-26', ['older']]])
+})
+
+test('attentionNotes lists only what is waiting', () => {
+  assert.deepEqual(attentionNotes({ cash_in_hand: 0, open_reimbursement_amount: 0, noBill: 0 }), [])
+  assert.deepEqual(attentionNotes({ cash_in_hand: 1000, open_reimbursement_amount: 500, noBill: 2 }),
+    ['Rs 1,000 cash not banked', 'Rs 500 to pay back', '2 without a bill'])
 })
