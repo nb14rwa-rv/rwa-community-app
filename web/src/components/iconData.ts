@@ -32,6 +32,9 @@ export const iconNames = [
   'key-round',
   'list-checks',
   'message-circle',
+  'heart',
+  'send',
+  'bookmark',
   'chart-column',
   'pin',
   'inbox',
@@ -194,6 +197,16 @@ export const icons: Record<IconName, Shape[]> = {
     { tag: 'path', attrs: {d: 'M13 19h8'} },
     { tag: 'path', attrs: {d: 'm3 17 2 2 4-4'} },
     { tag: 'path', attrs: {d: 'm3 7 2 2 4-4'} },
+  ],
+  'heart': [
+    { tag: 'path', attrs: {d: 'M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5'} },
+  ],
+  'send': [
+    { tag: 'path', attrs: {d: 'M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z'} },
+    { tag: 'path', attrs: {d: 'm21.854 2.147-10.94 10.939'} },
+  ],
+  'bookmark': [
+    { tag: 'path', attrs: {d: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'} },
   ],
   'message-circle': [
     { tag: 'path', attrs: {d: 'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719'} },

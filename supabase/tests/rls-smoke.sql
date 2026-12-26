@@ -242,5 +242,8 @@ do $$ begin
 end $$;
 select 'unlinked notices (verified residents only)', count(*) from notices;
 select 'unlinked office_bearers/events/audit_reports (expect 0)', (select count(*) from office_bearers) + (select count(*) from events) + (select count(*) from audit_reports);
+do $$ begin
+  assert (select count(*) from instagram_posts) = 0 and (select count(*) from instagram_account) = 0, 'unlinked user reads no instagram rows';
+end $$;
 reset role;
 select 'audit entries', count(*) from audit_log;

@@ -15,7 +15,7 @@ export default function LatestPost() {
   const no = useRwaRows<NoticeRow>(noticesQuery)
   const [now] = useState(() => new Date())
   if (ev.rows === null || no.rows === null) return null
-  const latest = buildFeed(ev.rows, no.rows, localToday()).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+  const latest = buildFeed(ev.rows, no.rows, localToday()).filter((p) => p.kind !== 'instagram').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   if (!latest) return null
   const title = latest.kind === 'event' ? latest.event.title : latest.notice.title
   return (

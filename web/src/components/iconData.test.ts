@@ -8,7 +8,7 @@ const required = [
   'qr-code', 'search', 'search-x', 'x', 'log-out', 'log-in', 'arrow-left', 'chevron-right',
   'map-pin', 'user', 'star', 'users', 'phone', 'calendar', 'circle-check', 'clock', 'receipt',
   'external-link', 'copy', 'check', 'badge-check', 'key-round', 'list-checks', 'message-circle',
-  'chart-column', 'pin', 'inbox', 'wifi-off', 'triangle-alert', 'refresh-cw', 'lock',
+  'chart-column', 'pin', 'inbox', 'wifi-off', 'triangle-alert', 'refresh-cw', 'lock', 'heart', 'send', 'bookmark',
 ]
 
 test('every required icon is present in icons and iconNames', () => {

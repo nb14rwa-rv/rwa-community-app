@@ -2992,4 +2992,68 @@ set request.jwt.claim.sub = :C1;
 select t.ok('a resident gets nothing from either reminder function',
   (select count(*) from reminder_worklist()) = 0 and (select count(*) from reminder_log_entries(500)) = 0);
 reset role;
+\echo == instagram feed
+reset role;
+grant usage on schema t to service_role;
+reset role;
+set role service_role;
+select t.ok('first claim runs the sync', instagram_claim_sync());
+select t.ok('a second claim within 15 minutes does not', not instagram_claim_sync());
+reset role;
+update private.instagram_sync set last_attempt_at = now() - interval '16 minutes';
+set role service_role;
+select t.ok('after 16 minutes it runs again', instagram_claim_sync());
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}',
+  '[{"id":"p1","media_type":"IMAGE","caption":"one","permalink":"https://i/p1","items":[],"posted_at":"2026-12-01T00:00:00Z"},
+    {"id":"p2","media_type":"IMAGE","caption":null,"permalink":"https://i/p2","items":[],"posted_at":"2026-12-02T00:00:00Z"}]');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select set_instagram_hidden('p1', true);
+select t.ok('hiding writes one audit row', (select count(*) from audit_log where action = 'instagram_hide' and target_id = 'p1') = 1);
+reset role;
+set role service_role;
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}',
+  '[{"id":"p2","media_type":"IMAGE","caption":null,"permalink":"https://i/p2","items":[],"posted_at":"2026-12-02T00:00:00Z"},
+    {"id":"p3","media_type":"VIDEO","caption":null,"permalink":"https://i/p3","items":[],"posted_at":"2026-12-03T00:00:00Z"}]');
+reset role;
+select t.ok('a hidden post is kept when it drops out of the reply', (select hidden from instagram_posts where id = 'p1'));
+set role service_role;
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}',
+  '[{"id":"p3","media_type":"VIDEO","caption":null,"permalink":"https://i/p3","items":[{"type":"VIDEO","url":null,"poster":"x"}],"posted_at":"2026-12-03T00:00:00Z"},
+    {"id":"p1","media_type":"IMAGE","caption":"one","permalink":"https://i/p1","items":[],"posted_at":"2026-12-01T00:00:00Z"}]');
+select instagram_save('{"username":"seed","name":"Seed","avatar_url":null}', '[]');
+reset role;
+select t.ok('a deleted post goes, an empty reply deletes nothing, a saved post keeps hidden and gets new items',
+  (select array_agg(id order by id) from instagram_posts) = array['p1','p3']
+  and (select hidden from instagram_posts where id = 'p1') and (select jsonb_array_length(items) from instagram_posts where id = 'p3') = 1);
+set role authenticated;
+set request.jwt.claim.sub = :C1;
+select t.ok('a verified resident sees only unhidden posts and the account',
+  (select array_agg(id) from instagram_posts) = array['p3'] and (select count(*) from instagram_account) = 1);
+select t.denied($$delete from instagram_posts$$, '42501', 'resident cannot delete posts');
+select t.denied($$update instagram_account set name = 'x'$$, '42501', 'resident cannot change the account');
+select t.denied($$select * from instagram_status()$$, '42501', 'resident cannot read the status');
+select t.denied($$select set_instagram_hidden('p3', true)$$, '42501', 'resident cannot hide a post');
+select t.denied($$select instagram_claim_sync()$$, '42501', 'signed-in user cannot claim a sync');
+select t.denied($$select instagram_save('{}', '[]')$$, '42501', 'signed-in user cannot save posts');
+select t.denied($$select instagram_fail('x')$$, '42501', 'signed-in user cannot record a failure');
+set request.jwt.claim.sub = :C2;
+select t.ok('a non-resident sees nothing', (select count(*) from instagram_posts) = 0 and (select count(*) from instagram_account) = 0);
+set request.jwt.claim.sub = :A1;
+select t.ok('admin sees hidden posts', (select count(*) from instagram_posts) = 2);
+select t.ok('status is connected after a save', (select not disconnected and last_ok_at is not null from instagram_status()));
+reset role;
+set role service_role;
+select instagram_fail('190: expired');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = :A1;
+select t.ok('status is disconnected after a failure', (select disconnected from instagram_status()));
+reset role;
+select t.ok('anon has nothing on the instagram tables or functions',
+  not has_table_privilege('anon', 'instagram_posts', 'select') and not has_table_privilege('anon', 'instagram_account', 'select')
+  and not has_function_privilege('anon', 'instagram_claim_sync()', 'execute') and not has_function_privilege('anon', 'instagram_save(jsonb, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'instagram_fail(text)', 'execute') and not has_function_privilege('anon', 'instagram_status()', 'execute')
+  and not has_function_privilege('anon', 'set_instagram_hidden(text, boolean)', 'execute'));
 \echo ALL ADMIN-PATH CHECKS PASSED
