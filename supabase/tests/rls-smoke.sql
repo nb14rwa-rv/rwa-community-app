@@ -247,3 +247,9 @@ do $$ begin
 end $$;
 reset role;
 select 'audit entries', count(*) from audit_log;
+-- audit rows are bounded (run as the owner: users cannot call log_action at all)
+select log_action(repeat('a', 500), repeat('t', 500), repeat('i', 500), jsonb_build_object('junk', (select string_agg(md5(g::text), '') from generate_series(1, 2000) g)));
+do $$ begin
+  assert exists (select 1 from audit_log where length(action) = 64 and length(target_table) = 64 and length(target_id) = 64 and detail = '{"truncated": true}'::jsonb), 'audit row is capped';
+  assert not has_function_privilege('authenticated', 'log_action(text,text,text,jsonb)', 'execute'), 'users cannot write audit rows';
+end $$;
