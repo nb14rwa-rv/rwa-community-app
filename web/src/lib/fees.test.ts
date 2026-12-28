@@ -156,3 +156,9 @@ test('payersWithDues lists only people who still owe, with what they owe, by nam
   assert.deepEqual(out.map((p) => [p.person_id, p.due, p.payer_kind]), [['t', 1000, 'T'], ['o', 1600, 'O']])
   assert.deepEqual(payersWithDues([]), [])
 })
+
+test('a saved QR may be refused above Rs 2000', async () => {
+  const { savedQrMayBeRefused } = await import('./fees.ts')
+  assert.equal(savedQrMayBeRefused(2000), false)
+  assert.equal(savedQrMayBeRefused(2001), true)
+})

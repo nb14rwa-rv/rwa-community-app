@@ -39,6 +39,14 @@ export function upiUri(p: { vpa: string; payee: string; amount: number; note: st
   )
 }
 
+/**
+ * UPI apps reportedly refuse a payment above Rs 2,000 to a non-merchant id when the QR is picked from the
+ * gallery rather than scanned with the camera.
+ */
+export function savedQrMayBeRefused(amount: number): boolean {
+  return amount > 2000
+}
+
 export function dueAmount(r: FeeRow): number {
   return Math.max(0, r.amount - r.paid_amount)
 }

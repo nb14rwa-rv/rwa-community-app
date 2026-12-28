@@ -124,6 +124,24 @@ test('matchDoor finds the canonical door from a loosely typed one', async () => 
   assert.equal(matchDoor('', doors), null)
 })
 
+test('matchDoor finds a two-plot door from either of its numbers, but not a flat', async () => {
+  const { matchDoor } = await import('./households.ts')
+  const doors = ['233/234', '235', '374/375', '62/1', '163/2', '2']
+  assert.equal(matchDoor('233', doors), '233/234')
+  assert.equal(matchDoor('234', doors), '233/234')
+  assert.equal(matchDoor(' 375 ', doors), '374/375')
+  assert.equal(matchDoor('374 & 375', doors), '374/375')
+  assert.equal(matchDoor('235', doors), '235')
+  assert.equal(matchDoor('62', doors), null)
+  assert.equal(matchDoor('163', doors), null)
+  assert.equal(matchDoor('1', doors), null)
+})
+
+test('a door of its own wins over a two-plot door with the same number', async () => {
+  const { matchDoor } = await import('./households.ts')
+  assert.equal(matchDoor('233', ['233/234', '233']), '233')
+})
+
 test('roadOptions lists distinct roads in natural order', () => {
   const cs = [
     card({ house_no: '1', main_road: '10th Main', cross_road: '2nd Cross' }),
