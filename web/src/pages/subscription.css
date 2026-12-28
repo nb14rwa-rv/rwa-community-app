@@ -36,8 +36,7 @@
 
 .pay-to { margin: 0; }
 .pay-cta { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 52px; border-radius: var(--r-card); background: var(--accent); color: #fff; font-weight: 600; font-size: 1.05rem; text-decoration: none; }
-.pay-other { width: 100%; }
-.pay-other summary { min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--accent); }
+.pay-steps { margin: 0; padding-left: 1.25rem; text-align: left; align-self: stretch; }
 .pay-qr-box { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
 .pay-copy { display: flex; flex-direction: column; gap: 0.4rem; width: 100%; }
 .pay-copy button { min-height: 44px; justify-content: center; word-break: break-all; }

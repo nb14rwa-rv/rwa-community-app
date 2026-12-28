@@ -52,11 +52,25 @@ export function normaliseDoor(s: string): string {
   return s.toLowerCase().replace(/\s+/g, '').replace(/-/g, '/')
 }
 
-/** The canonical door from a typed one ("91 a", "13-5c" -> "91A", "13/5C"), or null if no such door exists. */
+/**
+ * The two plot numbers of a combined door such as "233/234" (consecutive numbers only), else none.
+ * "62/1" and "163/2" are flats, so their base number is not an alias.
+ */
+function plotNumbers(door: string): string[] {
+  const m = /^(\d+)\/(\d+)$/.exec(door)
+  return m && Number(m[2]) === Number(m[1]) + 1 ? [m[1], m[2]] : []
+}
+
+/**
+ * The canonical door from a typed one ("91 a", "13-5c" -> "91A", "13/5C"; "374" -> "374/375"),
+ * or null if no such door exists. A door with exactly the typed number wins over a combined one.
+ */
 export function matchDoor(input: string, doors: readonly string[]): string | null {
-  const want = normaliseDoor(input)
+  const want = normaliseDoor(input).replace(/&/g, '/')
   if (!want) return null
-  return doors.find((d) => normaliseDoor(d) === want) ?? null
+  return doors.find((d) => normaliseDoor(d) === want)
+    ?? doors.find((d) => plotNumbers(normaliseDoor(d)).includes(want))
+    ?? null
 }
 
 export function roadsLine(card: Card): string {

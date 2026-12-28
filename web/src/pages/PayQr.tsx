@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { Icon } from '../components/Icon'
-import { isMobileDevice } from '../lib/fees'
+import { isMobileDevice, savedQrMayBeRefused } from '../lib/fees'
 
 type Props = {
   uri: string
@@ -25,7 +25,8 @@ export default function PayQr({ uri, note, amount, vpa, payee, children }: Props
 
   useEffect(() => {
     let cancelled = false
-    QRCode.toDataURL(uri, { margin: 2, width: 240 })
+    // Drawn large so the saved picture still reads well; shown at 240px.
+    QRCode.toDataURL(uri, { margin: 2, width: 720 })
       .then((url) => { if (!cancelled) { setSrc(url); setFailed(false) } })
       .catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
@@ -49,14 +50,25 @@ export default function PayQr({ uri, note, amount, vpa, payee, children }: Props
 
       {mobile ? (
         <>
-          <a className="pay-cta" href={uri}>
-            <Icon name="indian-rupee" size={20} /> Pay Rs {amount} in UPI app
-          </a>
+          {qr}
+          {src && (
+            <a className="pay-cta" href={src} download={`RWA-payment-QR-Rs${amount}.png`}>
+              Save QR image
+            </a>
+          )}
+          <ol className="pay-steps">
+            <li>Save the QR image above. On an iPhone, press and hold the picture, then Add to Photos.</li>
+            <li>Open Google Pay, PhonePe or any UPI app and tap Scan.</li>
+            <li>Choose the saved picture from your gallery.</li>
+            <li>Check the amount is Rs {amount} and pay.</li>
+          </ol>
+          {savedQrMayBeRefused(amount) && (
+            <p className="error">
+              UPI apps may refuse a saved QR above Rs 2,000. Copy the UPI ID below and enter Rs {amount} yourself,
+              or scan this QR from another phone.
+            </p>
+          )}
           {children}
-          <details className="pay-other">
-            <summary>Pay from another phone (scan QR)</summary>
-            {qr}
-          </details>
         </>
       ) : (
         <>
@@ -67,7 +79,7 @@ export default function PayQr({ uri, note, amount, vpa, payee, children }: Props
       )}
 
       <div className="pay-copy">
-        <p className="muted">If your UPI app doesn't fill in the UPI ID, enter it yourself.</p>
+        <p className="muted">Or pay to the UPI ID. Type the amount, and add this note: <strong>{note}</strong></p>
         <button type="button" className="secondary press" onClick={doCopy}>
           <Icon name="copy" size={16} /> {copied === 'vpa' ? 'Copied' : `Copy UPI ID ${vpa}`}
         </button>
