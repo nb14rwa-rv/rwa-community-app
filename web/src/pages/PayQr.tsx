@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { Icon } from '../components/Icon'
-import { isMobileDevice, savedQrMayBeRefused } from '../lib/fees'
+import { dataUrlToFile, isMobileDevice, savedQrMayBeRefused } from '../lib/fees'
 
 type Props = {
   uri: string
@@ -32,6 +32,22 @@ export default function PayQr({ uri, note, amount, vpa, payee, children }: Props
     return () => { cancelled = true }
   }, [uri])
 
+  const qrName = `RWA-payment-QR-Rs${amount}.png`
+  const qrFile = mobile && src ? dataUrlToFile(src, qrName) : null
+  // Only offered where the phone can pass a picture to another app.
+  const shareFile = qrFile && navigator.canShare?.({ files: [qrFile] }) ? qrFile : null
+  const [shareFailed, setShareFailed] = useState(false)
+
+  const doShare = async (file: File) => {
+    setShareFailed(false)
+    try {
+      await navigator.share({ files: [file] })
+    } catch (e) {
+      // Closing the share menu is not an error.
+      if (!(e instanceof Error && e.name === 'AbortError')) setShareFailed(true)
+    }
+  }
+
   const doCopy = async () => {
     const ok = await copy(vpa)
     setCopied(ok ? 'vpa' : 'failed')
@@ -51,8 +67,18 @@ export default function PayQr({ uri, note, amount, vpa, payee, children }: Props
       {mobile ? (
         <>
           {qr}
+          {shareFile && (
+            <>
+              <button type="button" className="pay-cta press" onClick={() => doShare(shareFile)}>
+                <Icon name="indian-rupee" size={20} /> Pay Rs {amount} with UPI app
+              </button>
+              <p className="muted">Choose PhonePe, Google Pay or another UPI app, then check the amount and pay.</p>
+              {shareFailed && <p className="error">Could not share the QR. Save it instead.</p>}
+              <p className="muted">App not listed, or it did not work?</p>
+            </>
+          )}
           {src && (
-            <a className="pay-cta" href={src} download={`RWA-payment-QR-Rs${amount}.png`}>
+            <a className={shareFile ? 'pay-save' : 'pay-cta'} href={src} download={qrName}>
               Save QR image
             </a>
           )}
