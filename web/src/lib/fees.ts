@@ -47,6 +47,13 @@ export function savedQrMayBeRefused(amount: number): boolean {
   return amount > 2000
 }
 
+/** A base64 data URL as a File. Decoded here (not fetched) so it can be shared straight from a tap. */
+export function dataUrlToFile(url: string, name: string): File {
+  const [head, body] = url.split(',')
+  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
+  return new File([bytes], name, { type: head.slice('data:'.length).split(';')[0] })
+}
+
 export function dueAmount(r: FeeRow): number {
   return Math.max(0, r.amount - r.paid_amount)
 }

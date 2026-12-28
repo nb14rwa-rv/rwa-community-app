@@ -162,3 +162,11 @@ test('a saved QR may be refused above Rs 2000', async () => {
   assert.equal(savedQrMayBeRefused(2000), false)
   assert.equal(savedQrMayBeRefused(2001), true)
 })
+
+test('a QR data URL becomes a PNG file that can be shared', async () => {
+  const { dataUrlToFile } = await import('./fees.ts')
+  const file = dataUrlToFile('data:image/png;base64,iVBORw0KGgo=', 'qr.png')
+  assert.equal(file.name, 'qr.png')
+  assert.equal(file.type, 'image/png')
+  assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [137, 80, 78, 71, 13, 10, 26, 10])
+})
